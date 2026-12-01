@@ -292,14 +292,37 @@ spec:
 `environment_path` is a relative path within the repository; `..` segments are
 not allowed. The revision may name a branch, tag, or commit.
 
-Run `opsd bootstrap --manifest <path>` after the cluster is ready. For a private
-HTTPS repository, provide `OPSD_ARGOCD_REPO_USERNAME` and
-`OPSD_ARGOCD_REPO_PASSWORD` in the shell environment; for a private SSH
-repository, provide `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Set only the credential
-type matching the repository URL. OPSd sends the credential as standard input
-to `kubectl apply` and creates the Argo CD repository Secret in the `argocd`
-namespace. The secret is not written to the manifest, generated output, or a
-local temporary file. Public repositories need no credential variables.
+#### Access to a private GitOps repository
+
+The operator or CI job that checks out the infrastructure repository needs
+read access to it. Publishing rendered layers also requires write access to
+the target branch. Argo CD fetches the committed layers with its own
+repository credential, scoped to read access. Configure that credential even
+when the operator can already clone the repository.
+
+After provisioning, select the target Kubernetes context and load the
+matching credential into the shell environment from your secret manager.
+For HTTPS with a GitHub App, use an
+[installation access token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation).
+
+| Repository URL | Variables for `opsd bootstrap` |
+| --- | --- |
+| `https://github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`. Use a repository-scoped read token as the password and the username required by its credential type. For a GitHub App installation token, use `x-access-token`. |
+| `ssh://git@github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Add the matching public key to the repository as a read-only deploy key and ensure Argo CD trusts the Git server's SSH host key. |
+
+```sh
+opsd bootstrap --manifest environment.yaml
+```
+
+OPSd waits for the cluster and applies the credential as the Argo CD
+repository Secret in the `argocd` namespace. Keep credential values in the
+secret manager and the cluster Secret, with no values in the manifest, URL,
+rendered output, or CI logs. Bootstrap installs the supplied credential
+once per invocation. If it expires, arrange to update the Secret before
+expiry so Argo CD can continue fetching. Public repositories can leave the
+credential variables unset.
+
+#### Initial GitOps hand-off
 
 When these GitOps fields are present, rendering creates the root Application,
 one AppProject per canonical layer, and one layer Application per canonical
