@@ -218,10 +218,10 @@ Omitted layers use the defaults from the layer contract: `bootstrap` and
 
 The infrastructure layer may include an optional `bastion` component. When it
 is enabled, the DigitalOcean renderer provisions a bastion in the cluster VPC,
-assigns a Reserved IP, and adds that address to the DOKS control-plane firewall
-sources. DigitalOcean SSH key references and additional inline public keys are
-separate inputs; inline keys may include a description for generated handoff
-documentation:
+assigns a Reserved IP, and allows both its Reserved IP and primary public IPv4
+through the DOKS control-plane firewall. DigitalOcean SSH key references and
+additional inline public keys are separate inputs. Inline keys may include a
+description for generated handoff documentation:
 
 ```yaml
 spec:
@@ -261,8 +261,7 @@ and applying the updated configuration. Existing SSH sessions must be ended
 separately.
 
 For a Kubernetes foundation, the control-plane firewall is enabled when the
-bastion is enabled or when `control_plane_cidrs` is configured. The bastion's
-Reserved IP is added automatically when the bastion is enabled. Configuration
+bastion is enabled or when `control_plane_cidrs` is configured. Configuration
 verification warns when the firewall is disabled or when a `/0` source exposes
 the Kubernetes API to unrestricted public access.
 

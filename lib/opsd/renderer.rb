@@ -769,7 +769,9 @@ module OPSd
         ```
 
         The SSH firewall must allow the operator's source CIDR, and the DOKS
-        control-plane firewall must allow the bastion Reserved IP.
+        control-plane firewall must allow the bastion's outbound public IPv4.
+        The rendered firewall allows both the Droplet primary IPv4 and its
+        Reserved IP.
 
         For other SSH-reachable private hosts, add a `ProxyJump` host:
 
