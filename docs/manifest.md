@@ -339,18 +339,17 @@ keeps kubeconfig and database credentials on the operator workstation.
 
 The renderer materializes the ordered layer plan and, when configured, the
 GitOps resources. `opsd render --include-platform` also renders the Helm charts
-currently supported by the CLI and enabled by the manifest. The layer plan is
-broader than the current component implementation: the `monitoring` and
-`applications` layers do not yet have a complete component catalog.
+currently supported by the CLI and enabled by the manifest. Application
+workloads come from the client GitOps repository.
 
 #### Layer components
 
 Component identifiers are module IDs, but the CLI currently recognizes a
 defined set of platform components; adding a module to the catalog alone does
 not make the CLI render it. Current Helm chart rendering covers `argocd`,
-`external-dns`, `external-secrets`, and `cert-manager`, each under the
-conditions described in its relevant section below. Other recognized
-components, such as `bastion` and `gateway-api`, are rendered through their
+`external-dns`, `external-secrets`, `cert-manager`, and the monitoring
+components below. Other recognized components, such as `bastion` and
+`gateway-api`, are rendered through their
 DigitalOcean or DOKS-specific paths and are not Helm charts. Check the module
 documentation and examples before selecting a component.
 
@@ -388,10 +387,47 @@ module metadata, but does not yet apply a module's `schema.yaml` to manifest
 component values or load provider-specific defaults. `provider_overrides` are
 merged for the selected provider.
 
-Example:
+#### Monitoring
+
+The monitoring layer is opt-in. Enable the individual components to render
+cluster metrics and dashboards, log storage, and Kubernetes log collection:
 
 ```yaml
+spec:
   layers:
+    monitoring:
+      enabled: true
+      components:
+        kube-prometheus-stack:
+          enabled: true
+        loki:
+          enabled: true
+        alloy:
+          enabled: true
+```
+
+Run `opsd modules sync <manifest>` and then `opsd render manifest <manifest>
+--output <directory> --include-platform`. Use `modules sync --update` when an
+existing lock pins a Kubernetes module revision without the monitoring
+charts. The CLI renders the locked chart archives into `platform/helm/`. For a
+GitOps manifest it also writes Argo CD applications into `layers/20-monitoring/`
+and updates the monitoring AppProject. Commit those applications and the
+updated bootstrap configuration to their corresponding paths in the GitOps
+repository. Argo CD installs the same chart versions and values into
+`monitoring`. Alloy expects Loki in that namespace by default.
+
+The defaults use the cluster's default storage class. Override storage or
+retention through the component's `values` or `provider_overrides`.
+Grafana is private by default. An optional public route requires a matching
+HTTPS hostname, an `https` Gateway listener, secure cookies, and an existing
+operator Secret. See the [monitoring module examples](https://github.com/opsd-io/modules-kubernetes/tree/main/modules/monitoring/kube-prometheus-stack/examples)
+for Grafana access, Loki in Explore, and optional notification receivers.
+Use Secret references for credentials in the manifest and GitOps values.
+
+#### Example layer plan
+
+```yaml
+layers:
   bootstrap:
     enabled: true
   infrastructure:

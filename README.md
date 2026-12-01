@@ -11,10 +11,10 @@ generated environment can be reproduced with the same module commit.
 The initial supported provider is DigitalOcean. The primary path is a
 Kubernetes foundation with an ordered layer plan and selected platform
 components. The CLI can render pinned Argo CD, ExternalDNS, External Secrets,
-and cert-manager Helm charts when their manifest conditions are met; it also
-renders DOKS Gateway API resources. The monitoring and application layers do
-not yet provide a complete component catalog. Droplet and Spaces paths are
-available where implemented.
+and cert-manager Helm charts and DOKS Gateway API resources. The optional
+monitoring layer adds kube-prometheus-stack, Loki, and Alloy. Application
+workloads come from the client GitOps repository. Droplet and Spaces paths
+are available where implemented.
 
 ## Quick start
 

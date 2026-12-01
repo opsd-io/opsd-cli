@@ -56,22 +56,96 @@ class PlatformRendererTest < Minitest::Test
     end
   end
 
+  def test_monitoring_uses_locked_charts_and_matching_values_for_helm_and_gitops
+    Dir.mktmpdir("opsd-monitoring-renderer-test-") do |root|
+      workspace = Pathname(root)
+      digest = Digest::SHA256.hexdigest("chart")
+      chart_archive = workspace.join(".opsd", "cache", "helm", "#{digest}.tgz")
+      chart_archive.dirname.mkpath
+      chart_archive.write("chart")
+      modules = { "argocd" => "bootstrap", "loki" => "monitoring", "alloy" => "monitoring" }
+      modules.each do |id, layer|
+        module_dir = workspace.join("modules", "kubernetes", "modules", layer, id)
+        module_dir.mkpath
+        module_dir.join("module.yaml").write(module_metadata(chart_archive, id:, layer:))
+        module_dir.join("defaults.yaml").write("example:\n  value: default\n")
+        module_dir.join("schema.yaml").write("type: object\n")
+      end
+
+      bin = workspace.join("bin")
+      bin.mkpath
+      helm = bin.join("helm")
+      helm.write(<<~'RUBY')
+        #!/usr/bin/env ruby
+        require "yaml"
+        if ARGV.first == "template"
+          values = YAML.load_file(ARGV[ARGV.index("--values") + 1])
+          namespace = ARGV[ARGV.index("--namespace") + 1]
+          puts YAML.dump({ "namespace" => namespace, "value" => values.dig("example", "value") })
+        end
+      RUBY
+      helm.chmod(0o755)
+      env = ENV.to_h.merge("PATH" => "#{bin}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH')}")
+
+      data = YAML.load_file(File.expand_path("../examples/kubernetes-environment.yaml", __dir__))
+      data.dig("spec", "layers")["monitoring"] = {
+        "enabled" => true,
+        "components" => {
+          "loki" => {
+            "enabled" => true,
+            "values" => { "example" => { "value" => "manifest" } },
+            "provider_overrides" => { "digitalocean" => { "values" => { "example" => { "value" => "provider" } } } }
+          },
+          "alloy" => { "enabled" => true }
+        }
+      }
+      manifest = OPSd::Manifest.new(data)
+      manifest.validate!
+      rendered = workspace.join("rendered")
+      project_path = rendered.join("layers", "00-bootstrap", "argocd", "projects", "monitoring.yaml")
+      project_path.dirname.mkpath
+      git_repository = manifest.gitops_repository.fetch("repository_url")
+      project_path.write(YAML.dump({ "spec" => { "sourceRepos" => [git_repository] } }))
+      pins = modules.keys.map do |id|
+        { "module" => id, "chart" => id, "repository" => "https://example.test/charts", "version" => "1.2.3",
+          "digest" => "sha256:#{digest}" }
+      end
+      OPSd::PlatformRenderer.new(workspace_root: workspace, env:, stdout: StringIO.new).render(
+        manifest:, rendered_dir: rendered, module_lock: { "helm_charts" => pins }
+      )
+
+      assert_equal({ "namespace" => "monitoring", "value" => "provider" },
+                   YAML.load_file(rendered.join("platform/helm/loki.yaml")))
+      layer = rendered.join("layers", "20-monitoring")
+      loki = YAML.load_file(layer.join("loki.yaml"))
+      alloy = YAML.load_file(layer.join("alloy.yaml"))
+      assert_equal "loki", loki.dig("metadata", "name")
+      assert_equal "1.2.3", loki.dig("spec", "source", "targetRevision")
+      assert_equal "provider", loki.dig("spec", "source", "helm", "valuesObject", "example", "value")
+      assert_equal "monitoring", alloy.dig("spec", "destination", "namespace")
+      assert_equal "0", loki.dig("metadata", "annotations", "argocd.argoproj.io/sync-wave")
+      assert_equal "1", alloy.dig("metadata", "annotations", "argocd.argoproj.io/sync-wave")
+      assert_equal [git_repository, "https://example.test/charts"], YAML.load_file(project_path).dig("spec", "sourceRepos")
+      refute layer.join("kube-prometheus-stack.yaml").exist?
+    end
+  end
+
   private
 
-  def module_metadata(chart_archive)
+  def module_metadata(chart_archive, id: "external-dns", layer: "infrastructure")
     <<~YAML
       apiVersion: opsd.io/modules/v1alpha1
       kind: KubernetesModule
       metadata:
-        id: external-dns
-        name: ExternalDNS
-        description: External DNS Helm module fixture
+        id: #{id}
+        name: #{id}
+        description: Helm module fixture
       spec:
-        layer: infrastructure
+        layer: #{layer}
         source:
           type: helm
           repository: https://example.test/charts
-          chart: external-dns
+          chart: #{id}
           version: 1.2.3
           digest: sha256:#{Digest::SHA256.file(chart_archive).hexdigest}
         defaults: defaults.yaml
