@@ -345,6 +345,9 @@ class KubernetesFoundationTest < Minitest::Test
       assert_includes main_tf, 'description = "Alice laptop"'
       assert_includes main_tf, '"203.0.113.10/32"'
       assert_includes main_tf, '"${module.bastion[0].ip_address}/32"'
+      assert_includes main_tf, 'data "digitalocean_droplet" "bastion"'
+      assert_includes main_tf, "id = module.bastion[0].id"
+      assert_includes main_tf, '"${data.digitalocean_droplet.bastion.ipv4_address}/32"'
       assert File.file?(File.join(output_path, "bastion-access.md"))
       handoff = File.read(File.join(output_path, "bastion-access.md"))
       assert_includes handoff, "does not receive a kubeconfig"

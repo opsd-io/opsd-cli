@@ -80,6 +80,13 @@ module "<%= module_name %>" {
 }
 <% end %>
 
+<% if bastion_enabled %>
+# Droplet traffic uses its primary IPv4 unless Reserved IP egress is configured.
+data "digitalocean_droplet" "bastion" {
+  id = module.bastion[0].id
+}
+
+<% end %>
 module "kubernetes" {
   source = "<%= module_package_root %>//modules/kubernetes"
 
@@ -109,7 +116,7 @@ module "kubernetes" {
   control_plane_firewall_enabled = <%= bastion_enabled || bastion_control_plane_cidrs.any? %>
   control_plane_firewall_allowed_addresses = concat(
     <%= hcl_list(bastion_control_plane_cidrs) %>,
-    <%= bastion_enabled ? '["${module.bastion[0].ip_address}/32"]' : "[]" %>
+    <%= bastion_enabled ? '["${module.bastion[0].ip_address}/32", "${data.digitalocean_droplet.bastion.ipv4_address}/32"]' : "[]" %>
   )
 }
 
