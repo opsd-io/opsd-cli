@@ -1,0 +1,51 @@
+name: Release qualification exemption
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+# A release and an ordinary PR may refer to the same commit. Serialize their
+# check initialization so an exemption cannot replace a release check.
+concurrency:
+  group: release-qualification-${{ github.event.pull_request.head.sha }}
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  ordinary-pr:
+    name: Report qualification exemption
+    if: ${{ (vars.OPSD_RELEASE_QUALIFICATION_MODE == 'shadow' || vars.OPSD_RELEASE_QUALIFICATION_MODE == 'async') && (github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.event.pull_request.head.ref, 'release-please--')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create check token
+        id: check-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
+          private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Pass qualification for ordinary PR
+        env:
+          GH_TOKEN: ${{ steps.check-token.outputs.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TOKEN: ${{ github.token }}
+        run: |
+          release_count="$(GH_TOKEN="$PR_TOKEN" gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+            jq -s --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+              '[.[][] | select(.head.sha == $sha and .head.repo.full_name == $repo and
+                (.head.ref | startswith("release-please--")))] | length')"
+          if [[ "$release_count" -ne 0 ]]; then
+            echo "This commit is already subject to release qualification."
+            exit 0
+          fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f 'name=OPSd release qualification' -f "head_sha=$HEAD_SHA" \
+            -f status=completed -f conclusion=success --silent
