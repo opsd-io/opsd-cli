@@ -4,3 +4,6 @@ paths:
   ".github/workflows/opsd-release-integration.yml":
     ignore:
       - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/opsd-release-qualification-exemption.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
