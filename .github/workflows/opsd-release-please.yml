@@ -22,3 +22,12 @@ jobs:
       component: opsd
       initial-version: 0.1.0
       publish-bundle: true
+
+  website-docs:
+    needs: release
+    if: needs.release.outputs.released-tag != ''
+    uses: ./.github/workflows/opsd-website-docs.yml
+    with:
+      release-tag: ${{ needs.release.outputs.released-tag }}
+    secrets:
+      OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN }}
