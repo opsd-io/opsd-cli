@@ -24,3 +24,11 @@ jobs:
     with:
       checkout-ref: ${{ inputs.checkout-ref || github.ref }}
       release-tag: ${{ inputs.release-tag || github.ref_name }}
+
+  website-docs:
+    needs: bundle
+    uses: ./.github/workflows/opsd-website-docs.yml
+    with:
+      release-tag: ${{ inputs.release-tag || github.ref_name }}
+    secrets:
+      OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN }}
