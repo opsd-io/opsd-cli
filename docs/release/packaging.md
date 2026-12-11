@@ -16,16 +16,18 @@ the published SHA-256 checksum and checks the embedded runtime before installing
 curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/main/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh
 ```
 
-This URL becomes available when the installer reaches `main`. Open a new
-terminal or run the printed activation command to use OPSd and its completion. The default
+Open a new terminal or run the printed activation command to use OPSd and its
+completion. The default
 installation directory is `~/opsd`; each installation is kept separately.
 No host Ruby is required. The installer adds PATH, app-root selection and
 completion to the detected Bash, Zsh, or Fish configuration, preserving existing
 settings. Reinstallation refreshes its setup without duplicate hooks. Use
 `--shell` to select a shell explicitly or `--no-shell-setup` to skip these changes.
 
-From a checkout, `sh scripts/install.sh --local` installs an archive you already
-have, while `sh scripts/install.sh --version 0.1.0` selects a published release.
+From a checkout, `sh scripts/install.sh --local` installs a local archive.
+Use `sh scripts/install.sh --version 0.2.0` to select a specific version.
+Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
+the archive and its matching `.sha256` file for your platform.
 Use `--prefix` to choose another installation parent directory and `--help`
 for all options. A release version alone does not establish MCP compatibility;
 follow the [MCP user guide](../getting-started/mcp-setup.md#b-portable-bundle)
@@ -33,12 +35,12 @@ for the currently qualified source/bundle paths.
 
 ## asdf
 
-Install the local plugin from this repository:
+Add the OPSd plugin and choose a release with assets for your platform:
 
 ```bash
 asdf plugin add opsd https://github.com/opsd-io/opsd-asdf.git
-asdf install opsd 1.0.0
-asdf global opsd 1.0.0
+asdf install opsd 0.2.0
+asdf set --home opsd 0.2.0
 opsd version
 ```
 
@@ -60,6 +62,16 @@ On macOS, the Command Line Tools must provide `otool`, `install_name_tool`, and
 `codesign`; on Linux, `ldd` is required. Release runners need these tools too.
 Qualification needs network access for pinned provider source and initial
 provider/schema caches, but needs no cloud credentials.
+
+## Recover Missing Release Assets
+
+Use the [Release bundle workflow](https://github.com/opsd-io/opsd-cli/actions/workflows/opsd-release-bundle.yml)
+to rebuild from an existing tag. For `v0.2.0`, enter `v0.2.0` for
+`release-tag` and `refs/tags/v0.2.0` for `checkout-ref`. Once both jobs succeed,
+check that the release lists an archive and its checksum for Linux x64 and
+macOS ARM64. Run the public installer on both platforms to verify the upload.
+
+## Bundle Qualification
 
 The build script checks the Ruby version, copies required runtime libraries,
 and qualifies the extracted archive through the same official MCP SDK/schema,
