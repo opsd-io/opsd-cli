@@ -1,0 +1,9 @@
+# actionlint 1.7.12 rejects GitHub's documented concurrency queue option.
+# Remove this exception when actionlint supports it (rhysd/actionlint#746).
+paths:
+  ".github/workflows/opsd-release-integration.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'
+  ".github/workflows/opsd-release-qualification-exemption.yml":
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

@@ -7,39 +7,77 @@ on:
 permissions:
   contents: read
 
+# A release and an ordinary PR may refer to the same commit. Serialize their
+# check initialization so an exemption cannot replace a release check.
+concurrency:
+  group: release-qualification-${{ github.event.pull_request.head.sha }}
+  queue: max
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   release-integration:
     name: release-integration / qualified
-    # Run the expensive DigitalOcean qualification only for Release Please PRs.
-    # Regular PRs still receive a successful skipped required check.
-    if: ${{ startsWith(github.event.pull_request.head.ref, 'release-please--') }}
+    # Keep pull_request so changes to this workflow receive the legacy required check.
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'release-please--') }}
     # This job waits for the private workflow, whose jobs use the single
     # self-hosted runner. Keep the polling job off that runner to avoid a
     # queue deadlock.
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    env:
+      CHECK_MODE: ${{ vars.OPSD_RELEASE_QUALIFICATION_MODE }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      REQUEST_ID: ${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
     steps:
+      - name: Create check token
+        if: ${{ env.CHECK_MODE == 'shadow' || env.CHECK_MODE == 'async' }}
+        id: check-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
+          private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
+          permission-checks: write
+
+      - name: Start release qualification check
+        if: ${{ steps.check-token.outcome == 'success' }}
+        id: release-check
+        env:
+          GH_TOKEN: ${{ steps.check-token.outputs.token }}
+        run: |
+          check_id="$(gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
+            -f 'name=OPSd release qualification' -f "head_sha=$HEAD_SHA" \
+            -f "external_id=$REQUEST_ID" -f status=in_progress --jq '.id')"
+          [[ "$check_id" =~ ^[0-9]+$ ]]
+          echo "id=$check_id" >> "$GITHUB_OUTPUT"
+
       - name: Create release qualification token
         id: app-token
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ secrets.OPSD_RELEASE_APP_ID }}
+          app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
           private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
           owner: opsd-io
           repositories: private-workflows
+          permission-actions: write
 
       - name: Dispatch private qualification
         id: dispatch
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REQUEST_ID: ${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
+          CHECK_ID: ${{ steps.release-check.outputs.id }}
           RELEASE_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          dispatched_at="$(date -u +%s)"
-          gh api --method POST \
+          request_id="$REQUEST_ID"
+          if [[ -n "$CHECK_ID" ]]; then
+            request_id="app-check:$REQUEST_ID-$CHECK_ID"
+          fi
+          run_id="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" \
             repos/opsd-io/private-workflows/actions/workflows/opsd-private-integration.yml/dispatches \
             -f ref=main \
-            -f "inputs[request-id]=${REQUEST_ID}" \
+            -f "inputs[request-id]=${request_id}" \
             -f "inputs[caller-repository]=${GITHUB_REPOSITORY}" \
             -f "inputs[caller-pr-number]=${{ github.event.pull_request.number }}" \
             -f "inputs[release-title]=${RELEASE_TITLE}" \
@@ -49,31 +87,39 @@ jobs:
             -f "inputs[integration-tests-repository]=opsd-io/integration-tests" \
             -f "inputs[integration-tests-ref]=main" \
             -f "inputs[release-integration]=true" \
-            -f "inputs[release-component]=cli"
-          echo "request-id=${REQUEST_ID}" >> "${GITHUB_OUTPUT}"
-          echo "dispatched-at=${dispatched_at}" >> "${GITHUB_OUTPUT}"
+            -f "inputs[release-component]=cli" \
+            --jq ".workflow_run_id")"
+          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Private qualification dispatch did not return a workflow run ID."
+            exit 1
+          fi
+          echo "run-id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Private qualification: https://github.com/opsd-io/private-workflows/actions/runs/$run_id"
 
       - name: Wait for private qualification
+        if: ${{ env.CHECK_MODE != 'async' }}
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REQUEST_ID: ${{ steps.dispatch.outputs.request-id }}
-          DISPATCHED_AT: ${{ steps.dispatch.outputs.dispatched-at }}
+          RUN_ID: ${{ steps.dispatch.outputs.run-id }}
         run: |
           for attempt in $(seq 1 360); do
-            echo "Waiting for private qualification (attempt ${attempt}/360)."
-            run_id="$(gh api 'repos/opsd-io/private-workflows/actions/runs?event=workflow_dispatch&branch=main&per_page=50' \
-              | jq -r --arg request "Release qualification ${REQUEST_ID}" --argjson dispatched_at "${DISPATCHED_AT}" \
-                '[.workflow_runs[] | select(.display_title == $request and ((.created_at | fromdateiso8601) >= $dispatched_at))] | sort_by(.created_at) | last | .id // empty')"
-            if [[ -n "${run_id}" ]]; then
-              status="$(gh api "repos/opsd-io/private-workflows/actions/runs/${run_id}" --jq '.status')"
-              conclusion="$(gh api "repos/opsd-io/private-workflows/actions/runs/${run_id}" --jq '.conclusion // empty')"
-              echo "private workflow ${run_id}: ${status} ${conclusion}"
-              if [[ "${status}" == "completed" ]]; then
-                [[ "${conclusion}" == "success" ]] || exit 1
+            # Retrying the read is safe. Retrying the dispatch can start duplicate tests.
+            result="$(curl --fail --silent --show-error --retry 4 --retry-connrefused \
+              --retry-max-time 60 --max-time 20 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/opsd-io/private-workflows/actions/runs/$RUN_ID")"
+            status="$(jq -er '.status' <<< "$result")"
+            conclusion="$(jq -r '.conclusion // empty' <<< "$result")"
+            echo "Private qualification $RUN_ID: $status $conclusion (poll $attempt)."
+            if [[ "$status" == completed ]]; then
+              if [[ "$conclusion" == success ]]; then
                 exit 0
               fi
+              echo "::error::Private qualification $RUN_ID completed with result: $conclusion."
+              exit 1
             fi
             sleep 15
           done
-          echo "Timed out waiting for private qualification ${REQUEST_ID}."
+          echo "::error::Timed out waiting for private qualification $RUN_ID."
           exit 1
