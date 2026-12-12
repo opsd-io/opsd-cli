@@ -33,6 +33,7 @@ module OPSd
       generate_layer_plan(output_path, manifest) if manifest.family == "kubernetes"
       generate_bastion_handoff(output_path, manifest) if manifest.family == "kubernetes" && manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "bastion")
 
+      # Keep credentials in the environment. Entries in this file override TF_VAR inputs.
       tfvars_path = output_path.join("opsd.auto.tfvars")
       tfvars_path.write(render_tfvars(manifest, scenario_id, provider: provider))
 
@@ -840,7 +841,6 @@ module OPSd
       dns = manifest.exposure_dns
       public_ingress_ports = public_ingress_ports_payload(manifest)
       lines = []
-      lines << %(digitalocean_token = "set-via-TF_VAR_digitalocean_token")
       lines << %(region               = "#{manifest.region}")
       lines << %(droplet_name_prefix  = "#{manifest.metadata_name}")
       lines << %(droplet_size         = "#{profile_value(manifest.workload_profile)}")
@@ -1073,8 +1073,6 @@ module OPSd
     def render_kubernetes_basic(manifest)
       config = manifest.primary_kubernetes_config
       lines = []
-      lines << %(digitalocean_token = "set-via-TF_VAR_digitalocean_token")
-      lines << ""
       lines << %(cluster_name        = "#{manifest.metadata_name}")
       lines << %(region              = "#{manifest.region}")
       lines << %(kubernetes_version  = #{hcl_scalar(config.fetch("kubernetes_version", "latest"))})
@@ -1114,8 +1112,6 @@ module OPSd
     def render_kubernetes_registry_basic(manifest)
       config = manifest.primary_kubernetes_config
       lines = []
-      lines << %(digitalocean_token = "set-via-TF_VAR_digitalocean_token")
-      lines << ""
       lines << %(cluster_name        = "#{manifest.metadata_name}")
       lines << %(region              = "#{manifest.region}")
       lines << %(kubernetes_version  = #{hcl_scalar(config.fetch("kubernetes_version", "latest"))})
@@ -1159,7 +1155,6 @@ module OPSd
     def render_spaces_only(manifest)
       storage_config = manifest.primary_object_storage_config
       lines = []
-      lines << %(digitalocean_token = "set-via-TF_VAR_digitalocean_token")
       lines << %(bucket_name_prefix  = "#{manifest.metadata_name}")
       lines << %(region              = "#{manifest.region}")
       lines << %(acl                 = #{hcl_scalar(storage_config.fetch("acl", "private"))})
@@ -1176,7 +1171,6 @@ module OPSd
       storage_config = manifest.primary_object_storage_config
       cdn_config = manifest.primary_cdn_config
       lines = []
-      lines << %(digitalocean_token  = "set-via-TF_VAR_digitalocean_token")
       lines << %(bucket_name_prefix  = "#{manifest.metadata_name}")
       lines << %(region              = "#{manifest.region}")
       lines << %(acl                 = #{hcl_scalar(storage_config.fetch("acl", "private"))})

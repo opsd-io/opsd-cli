@@ -81,6 +81,8 @@ class KubernetesFoundationTest < Minitest::Test
       )
 
       assert_equal "kubernetes-foundation", scenario
+      tfvars = File.read(File.join(output_path, "opsd.auto.tfvars"))
+      refute_match(/^\s*digitalocean_token\s*=/, tfvars)
       main_tf = File.read(File.join(output_path, "main.tf"))
       assert_includes main_tf, "modules-digitalocean.git//modules/kubernetes?ref=v1.0.0"
       assert_includes main_tf, "modules-digitalocean.git//modules/vpc?ref=v1.0.0"
