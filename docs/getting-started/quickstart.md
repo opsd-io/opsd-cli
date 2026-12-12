@@ -6,49 +6,49 @@ For the canonical setup walkthrough, see [Setup](./setup.md).
 
 ## 1. Create Or Select A Profile
 
-Run from the activated checkout (Ruby `3.4.10`) or extracted bundle. Select
-the workspace before creating a profile. The provider revision below is
-compatible with the current CLI; see [Setup](./setup.md) for the release caveat.
-For this cloud-free walkthrough, accept the default provider/region and leave
-the API token blank.
+Use the installed `opsd` on your `PATH`. From a checkout (Ruby `3.4.10`) or
+an extracted bundle, use the absolute path to its `bin/opsd` instead. For
+this cloud-free walkthrough, accept the default provider and region, leave the
+API token blank, and use the CLI's default DigitalOcean module selection.
 
 ```bash
-export OPSD_APP_ROOT="$PWD"
-export OPSD_WORKSPACE_ROOT=/absolute/path/to/workspace
-mkdir -p "$OPSD_WORKSPACE_ROOT"
-export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
-bin/opsd config profile create work
-bin/opsd config profile use work
+export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
+opsd config profile create work
+opsd config profile use work
 ```
 
-If you already have a profile, use `bin/opsd config profile current` to verify it.
+If you already have a profile, use `opsd config profile current` to verify it.
 
 ## 2. Inspect The Catalog
 
 ```bash
-OPSD_PROFILE=work bin/opsd list blueprints
-OPSD_PROFILE=work bin/opsd describe blueprint kubernetes-foundation
+OPSD_PROFILE=work opsd list blueprints
+OPSD_PROFILE=work opsd describe blueprint kubernetes-foundation
 ```
 
 ## 3. Initialize A Manifest
 
 ```bash
-OPSD_PROFILE=work bin/opsd init blueprint kubernetes-foundation "$OPSD_WORKSPACE_ROOT/demo.yaml" --variant kubernetes
+OPSD_PROFILE=work opsd init blueprint kubernetes-foundation "$OPSD_WORKSPACE_ROOT/demo.yaml" --variant kubernetes
 ```
 
 ## 4. Validate And Render
 
 ```bash
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/demo.yaml"
-OPSD_PROFILE=work bin/opsd render manifest "$OPSD_WORKSPACE_ROOT/demo.yaml" --output "$OPSD_WORKSPACE_ROOT/live"
+OPSD_PROFILE=work opsd validate manifest "$OPSD_WORKSPACE_ROOT/demo.yaml"
+OPSD_PROFILE=work opsd render manifest "$OPSD_WORKSPACE_ROOT/demo.yaml" --output "$OPSD_WORKSPACE_ROOT/live"
 ```
+
+Inspect `live/main.tf` to see the rendered configuration and
+`live/opsd.lock.yaml` for the CLI and module versions.
 
 ## Optional: Render The Kubernetes Platform
 
 The initialized manifest has placeholder GitOps input. For a reproducible
 cloud-free check, use the shipped example, synchronize its module and chart
 sources, then render to a fresh directory. Git, Helm, Terraform, OpenTofu and
-kubeconform must be available in `PATH`.
+kubeconform must be available in `PATH`. Set `OPSD_APP_ROOT` to the absolute
+checkout or bundle directory if it is unset after installation.
 
 ```bash
 cp "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
@@ -61,9 +61,9 @@ cannot select a versioned schema. For actual infrastructure, select a version
 supported by your provider.
 
 ```bash
-OPSD_PROFILE=work bin/opsd modules sync "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
-OPSD_PROFILE=work bin/opsd render manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --output "$OPSD_WORKSPACE_ROOT/platform" --include-platform
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform
+OPSD_PROFILE=work opsd modules sync "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
+OPSD_PROFILE=work opsd render manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --output "$OPSD_WORKSPACE_ROOT/platform" --include-platform
+OPSD_PROFILE=work opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform
 ```
 
 Platform validation needs network access the first time so it can cache

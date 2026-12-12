@@ -32,17 +32,14 @@ profile is created in the same place that MCP and later CLI operations use:
 export OPSD_WORKSPACE_ROOT=/absolute/path/to/workspace
 mkdir -p "$OPSD_WORKSPACE_ROOT"
 export OPSD_APP_ROOT="$PWD"
-export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
 bin/opsd config profile create work
 bin/opsd config profile use work
 bin/opsd config profile current
 ```
 
-Run these checkout commands from the installation directory. A portable bundle
-selects its embedded Ruby automatically. The explicit provider revision is
-compatible with the current manifest contract; the latest published module
-release (`v0.1.0`, checked 2026-10-21) generates obsolete layer names through
-`init blueprint`. Keep this pin until a compatible module release is qualified.
+Run these commands from the checkout or extracted bundle directory. The portable
+bundle selects its embedded Ruby automatically. Use the CLI's default
+DigitalOcean module selection for this walkthrough.
 For this cloud-free check, accept `digitalocean`/`fra1` and leave the API token
 blank. No cloud credentials are needed for validation or rendering.
 
