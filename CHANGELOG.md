@@ -14,6 +14,13 @@
 
 - None yet.
 
+## [0.2.1](https://github.com/opsd-io/opsd-cli/compare/v0.2.0...v0.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **cli:** honor the DigitalOcean token environment variable ([#207](https://github.com/opsd-io/opsd-cli/issues/207)) ([e9635d7](https://github.com/opsd-io/opsd-cli/commit/e9635d7fcc05f8eae6b546ab84da4f2b300600ac))
+
 ## [0.2.0](https://github.com/opsd-io/opsd-cli/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
