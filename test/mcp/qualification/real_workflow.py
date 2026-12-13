@@ -19,7 +19,7 @@ from mcp import Client, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp_protocol_test import APP_ROOT, server_environment
 from mcp_tool_execution_test import read_manifest, write_workspace
-from mcp_platform_workflow_test import commit_repo
+from mcp_platform_workflow_test import commit_repo, git_source_redirect
 
 SOURCE_ROOT = TEST_ROOT.parents[1]
 PIN = json.loads((TEST_ROOT / "fixtures/real-tools.json").read_text())
@@ -123,8 +123,9 @@ class RealMcpWorkflowTest(unittest.IsolatedAsyncioTestCase):
             (module / "defaults.yaml").write_text("{}\n")
             (module / "schema.yaml").write_text("type: object\n")
             kube_commit = commit_repo(kube)
+            env.update(git_source_redirect(PIN["provider_repository"], provider))
             env.update(OPSD_APP_ROOT=str(APP_ROOT), OPSD_WORKSPACE_ROOT=str(workspace),
-                       OPSD_MODULES_DIGITALOCEAN_REPO=str(provider), OPSD_MODULES_DIGITALOCEAN_REF=PIN["provider_commit"],
+                       OPSD_MODULES_DIGITALOCEAN_REPO=PIN["provider_repository"], OPSD_MODULES_DIGITALOCEAN_REF=PIN["provider_commit"],
                        OPSD_MODULES_KUBERNETES_REPO=str(kube), OPSD_MODULES_KUBERNETES_REF=kube_commit)
             transcript = []
 
@@ -163,7 +164,10 @@ class RealMcpWorkflowTest(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(pinned, lock_path.read_bytes())
                             await call(client, "export-exit-pack", {"rendered_dir": "platform", "output_path": "handoff.tar.gz"})
                             with tarfile.open(workspace / "handoff.tar.gz") as archive:
-                                self.assertIn("exit-pack/main.tf", archive.getnames())
+                                main = archive.extractfile("exit-pack/main.tf").read().decode()
+                                repo, commit = PIN["provider_repository"], PIN["provider_commit"]
+                                self.assertIn(f'source = "git::{repo}//modules/vpc?ref={commit}"', main)
+                                self.assertNotIn("../modules/digitalocean/", main)
                 self.assertEqual([], list(cwd.iterdir()))
             except BaseException:
                 diagnostics = Path(os.environ.get("OPSD_MCP_DIAGNOSTICS", SOURCE_ROOT / ".tmp/mcp-diagnostics"))

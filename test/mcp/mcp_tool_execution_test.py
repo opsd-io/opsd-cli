@@ -7,7 +7,6 @@ import subprocess
 from contextlib import asynccontextmanager
 import json
 from pathlib import Path
-import tarfile
 import tempfile
 import unittest
 
@@ -91,7 +90,7 @@ class McpToolExecutionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Manifest is valid", output["stdout"])
             self.assertEqual(original, (workspace / "valid.yaml").read_bytes())
 
-    async def test_render_creates_real_artifacts_and_export_archives_them(self):
+    async def test_render_creates_real_artifacts_and_export_rejects_unpinned_modules(self):
         async with client_workspace() as (client, workspace):
             rendered = "generated $(touch render-injected); stack"
             output = self.assert_success(await client.call_tool("render-manifest", {
@@ -112,10 +111,12 @@ class McpToolExecutionTest(unittest.IsolatedAsyncioTestCase):
             }))
             self.assertEqual(original_main, (target / "main.tf").read_bytes())
             archive = "handoff $(touch archive-injected).tar.gz"
-            self.assert_success(await client.call_tool("export-exit-pack", {"rendered_dir": rendered, "output_path": archive}))
-            with tarfile.open(workspace / archive) as bundle:
-                self.assertEqual(original_main, bundle.extractfile("exit-pack/main.tf").read())
-                self.assertIn("exit-pack/HANDOFF.md", bundle.getnames())
+            output = self.assert_failure(await client.call_tool(
+                "export-exit-pack", {"rendered_dir": rendered, "output_path": archive},
+            ))
+            self.assertIn("full commit in opsd.lock.yaml", output["stderr"])
+            self.assertFalse((workspace / archive).exists())
+            self.assertEqual(original_main, (target / "main.tf").read_bytes())
             self.assertFalse((workspace / "render-injected").exists())
             self.assertFalse((workspace / "archive-injected").exists())
 

@@ -30,6 +30,15 @@ def commit_repo(repo):
     return git(repo, "rev-parse", "HEAD")
 
 
+def git_source_redirect(url, checkout):
+    # Keep a portable URL in the lock, while routing Git traffic to a local fixture.
+    return {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{checkout.absolute().as_uri()}.insteadOf",
+        "GIT_CONFIG_VALUE_0": url,
+    }
+
+
 def write_tool(path, source):
     # A shebang cannot represent an interpreter path containing spaces.
     path.write_text("#!/bin/sh\nexec " + shlex.quote(os.environ["RUBY_BIN"]) +
@@ -47,6 +56,7 @@ async def platform_workspace():
         provider = root / "provider-repo"
         shutil.move(str(workspace / "modules/digitalocean"), provider)
         provider_commit = commit_repo(provider)
+        provider_url = "https://example.invalid/modules-digitalocean.git"
         kube = root / "kubernetes-repo"
         module = kube / "modules/bootstrap/argocd"
         module.mkdir(parents=True)
@@ -91,7 +101,8 @@ end
 ''')
         env = {
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "TOOL_LOG": str(root / "tool-log.jsonl"),
-            "OPSD_MODULES_DIGITALOCEAN_REPO": str(provider), "OPSD_MODULES_DIGITALOCEAN_REF": "main",
+            "OPSD_MODULES_DIGITALOCEAN_REPO": provider_url, "OPSD_MODULES_DIGITALOCEAN_REF": "main",
+            **git_source_redirect(provider_url, provider),
             "OPSD_MODULES_KUBERNETES_REPO": str(kube), "OPSD_MODULES_KUBERNETES_REF": "main",
         }
         async with workspace_client(workspace, root, **env) as client:
