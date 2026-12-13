@@ -75,10 +75,16 @@ class McpCompleteWorkflowTest(unittest.IsolatedAsyncioTestCase):
                     "manifest_path": "valid.yaml", "platform": True, "offline": True,
                 }, success=False)
                 self.assertEqual(pinned, lock_path.read_bytes())
-                await call("export-exit-pack", {"rendered_dir": "rendered platform", "output_path": "handoff.tar.gz"})
-                with tarfile.open(workspace / "handoff.tar.gz") as archive:
-                    self.assertEqual((rendered / "main.tf").read_bytes(), archive.extractfile("exit-pack/main.tf").read())
+                archive_name = "handoff $(touch archive-injected).tar.gz"
+                await call("export-exit-pack", {"rendered_dir": "rendered platform", "output_path": archive_name})
+                with tarfile.open(workspace / archive_name) as archive:
+                    main = archive.extractfile("exit-pack/main.tf").read().decode()
+                    provider = read_manifest(lock_path)["provider_modules"]
+                    self.assertIn(f'source = "git::{provider["repo"]}//modules/vpc?ref={provider["commit"]}"', main)
+                    self.assertNotIn("../modules/digitalocean/", main)
                     self.assertIn("exit-pack/HANDOFF.md", archive.getnames())
+                self.assertEqual(artifact, workspace_snapshot(rendered))
+                self.assertFalse((workspace / "archive-injected").exists())
                 # Approval must not carry over from the earlier mutation or synchronization.
                 await call("scale-compute-group", {
                     "manifest_path": "valid.yaml", "resource_id": "primary", "replicas": 5,
