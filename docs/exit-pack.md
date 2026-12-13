@@ -7,19 +7,25 @@ without relying on an OPSd service or runtime.
 
 ## What It Contains
 
-The export is built from a rendered project directory and includes:
+The export includes the following rendered files and generated handoff notes.
 
-- `opsd.manifest.yaml`
-- `opsd.lock.yaml`
-- `opsd.auto.tfvars`
-- `main.tf`
-- `variables.tf`
-- `outputs.tf`
-- `README.md`
-- `scenario.json`
-- `tofu.tfvars.example`
-- `HANDOFF.md`
-- `opsd.exit-pack.json`
+- The manifest and lock, `opsd.manifest.yaml` and `opsd.lock.yaml`
+- The foundation, `main.tf`, `variables.tf`, `outputs.tf` and `opsd.auto.tfvars`
+- `README.md`, `scenario.json` and `tofu.tfvars.example`
+- `HANDOFF.md` and `opsd.exit-pack.json`
+
+When present, the archive also includes `opsd.layers.yaml`, `bastion-access.md`,
+the renderer's layer READMEs and generated Argo CD, Gateway, DNS, secrets-operator
+and monitoring manifests, and the supported rendered charts under `platform/helm/`.
+Other paths in those directories are omitted.
+Symlinks are rejected for archive artifacts.
+
+Local state, environment files, kubeconfig, extra variable files, tool caches and
+local module checkouts are omitted. Remove any `digitalocean_token` assignment from
+`opsd.auto.tfvars` and provide it separately via `TF_VAR_digitalocean_token`. The
+export removes the placeholder that older OPSd versions generated automatically.
+Review the included manifest, variables and platform YAML for values you supplied
+before sharing the archive.
 
 ## Metadata
 
@@ -48,4 +54,14 @@ Use the CLI on an already rendered project:
 opsd export exit-pack ./rendered --output ./exit-pack.tar.gz
 ```
 
-Then unpack the archive and continue with the client-owned OpenTofu workflow.
+Extract the archive into a fresh directory, enter `exit-pack/` and check the
+configuration.
+
+```bash
+tofu init -backend=false -input=false
+tofu validate
+```
+
+For an existing environment, reconnect its existing backend and state before any
+plan or apply. Transfer state and credentials using your team's own access and
+handoff process.

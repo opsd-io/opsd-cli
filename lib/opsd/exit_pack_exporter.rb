@@ -6,6 +6,8 @@ require "rubygems/package"
 require "zlib"
 require "yaml"
 
+require_relative "manifest"
+require_relative "platform_renderer"
 require_relative "version"
 
 module OPSd
@@ -22,59 +24,90 @@ module OPSd
       tofu.tfvars.example
     ].freeze
 
+    OPTIONAL_ARTIFACTS = %w[
+      opsd.layers.yaml
+      bastion-access.md
+      layers/00-bootstrap/argocd/argocd-cm.yaml
+      layers/00-bootstrap/argocd/root-application.yaml
+      layers/10-infrastructure/external-dns.yaml
+      layers/10-infrastructure/external-secrets.yaml
+      layers/10-infrastructure/gateways/public.yaml
+      layers/10-infrastructure/gateways/private.yaml
+      layers/10-infrastructure/gateways/certificates/cert-manager.yaml
+      layers/10-infrastructure/gateways/certificates/cluster-issuer.yaml
+      layers/10-infrastructure/gateways/certificates/public.yaml
+      layers/10-infrastructure/gateways/certificates/private.yaml
+    ].concat(
+      Manifest::KUBERNETES_LAYERS.flat_map do |layer|
+        [
+          "layers/#{layer.fetch('directory')}/README.md",
+          "layers/00-bootstrap/argocd/applications/#{layer.fetch('id')}.yaml",
+          "layers/00-bootstrap/argocd/projects/#{layer.fetch('id')}.yaml"
+        ]
+      end,
+      PlatformRenderer::MONITORING_CHARTS.map { |id| "layers/20-monitoring/#{id}.yaml" },
+      (%w[argocd cert-manager external-dns external-secrets] + PlatformRenderer::MONITORING_CHARTS)
+        .map { |id| "platform/helm/#{id}.yaml" }
+    ).freeze
+
     def export(rendered_path, output_path)
       rendered_root = Pathname(rendered_path).expand_path
       archive_path = Pathname(output_path).expand_path
 
       raise "Rendered directory not found: #{rendered_root}" unless rendered_root.directory?
-      raise "Refusing to overwrite existing file: #{archive_path}" if archive_path.exist?
-      raise "Exit pack output must be outside the rendered directory" if descendant_or_same?(archive_path, rendered_root)
+      raise "Refusing to overwrite existing file: #{archive_path}" if archive_path.exist? || archive_path.symlink?
 
-      validate_required_artifacts!(rendered_root)
-
-      archive_path.dirname.mkpath
-      metadata = metadata_for(rendered_root)
-
-      with_source_date_epoch(0) do
-        File.open(archive_path, "wb") do |file|
-          gzip = Zlib::GzipWriter.new(file)
-          gzip.mtime = 0
-          gzip.orig_name = ""
-          gzip.comment = ""
-
-          Gem::Package::TarWriter.new(gzip) do |tar|
-            write_directory(tar, "exit-pack")
-            write_metadata(tar, metadata)
-            write_handoff_notes(tar, metadata)
-
-            rendered_files(rendered_root).each do |relative_path|
-              write_file(tar, rendered_root.join(relative_path), "exit-pack/#{relative_path}")
-            end
-          end
-        ensure
-          gzip.close unless gzip.closed?
-        end
+      rendered_root = rendered_root.realpath
+      if descendant_or_same?(resolved_output_path(archive_path), rendered_root)
+        raise "Exit pack output must be outside the rendered directory"
       end
 
+      artifacts = read_artifacts(rendered_root)
+      manifest = YAML.safe_load(artifacts.fetch("opsd.manifest.yaml"))
+      lock = YAML.safe_load(artifacts.fetch("opsd.lock.yaml"))
+      provider_modules = lock.fetch("provider_modules", {})
+      artifacts["opsd.auto.tfvars"] = without_provider_token(artifacts.fetch("opsd.auto.tfvars"))
+      metadata = metadata_for(manifest, provider_modules)
+      artifacts["HANDOFF.md"] = handoff_notes_for(metadata)
+      metadata["artifacts"] = artifacts.map { |path, content| { "path" => path, "bytes" => content.bytesize } }
+
+      archive_path.dirname.mkpath
+      write_archive(archive_path, artifacts, metadata)
       metadata
     end
 
     private
 
-    def validate_required_artifacts!(rendered_root)
-      missing = REQUIRED_ARTIFACTS.reject { |artifact| rendered_root.join(artifact).file? }
-      return if missing.empty?
+    def read_artifacts(rendered_root)
+      artifacts = (REQUIRED_ARTIFACTS + OPTIONAL_ARTIFACTS).sort.each_with_object({}) do |relative_path, files|
+        source = rendered_root
+        Pathname(relative_path).each_filename do |part|
+          source = source.join(part)
+          raise "Exit pack artifact must not be a symlink: #{relative_path}" if source.symlink?
+        end
+        files[relative_path] = source.binread if source.file?
+      end
 
-      raise "Rendered directory is missing required artifacts: #{missing.join(', ')}"
+      missing = REQUIRED_ARTIFACTS - artifacts.keys
+      unless missing.empty?
+        raise "Rendered directory is missing required artifacts: #{missing.join(', ')}"
+      end
+
+      artifacts
     end
 
-    def metadata_for(rendered_root)
-      manifest = YAML.load_file(rendered_root.join("opsd.manifest.yaml"))
-      lock = YAML.load_file(rendered_root.join("opsd.lock.yaml"))
+    def without_provider_token(content)
+      # Older CLI renders wrote a placeholder that overrides TF_VAR_digitalocean_token.
+      content = content.gsub(/^[ \t]*digitalocean_token[ \t]*=[ \t]*"set-via-TF_VAR_digitalocean_token"[ \t]*(?:\r?\n|\z)/, "")
+      if content.match?(/^[ \t]*digitalocean_token[ \t]*=/)
+        raise "Remove the digitalocean_token assignment from opsd.auto.tfvars before exporting. Supply the token separately."
+      end
 
-      provider_modules = lock.fetch("provider_modules", {})
+      content
+    end
 
-      metadata = {
+    def metadata_for(manifest, provider_modules)
+      {
         "format" => "opsd.exit-pack",
         "format_version" => 1,
         "opsd_version" => OPSd::VERSION,
@@ -92,45 +125,40 @@ module OPSd
           "commit" => provider_modules["commit"]
         }
       }
-
-      metadata["artifacts"] = artifact_entries(rendered_root, metadata)
-      metadata
     end
 
-    def artifact_entries(rendered_root, metadata)
-      entries = rendered_files(rendered_root).map do |relative_path|
-        {
-          "path" => relative_path,
-          "bytes" => rendered_root.join(relative_path).size
-        }
+    def write_archive(path, artifacts, metadata)
+      with_source_date_epoch(0) do
+        File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |file|
+          Zlib::GzipWriter.wrap(file) do |gzip|
+            gzip.mtime = 0
+            gzip.orig_name = ""
+            gzip.comment = ""
+
+            Gem::Package::TarWriter.new(gzip) do |tar|
+              tar.mkdir("exit-pack", 0o755)
+              directories = { "exit-pack" => true }
+              write_entry(tar, directories, "exit-pack/opsd.exit-pack.json", JSON.pretty_generate(metadata) + "\n")
+              artifacts.each do |relative_path, content|
+                write_entry(tar, directories, "exit-pack/#{relative_path}", content)
+              end
+            end
+          end
+        rescue StandardError
+          path.unlink
+          raise
+        end
       end
-
-      entries << {
-        "path" => "HANDOFF.md",
-        "bytes" => handoff_notes_for(metadata).bytesize
-      }
-
-      entries
     end
 
-    def rendered_files(rendered_root)
-      rendered_root
-        .find
-        .select { |entry| entry.file? }
-        .map { |entry| entry.relative_path_from(rendered_root).to_s }
-        .reject { |path| path == "opsd.exit-pack.json" }
-        .sort
-    end
-
-    def write_metadata(tar, metadata)
-      payload = JSON.pretty_generate(metadata) + "\n"
-      write_string(tar, "exit-pack/opsd.exit-pack.json", payload)
-    end
-
-    def write_handoff_notes(tar, metadata)
-      notes = handoff_notes_for(metadata)
-
-      write_string(tar, "exit-pack/HANDOFF.md", notes)
+    def resolved_output_path(path)
+      tail = [path.basename]
+      parent = path.dirname
+      until parent.exist?
+        tail.unshift(parent.basename)
+        parent = parent.dirname
+      end
+      parent.realpath.join(*tail)
     end
 
     def handoff_notes_for(metadata)
@@ -159,46 +187,25 @@ module OPSd
 
         ## Next Steps
 
-        1. Extract the archive.
-        2. `cd exit-pack`
-        3. `tofu init -backend=false -input=false`
-        4. `tofu plan`
-        5. `tofu apply`
+        1. Extract the archive and run `cd exit-pack`.
+        2. Run `tofu init -backend=false -input=false` and `tofu validate` for a configuration check.
+        3. Before planning changes to an existing environment, reconnect its existing backend
+           and state. Supply `TF_VAR_digitalocean_token` separately and review the plan.
+
+        The archive omits state, credential files, kubeconfig and tool caches. Review the
+        included configuration and platform manifests for sensitive values before sharing.
       MD
     end
 
-    def write_file(tar, source_path, archive_path)
-      mkdirs_for(tar, archive_path)
-      tar.add_file_simple(archive_path, 0o644, source_path.size) do |io|
-        io.write(source_path.binread)
+    def write_entry(tar, directories, path, content)
+      Pathname(path).dirname.ascend.to_a.reverse_each do |parent|
+        name = parent.to_s
+        next if name == "." || directories[name]
+
+        tar.mkdir(name, 0o755)
+        directories[name] = true
       end
-    end
-
-    def write_string(tar, archive_path, content)
-      mkdirs_for(tar, archive_path)
-      tar.add_file_simple(archive_path, 0o644, content.bytesize) do |io|
-        io.write(content)
-      end
-    end
-
-    def write_directory(tar, archive_path)
-      tar.mkdir(archive_path, 0o755)
-    end
-
-    def mkdirs_for(tar, archive_path)
-      path = Pathname(archive_path)
-      parents = []
-
-      while path.dirname != path && path.dirname.to_s != "."
-        path = path.dirname
-        parents << path.to_s
-      end
-
-      parents.reverse_each do |dir|
-        next if dir == "exit-pack"
-
-        tar.mkdir(dir, 0o755) unless dir.empty?
-      end
+      tar.add_file_simple(path, 0o644, content.bytesize) { |io| io.write(content) }
     end
 
     def descendant_or_same?(child, parent)

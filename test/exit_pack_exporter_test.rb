@@ -61,6 +61,84 @@ class ExitPackExporterTest < Minitest::Test
     end
   end
 
+  def test_export_contains_only_supported_platform_artifacts
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered_dir = File.join(root, "rendered")
+      write_rendered_project(rendered_dir)
+      artifacts = %w[
+        opsd.layers.yaml bastion-access.md layers/20-monitoring/README.md
+        layers/00-bootstrap/argocd/root-application.yaml layers/10-infrastructure/gateways/public.yaml
+        layers/20-monitoring/loki.yaml platform/helm/argocd.yaml
+      ]
+      unrelated = %w[
+        .env terraform.tfstate terraform.tfstate.backup kubeconfig.yaml terraform.tfvars
+        .terraform/modules/modules.json .terraform/providers/cache .git/config
+        layers/40-applications/secret.yaml layers/00-bootstrap/argocd/kubeconfig.yaml
+        platform/helm/local-secret.yaml platform/helm/.terraform/cache
+      ]
+      (artifacts + unrelated).each do |relative_path|
+        path = File.join(rendered_dir, relative_path)
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, "synthetic content\n")
+      end
+      archive = File.join(root, "platform.tar.gz")
+
+      metadata = OPSd::ExitPackExporter.new.export(rendered_dir, archive)
+      entries = archive_entries(archive)
+      relative = entries.keys.map { |path| path.delete_prefix("exit-pack/") }
+      assert_empty artifacts - relative
+      assert_empty unrelated & relative
+      assert_equal relative.sort - ["opsd.exit-pack.json"], metadata.fetch("artifacts").map { |file| file.fetch("path") }.sort
+      metadata.fetch("artifacts").each do |file|
+        assert_equal entries.fetch("exit-pack/#{file.fetch('path')}").bytesize, file.fetch("bytes")
+      end
+    end
+  end
+
+  def test_export_removes_the_legacy_placeholder_and_rejects_an_explicit_provider_token
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered_dir = File.join(root, "rendered")
+      write_rendered_project(rendered_dir)
+      tfvars = File.join(rendered_dir, "opsd.auto.tfvars")
+      legacy = "digitalocean_token  = \"set-via-TF_VAR_digitalocean_token\"\nname = \"demo\"\n"
+      File.write(tfvars, legacy)
+      archive = File.join(root, "legacy.tar.gz")
+      exporter = OPSd::ExitPackExporter.new
+      exporter.export(rendered_dir, archive)
+      assert_equal "name = \"demo\"\n", archive_entries(archive).fetch("exit-pack/opsd.auto.tfvars")
+      assert_equal legacy, File.read(tfvars)
+
+      File.write(tfvars, "digitalocean_token = \"synthetic-token\"\n")
+      unsafe = File.join(root, "unsafe.tar.gz")
+      error = assert_raises(RuntimeError) { exporter.export(rendered_dir, unsafe) }
+      assert_match(/Supply the token separately/, error.message)
+      refute_includes error.message, "synthetic-token"
+      refute File.exist?(unsafe)
+    end
+  end
+
+  def test_export_rejects_symlink_artifacts_and_output_paths_into_the_rendered_directory
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered_dir = File.join(root, "rendered")
+      write_rendered_project(rendered_dir)
+      alias_dir = File.join(root, "alias")
+      File.symlink(rendered_dir, alias_dir)
+      source = File.join(root, "outside.txt")
+      File.write(source, "synthetic external file")
+      File.symlink(source, File.join(rendered_dir, "bastion-access.md"))
+      archive = File.join(root, "exit-pack.tar.gz")
+      exporter = OPSd::ExitPackExporter.new
+
+      error = assert_raises(RuntimeError) { exporter.export(rendered_dir, archive) }
+      assert_match(/must not be a symlink/, error.message)
+      refute File.exist?(archive)
+
+      error = assert_raises(RuntimeError) { exporter.export(rendered_dir, File.join(alias_dir, "new", "exit-pack.tar.gz")) }
+      assert_match(/outside the rendered directory/, error.message)
+      refute File.exist?(File.join(rendered_dir, "new"))
+    end
+  end
+
   private
 
   def write_rendered_project(rendered_dir)
