@@ -54,6 +54,12 @@ Use the CLI on an already rendered project:
 opsd export exit-pack ./rendered --output ./exit-pack.tar.gz
 ```
 
+The archive's `main.tf` uses the provider module repository and full commit from
+`opsd.lock.yaml`. This applies to standard renders and to platform renders that
+use synchronized modules. The source render is left intact. Module downloads
+require Git and access to the locked repository. OpenTofu also needs access to its
+provider registry or an existing provider mirror.
+
 Extract the archive into a fresh directory, enter `exit-pack/` and check the
 configuration.
 

@@ -95,6 +95,51 @@ class ExitPackExporterTest < Minitest::Test
     end
   end
 
+  def test_export_pins_standard_and_synced_module_sources_without_editing_rendered_files
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered_dir = File.join(root, "rendered")
+      write_rendered_project(rendered_dir)
+      repo = "https://github.com/opsd-io/modules-digitalocean.git"
+      commit = "a" * 40
+      local_sources = ["../modules/digitalocean/modules/vpc", "/workspace/modules/digitalocean//modules/vpc",
+                       "../../tmp/workspace/modules/digitalocean/modules/vpc"]
+      sources = ["git::#{repo}//modules/vpc?ref=v1.0.0", *local_sources]
+      main_tf = sources.each_with_index.map do |source, index|
+        "module \"vpc_#{index}\" {\n  source = \"#{source}\"\n}\n"
+      end.join
+      path = File.join(rendered_dir, "main.tf")
+      File.write(path, main_tf)
+      lock = File.join(rendered_dir, "opsd.lock.yaml")
+      File.write(lock, File.read(lock).sub("commit: abc123", "commit: #{commit}"))
+      archive = File.join(root, "platform.tar.gz")
+
+      metadata = OPSd::ExitPackExporter.new.export(rendered_dir, archive)
+      source = archive_entries(archive).fetch("exit-pack/main.tf")
+      assert_equal sources.length, source.scan("git::#{repo}//modules/vpc?ref=#{commit}").length
+      assert_equal main_tf, File.read(path)
+      assert_equal commit, metadata.dig("module_release", "commit")
+      assert_equal source.bytesize, metadata.fetch("artifacts").find { |entry| entry["path"] == "main.tf" }.fetch("bytes")
+    end
+  end
+
+  def test_export_rejects_an_unpinned_local_module_source_before_creating_an_archive
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered_dir = File.join(root, "rendered")
+      write_rendered_project(rendered_dir)
+      File.write(File.join(rendered_dir, "main.tf"), <<~HCL)
+        module "vpc" {
+          source = "../modules/digitalocean/modules/vpc"
+        }
+      HCL
+      archive = File.join(root, "platform.tar.gz")
+
+      error = assert_raises(RuntimeError) { OPSd::ExitPackExporter.new.export(rendered_dir, archive) }
+
+      assert_match(/full commit/, error.message)
+      refute File.exist?(archive)
+    end
+  end
+
   def test_export_removes_the_legacy_placeholder_and_rejects_an_explicit_provider_token
     Dir.mktmpdir("opsd-exit-pack") do |root|
       rendered_dir = File.join(root, "rendered")
