@@ -3,6 +3,7 @@
 require "pathname"
 require "shellwords"
 require "yaml"
+require "uri"
 
 require_relative "kubernetes_module"
 
@@ -39,10 +40,20 @@ module OPSd
         layer_path.join("README.md").write(layer_readme(layer, gitops_repository:, manifest:))
       end
 
-      generate_gateway_profiles(layer_root, manifest)
-      generate_external_dns(layer_root, manifest) if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "external-dns")
-      generate_external_secrets(layer_root) if manifest.kubernetes_external_secrets_enabled?
-      generate_argocd_bootstrap(output_path, manifest, layers, gitops_repository:) if gitops_repository
+      sources = {}
+      if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "gateway-api")
+        sources["cert-manager"] = helm_source("cert-manager") if gateway_tls_enabled?(manifest)
+        generate_gateway_profiles(layer_root, manifest, sources["cert-manager"])
+      end
+      if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "external-dns")
+        sources["external-dns"] = helm_source("external-dns")
+        generate_external_dns(layer_root, manifest, sources.fetch("external-dns"))
+      end
+      if manifest.kubernetes_external_secrets_enabled?
+        sources["external-secrets"] = helm_source("external-secrets")
+        write_helm_application(layer_root, "external-secrets", YAML.dump("installCRDs" => true), sources.fetch("external-secrets"))
+      end
+      generate_argocd_bootstrap(output_path, layers, gitops_repository:, sources:) if gitops_repository
     end
 
     private
@@ -124,7 +135,7 @@ module OPSd
       README
     end
 
-    def generate_gateway_profiles(layer_root, manifest)
+    def generate_gateway_profiles(layer_root, manifest, source)
       values = manifest.kubernetes_gateway_values
       profiles = %w[public private].select { |profile| values.dig(profile, "enabled") == true }
       return if profiles.empty?
@@ -143,7 +154,7 @@ module OPSd
 
       certificates_path = output_path.join("certificates")
       certificates_path.mkpath
-      certificates_path.join("cert-manager.yaml").write(YAML.dump(helm_application("cert-manager", "crds:\n  enabled: true\n")))
+      certificates_path.join("cert-manager.yaml").write(YAML.dump(helm_application("cert-manager", "crds:\n  enabled: true\n", source)))
       certificates_path.join("cluster-issuer.yaml").write(YAML.dump(gateway_cluster_issuer(values.fetch("acme"))))
       tls_profiles.each do |profile|
         profile_values = values.fetch(profile)
@@ -151,7 +162,7 @@ module OPSd
       end
     end
 
-    def generate_external_dns(layer_root, manifest)
+    def generate_external_dns(layer_root, manifest, source)
       values = manifest.kubernetes_external_dns_values
       domains = values.fetch("domain_filters")
       token_secret = values.fetch("token_secret_name", "digitalocean-dns")
@@ -192,17 +203,13 @@ module OPSd
         },
         "extraArgs" => { "webhook-provider-url" => "http://localhost:8080" }
       }
-      write_helm_application(layer_root, "external-dns", YAML.dump(helm_values))
+      write_helm_application(layer_root, "external-dns", YAML.dump(helm_values), source)
     end
 
-    def generate_external_secrets(layer_root)
-      write_helm_application(layer_root, "external-secrets", YAML.dump("installCRDs" => true))
-    end
-
-    def write_helm_application(layer_root, name, values)
+    def write_helm_application(layer_root, name, values, source)
       path = layer_root.join("10-infrastructure", "#{name}.yaml")
       path.dirname.mkpath
-      path.write(YAML.dump(helm_application(name, values)))
+      path.write(YAML.dump(helm_application(name, values, source)))
     end
 
     def gateway_resource(profile, profile_values = {})
@@ -284,8 +291,7 @@ module OPSd
       }
     end
 
-    def helm_application(name, values)
-      source = helm_source(name)
+    def helm_application(name, values, source)
       {
         "apiVersion" => "argoproj.io/v1alpha1",
         "kind" => "Application",
@@ -324,7 +330,14 @@ module OPSd
         source = data.dig("spec", "source")
         raise "Kubernetes module #{module_id} must declare a Helm source" unless source.fetch("type") == "helm"
 
+        repository = source["repository"]
+        uri = URI.parse(repository) if repository.is_a?(String)
+        unless uri.is_a?(URI::HTTPS) && uri.host && !uri.userinfo && !repository.match?(/[*?\[\]{}]/) && !uri.fragment
+          raise "Kubernetes module #{module_id} requires a concrete HTTPS Helm repository"
+        end
         return source
+      rescue URI::InvalidURIError
+        raise "Invalid Helm repository for Kubernetes module #{module_id}"
       end
 
       { "repository" => CHART_REPOSITORIES.fetch(module_id), "chart" => module_id, "version" => fallback_chart_version(module_id) }
@@ -366,7 +379,7 @@ module OPSd
       end
     end
 
-    def generate_argocd_bootstrap(output_path, manifest, layers, gitops_repository:)
+    def generate_argocd_bootstrap(output_path, layers, gitops_repository:, sources:)
       bootstrap_path = output_path.join("layers", "00-bootstrap", "argocd")
       projects_path = bootstrap_path.join("projects")
       projects_path.mkpath
@@ -375,12 +388,7 @@ module OPSd
       applications_path.mkpath
 
       repositories = [gitops_repository.fetch("repository_url")]
-      infrastructure_repos = repositories.dup
-      infrastructure_repos << CHART_REPOSITORIES.fetch("cert-manager") if gateway_tls_enabled?(manifest)
-      if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "external-dns")
-        infrastructure_repos << CHART_REPOSITORIES.fetch("external-dns")
-      end
-      infrastructure_repos << CHART_REPOSITORIES.fetch("external-secrets") if manifest.kubernetes_external_secrets_enabled?
+      infrastructure_repos = repositories | sources.values.map { |source| source.fetch("repository") }
 
       layers.each do |layer|
         project = argocd_project(layer, layer.fetch("id") == "infrastructure" ? infrastructure_repos : repositories)
