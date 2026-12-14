@@ -14,6 +14,22 @@
 
 - None yet.
 
+## [0.3.0](https://github.com/opsd-io/opsd-cli/compare/v0.2.1...v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **cli:** publish the Environment schema and align Argo CD Helm sources ([#237](https://github.com/opsd-io/opsd-cli/issues/237)) ([abe9576](https://github.com/opsd-io/opsd-cli/commit/abe9576bd820ba412ba44faac5aa7f4f26a9ceb1))
+* **cli:** validate manifest types and add atomic renders with offline diff ([#236](https://github.com/opsd-io/opsd-cli/issues/236)) ([920ab14](https://github.com/opsd-io/opsd-cli/commit/920ab14aa47ca498ba72f3b4852d9e3454fd265d))
+
+
+### Bug Fixes
+
+* **ci:** restore release qualification exemptions for ordinary PRs ([#235](https://github.com/opsd-io/opsd-cli/issues/235)) ([3daf08d](https://github.com/opsd-io/opsd-cli/commit/3daf08d94707abfb9b5ce57d9735a1b8a8203ae7))
+* **cli:** enforce manifest destroy protection and verify saved plans ([#234](https://github.com/opsd-io/opsd-cli/issues/234)) ([b2122e1](https://github.com/opsd-io/opsd-cli/commit/b2122e16e8df8910175435eb056da71dfb787c73))
+* **cli:** make Exit Pack module sources portable ([#218](https://github.com/opsd-io/opsd-cli/issues/218)) ([c8c6c02](https://github.com/opsd-io/opsd-cli/commit/c8c6c027b5f2394f0243613381f65e37fda38256))
+* **cli:** restrict Exit Pack to handoff artifacts ([#217](https://github.com/opsd-io/opsd-cli/issues/217)) ([1352fea](https://github.com/opsd-io/opsd-cli/commit/1352fead170df10e65c0c03419bc60cf1a0e9cda))
+
 ## [0.2.1](https://github.com/opsd-io/opsd-cli/compare/v0.2.0...v0.2.1) (2026-12-12)
 
 
