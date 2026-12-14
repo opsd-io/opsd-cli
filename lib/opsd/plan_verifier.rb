@@ -27,7 +27,15 @@ module OPSd
     end
 
     def verify(plan)
-      resource_changes(plan).flat_map do |change|
+      unless plan.is_a?(Hash) && plan["resource_changes"].is_a?(Array) && !plan["errored"] && plan["complete"] != false
+        return [finding("blocking", "OPSD-PLAN-INVALID", "Expected a complete plan with resource_changes", address: nil)]
+      end
+
+      plan["resource_changes"].each_with_index.flat_map do |change, index|
+        unless valid_change?(change)
+          next [finding("blocking", "OPSD-PLAN-INVALID", "Invalid resource_changes[#{index}]", address: nil)]
+        end
+
         validate_change(change)
       end
     end
@@ -37,7 +45,7 @@ module OPSd
     end
 
     def change_summary(plan)
-      changes = resource_changes(plan)
+      changes = plan.fetch("resource_changes")
       summary = {
         "additive" => 0,
         "destructive" => 0,
@@ -57,7 +65,7 @@ module OPSd
           summary["destructive"] += 1
         when ["delete", "create"], ["create", "delete"]
           summary["replacements"] += 1
-        when ["no-op"], []
+        when ["no-op"], ["read"]
           summary["noop"] += 1
         else
           summary["unknown"] += 1
@@ -69,9 +77,12 @@ module OPSd
 
     private
 
-    def resource_changes(plan)
-      value = plan.is_a?(Hash) ? plan["resource_changes"] : nil
-      Array(value).select { |entry| entry.is_a?(Hash) }
+    def valid_change?(entry)
+      return false unless entry.is_a?(Hash) && entry["address"].is_a?(String) && !entry["address"].empty?
+      return false unless entry["change"].is_a?(Hash)
+
+      actions = entry["change"]["actions"]
+      actions.is_a?(Array) && !actions.empty?
     end
 
     def validate_change(change)
@@ -101,7 +112,7 @@ module OPSd
             address: address
           )
         ]
-      when ["no-op"], []
+      when ["no-op"], ["read"]
         []
       else
         [

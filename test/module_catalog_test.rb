@@ -214,6 +214,8 @@ class ModuleCatalogTest < Minitest::Test
       assert_equal commit, resolved.fetch(:commit)
       assert_equal "v1.0.0", resolved.fetch(:version)
 
+      # A usable but unrelated cache must not mask a failed integrity check.
+      FileUtils.mkdir_p(File.join(workspace, ".cache/releases/digitalocean/main/modules/digitalocean/blueprints"))
       File.write(File.join(provider_root, "modified.tf"), "# drift\n")
       error = assert_raises(RuntimeError) { catalog.resolve("digitalocean", lockfile_path: lock_path) }
       assert_includes error.message, "Synchronized modules changed"

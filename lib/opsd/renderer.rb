@@ -7,6 +7,7 @@ require "erb"
 require "json"
 
 require_relative "composer_store"
+require_relative "manifest"
 require_relative "kubernetes_layer_renderer"
 require_relative "render_provider_catalog"
 
@@ -23,6 +24,13 @@ module OPSd
       ensure_provider_supported!(provider, manifest)
 
       scenario_id = scenario_id_for(manifest)
+      protection = DestroyProtection.new(manifest)
+      protection.verify!(@workspace_root, source: module_source, pin: module_lock&.fetch("provider_modules", nil))
+      if module_source && !protection.requests.empty?
+        # Keep the protected source tied to the exact revision checked above, even for moving tags.
+        module_source = module_source.merge(version: module_source[:commit] || module_source["commit"])
+      end
+
       output_path = Pathname(output_dir)
       raise "Refusing to overwrite existing directory: #{output_path}" if output_path.exist?
 

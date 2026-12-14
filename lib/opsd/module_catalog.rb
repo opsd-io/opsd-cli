@@ -81,7 +81,8 @@ module OPSd
 
       resolve_cached_release(provider, requested_ref: requested_ref) || raise("Provider #{provider} is not supported yet.")
     rescue StandardError => e
-      raise e if offline?
+      # A cache fallback must never bypass a failed lock or synchronized tree check.
+      raise e if offline? || (lockfile_path && File.file?(lockfile_path))
 
       cached = resolve_cached_release(provider, requested_ref: requested_ref)
       return cached unless cached.nil?

@@ -693,7 +693,10 @@ path is unsuitable.
 
 ### Per-resource destroy protection
 
-Resources can opt into explicit destroy protection:
+The DigitalOcean Kubernetes foundation supports opt-in protection for the
+primary DOKS compute group and individual PostgreSQL and MySQL databases.
+For each protected database this covers both the managed cluster and the
+application database. Users and firewall rules are outside this policy.
 
 ```yaml
 databases:
@@ -704,7 +707,46 @@ databases:
       prevent_destroy: true
 ```
 
-The same `lifecycle.prevent_destroy` shape is supported on compute groups, nodes, databases, caches, load balancers, object storage, and CDN endpoints. Kubernetes cluster groups use the same explicit policy at the cluster resource boundary.
+Set the same lifecycle mapping on the first cluster in `spec.compute_groups`
+to protect DOKS. Omitted and false flags select the original modules. Other
+resources reject true. OPSd refuses to remove a protected entry through the
+CLI. To opt out, explicitly set the flag to false and review that change
+before removing the entry.
+
+Use a provider revision that ships the requested
+[`modules/protected-v1` variants](https://github.com/opsd-io/modules-digitalocean/tree/main/modules/protected-v1).
+Older locks and incomplete variants fail validation before render. Update
+your module pin deliberately and review the lock diff. For synchronized
+workspaces use `opsd modules sync --update` with the compatible revision.
+Run init again after the source changes. The module labels and resource
+addresses stay the same. Check the plan for unexpected changes.
+
+#### Verify the saved plan in CI
+
+Terraform and OpenTofu block deletion and replacement while the protected
+resource block is present. Removing the entire module or editing the manifest
+by hand can remove the rule too. Use an independent required check on the
+saved plan, including when a resource disappears from the manifest.
+
+```sh
+set -eu
+umask 077
+tofu plan -input=false -out=review.tfplan
+tofu show -json review.tfplan > review.json
+opsd verify plan review.json
+```
+
+Use the same engine for both steps. Terraform supports the same commands.
+Stop on any error. The verifier rejects deletes and replacements even for
+resources without a protection flag. Require a separate approval process for
+intentional destruction. Execute only the exact reviewed binary plan. Keep
+both files private because they may contain sensitive values.
+
+This lifecycle rule cannot stop deletion through the DigitalOcean API or
+control panel. Omit [database:delete](https://docs.digitalocean.com/reference/api/scopes/database/delete/)
+and [kubernetes:delete](https://docs.digitalocean.com/reference/api/scopes/kubernetes/delete/)
+from routine CI tokens. Keep elevated access separate. OPSd does not change
+account permissions.
 
 ### `nodes`
 

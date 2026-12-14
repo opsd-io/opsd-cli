@@ -50,9 +50,9 @@ spec:
         node_auto_scale: false
         ha: false
         create_vpc: true
-      lifecycle:
-        # Protect the cluster from accidental Terraform destruction.
-        prevent_destroy: true
+      # Opt in only with a module revision containing modules/protected-v1.
+      # lifecycle:
+      #   prevent_destroy: true
       delivery:
         # Client-owned GitOps source; repository credentials stay outside this file.
         mode: gitops

@@ -48,7 +48,7 @@ locals {
 <% module_name = index.zero? ? "postgres" : "postgres_#{index + 1}" %>
 <% database_config = database.fetch("config", {}) %>
 module "<%= module_name %>" {
-  source = "<%= module_package_root %>//modules/managed-postgres"
+  source = "<%= module_package_root %>//modules/<%= DestroyProtection.module_path("managed-postgres", database) %>"
 
   name                 = "<%= manifest.metadata_name %>-<%= database.fetch("id") %>"
   postgres_version     = "<%= database.fetch("version", "16") %>"
@@ -66,7 +66,7 @@ module "<%= module_name %>" {
 <% module_name = index.zero? ? "mysql" : "mysql_#{index + 1}" %>
 <% database_config = database.fetch("config", {}) %>
 module "<%= module_name %>" {
-  source = "<%= module_package_root %>//modules/managed-mysql"
+  source = "<%= module_package_root %>//modules/<%= DestroyProtection.module_path("managed-mysql", database) %>"
 
   name                 = "<%= manifest.metadata_name %>-<%= database.fetch("id") %>"
   mysql_version        = "<%= database.fetch("version", "8") %>"
@@ -88,7 +88,7 @@ data "digitalocean_droplet" "bastion" {
 
 <% end %>
 module "kubernetes" {
-  source = "<%= module_package_root %>//modules/kubernetes"
+  source = "<%= module_package_root %>//modules/<%= DestroyProtection.module_path("kubernetes", manifest.primary_compute_group) %>"
 
   name                   = var.cluster_name
   region                 = var.region

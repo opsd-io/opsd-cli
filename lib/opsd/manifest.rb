@@ -2,6 +2,8 @@
 
 require "uri"
 
+require_relative "destroy_protection"
+
 require_relative "manifest/layer_validation"
 require_relative "manifest/network_validation"
 
@@ -88,6 +90,7 @@ module OPSd
       if data["spec"].is_a?(Hash)
         errors.concat(validate_v2_manifest)
         errors.concat(validate_provider_v2_scope)
+        errors.concat(DestroyProtection.new(self).unsupported_fields)
       end
 
       raise ValidationError.new(errors) unless errors.empty?

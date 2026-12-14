@@ -35,18 +35,25 @@ Enable either profile in the manifest to generate its Gateway under
 external Network Load Balancer; the private Gateway requests an internal load
 balancer. No Gateway or Load Balancer is created when both profiles are off.
 
-## How to run locally
+## Review a local plan
+
+Supply the DigitalOcean token through `TF_VAR_digitalocean_token`. Keep the
+plan and its JSON representation private. Both may contain sensitive data.
 
 ```bash
-cp tofu.tfvars.example tofu.tfvars
-export TF_VAR_digitalocean_token="dop_v1_xxx"
+set -eu
+umask 077
 tofu init
-tofu plan -var-file=tofu.tfvars
-tofu apply -var-file=tofu.tfvars
+tofu plan -out=review.tfplan
+tofu show -json review.tfplan > review.json
+opsd verify plan review.json
 ```
 
-Cleanup:
+Only apply the reviewed `review.tfplan` after verification and approval.
+For an independent handoff without OPSd, use your own plan review process
+to block unexpected deletions and replacements.
 
-```bash
-tofu destroy -var-file=tofu.tfvars
-```
+Protected module sources under `modules/protected-v1` block destruction
+and replacement while their resource blocks remain in configuration.
+Removing a module also removes that rule. Direct API and console operations
+are outside its scope. Review intentional removal separately.
