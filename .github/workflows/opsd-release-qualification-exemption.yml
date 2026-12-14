@@ -1,16 +1,18 @@
 name: Release qualification exemption
 
+# Use the default branch's workflow and GitHub metadata only. Never check out
+# PR code or consume artifacts from the triggering run with the App token.
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: ["Conventional Commits"]
+    types: [completed]
 
 permissions:
   pull-requests: read
 
-# A release and an ordinary PR may refer to the same commit. Serialize their
-# check initialization so an exemption cannot replace a release check.
+# Share the release dispatcher's lock for this commit, including fork PRs.
 concurrency:
-  group: release-qualification-${{ github.event.pull_request.head.sha }}
+  group: release-qualification-${{ github.event.workflow_run.head_sha }}
   queue: max
 
 defaults:
@@ -20,32 +22,54 @@ defaults:
 jobs:
   ordinary-pr:
     name: Report qualification exemption
-    if: ${{ (vars.OPSD_RELEASE_QUALIFICATION_MODE == 'shadow' || vars.OPSD_RELEASE_QUALIFICATION_MODE == 'async') && (github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.event.pull_request.head.ref, 'release-please--')) }}
+    if: >-
+      (vars.OPSD_RELEASE_QUALIFICATION_MODE == 'shadow' || vars.OPSD_RELEASE_QUALIFICATION_MODE == 'async') &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/opsd-conventional-commits.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.head_repository.full_name != github.repository ||
+       !startsWith(github.event.workflow_run.head_branch, 'release-please--'))
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
+      - name: Confirm the commit still belongs to an ordinary open PR
+        id: eligibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ || -z "$HEAD_REPO" || -z "$HEAD_BRANCH" ]]; then
+            echo "::error::Missing or invalid pull request metadata."
+            exit 1
+          fi
+          # workflow_run.pull_requests can be empty for forks. A release PR
+          # at the same SHA always takes precedence, even on a later page.
+          eligible="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
+            jq -r --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+              --arg head_repo "$HEAD_REPO" --arg branch "$HEAD_BRANCH" '
+              [.[][] | .head | select(.sha == $sha)] |
+              any(.repo.full_name == $head_repo and .ref == $branch) and
+              all(.repo.full_name != $repo or (.ref | ascii_downcase | startswith("release-please--") | not))')"
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+
       - name: Create check token
+        if: steps.eligibility.outputs.eligible == 'true'
         id: check-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         with:
           app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
           private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
           permission-checks: write
 
       - name: Pass qualification for ordinary PR
+        if: steps.eligibility.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ steps.check-token.outputs.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          release_count="$(GH_TOKEN="$PR_TOKEN" gh api --paginate \
-            "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" |
-            jq -s --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
-              '[.[][] | select(.head.sha == $sha and .head.repo.full_name == $repo and
-                (.head.ref | startswith("release-please--")))] | length')"
-          if [[ "$release_count" -ne 0 ]]; then
-            echo "This commit is already subject to release qualification."
-            exit 0
-          fi
           gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" \
             -f 'name=OPSd release qualification' -f "head_sha=$HEAD_SHA" \
             -f status=completed -f conclusion=success --silent
