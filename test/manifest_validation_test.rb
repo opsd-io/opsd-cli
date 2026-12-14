@@ -971,6 +971,58 @@ class ManifestValidationTest < Minitest::Test
     assert_includes error.errors, "spec.compute_groups[0].delivery.bootstrap.user_data must be a string"
   end
 
+  def test_invalid_resource_collections_report_all_missing_arrays_in_order
+    data = base_v2_manifest
+    data["spec"].delete("compute_groups")
+    data["spec"]["nodes"] = "invalid"
+    data["spec"]["databases"] = {}
+
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    assert_equal [
+      "spec.compute_groups must be an array",
+      "spec.nodes must be an array",
+      "spec.databases must be an array"
+    ], error.errors
+  end
+
+  def test_non_mapping_entries_do_not_interrupt_other_validations
+    data = base_v2_manifest
+    data["spec"]["nodes"] = [nil]
+    data["spec"]["load_balancers"].first["forwarding_rules"] = [nil]
+
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    assert_includes error.errors, "spec.nodes[0] must be a mapping"
+    assert_includes error.errors, "spec.load_balancers[0].forwarding_rules[0] must be a mapping"
+  end
+
+  def test_invalid_provider_override_does_not_hide_component_errors
+    data = kubernetes_manifest
+    data["spec"]["layers"]["infrastructure"] = {
+      "enabled" => true,
+      "components" => {
+        "external-dns" => { "enabled" => true, "provider_overrides" => { "digitalocean" => "invalid" } }
+      }
+    }
+
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    prefix = "spec.layers.infrastructure.components.external-dns"
+    assert_includes error.errors, "#{prefix}.provider_overrides.digitalocean must be a mapping"
+    assert_includes error.errors, "#{prefix}.values.domain_filters must be a non-empty array"
+  end
+
+  def test_service_configuration_fields_stay_scoped_to_their_resource
+    data = base_v2_manifest
+    data["spec"]["databases"].first["config"] = { "eviction_policy" => "allkeys-lru", "node_count" => 0 }
+    data["spec"]["caches"].first["config"] = { "database_name" => "app" }
+
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    assert_equal [
+      "spec.databases[0].config.eviction_policy is not supported",
+      "spec.databases[0].config.node_count must be a positive integer",
+      "spec.caches[0].config.database_name is not supported"
+    ], error.errors
+  end
+
   private
 
   def kubernetes_manifest

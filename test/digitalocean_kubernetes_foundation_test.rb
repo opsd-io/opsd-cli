@@ -11,6 +11,50 @@ require "opsd/renderer"
 require "opsd/template_store"
 
 class KubernetesFoundationTest < Minitest::Test
+  def test_unsupported_families_fail_before_creating_output
+    data = YAML.load_file(File.expand_path("../examples/kubernetes-environment.yaml", __dir__))
+    Dir.mktmpdir("opsd-unsupported") do |workspace|
+      renderer = OPSd::Renderer.new(app_root: File.expand_path("..", __dir__), workspace_root: workspace)
+      %w[droplet spaces].each do |family|
+        data["spec"]["origin"]["family"] = family
+        path = File.join(workspace, family)
+        error = assert_raises(RuntimeError) { renderer.render(OPSd::Manifest.new(data), path) }
+        assert_equal "Unsupported family for the current provider catalog: #{family}", error.message
+        refute File.exist?(path)
+      end
+    end
+  end
+
+  def test_helm_application_uses_module_metadata_without_changing_the_destination
+    root = File.expand_path("..", __dir__)
+    data = YAML.load_file(File.join(root, "examples/kubernetes-environment.yaml"))
+    data["spec"]["layers"]["infrastructure"] = {
+      "enabled" => true,
+      "components" => { "external-secrets" => { "enabled" => true } }
+    }
+    manifest = OPSd::Manifest.new(data)
+    manifest.validate!
+    metadata = YAML.load_file(File.join(root, "examples/modules-kubernetes/modules/bootstrap/root-app-of-apps/module.yaml"))
+    metadata["metadata"]["id"] = "external-secrets"
+    metadata["spec"]["layer"] = "infrastructure"
+    metadata["spec"]["source"].merge!("chart" => "custom-chart", "version" => "1.2.3")
+
+    Dir.mktmpdir("opsd-helm-source") do |workspace|
+      module_dir = File.join(workspace, "modules/kubernetes/modules/infrastructure/external-secrets")
+      FileUtils.mkdir_p(module_dir)
+      File.write(File.join(module_dir, "module.yaml"), YAML.dump(metadata))
+      output = File.join(workspace, "rendered")
+      OPSd::Renderer.new(app_root: root, workspace_root: workspace).render(manifest, output)
+      app = YAML.load_file(File.join(output, "layers/10-infrastructure/external-secrets.yaml"))
+
+      assert_equal "opsd-external-secrets", app.dig("metadata", "name")
+      assert_equal "external-secrets", app.dig("spec", "destination", "namespace")
+      assert_equal metadata.dig("spec", "source", "repository"), app.dig("spec", "source", "repoURL")
+      assert_equal "custom-chart", app.dig("spec", "source", "chart")
+      assert_equal "1.2.3", app.dig("spec", "source", "targetRevision")
+    end
+  end
+
   def test_verified_module_sync_uses_local_relative_sources
     renderer = OPSd::Renderer.new(app_root: File.expand_path("..", __dir__), workspace_root: "/workspace")
     source = "/workspace/modules/digitalocean//modules/vpc"
