@@ -431,12 +431,14 @@ module OPSd
 
     def load_manifest(path)
       data = YAML.load_file(path)
-      profile_catalog = manifest_profile_catalog(data.dig("spec", "provider"))
+      provider = data["spec"]["provider"] if data.is_a?(Hash) && data["spec"].is_a?(Hash)
+      providers = contract_store.active_provider_names
+      profile_catalog = manifest_profile_catalog(provider) if providers.include?(provider)
       Manifest.new(
         data,
         source_path: path,
         profile_catalog: profile_catalog,
-        supported_providers: contract_store.active_provider_names
+        supported_providers: providers
       )
     rescue Errno::ENOENT
       raise "Manifest file not found: #{path}"
