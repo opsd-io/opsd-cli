@@ -16,6 +16,21 @@ It is intended to support:
 - repeated validate -> render -> apply workflows
 - managed OpenTofu output generated from structured manifest sections
 
+## Offline structural validation
+
+The [Environment schema](../lib/opsd/manifest/environment-v2alpha1.json)
+uses JSON Schema draft 2020-12. Its identifier is
+`https://opsd.io/schemas/v2alpha1/environment.json`. Use the bundled file
+for editor or CI validation. No remote lookup is required. The CLI and MCP
+use this same file for document structure, required keys, scalar types and
+nested collections. Quote string tags and label values that YAML could
+interpret as numbers or booleans. Null documents and non-string names now
+fail validation before rendering.
+
+Run `opsd validate manifest <file>` for additional provider capabilities,
+resource references, DNS, GitOps and lifecycle checks. Passing the schema
+alone does not establish that the selected module version supports a policy.
+
 ## Why This Shape Exists
 
 The manifest contract is centered around explicit infrastructure resources

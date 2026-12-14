@@ -1,0 +1,822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opsd.io/schemas/v2alpha1/environment.json",
+  "title": "OPSd Environment",
+  "type": "object",
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "opsd.io/v2alpha1"
+    },
+    "kind": {
+      "const": "Environment"
+    },
+    "metadata": {
+      "type": "object",
+      "required": [
+        "name",
+        "environment",
+        "region",
+        "tags",
+        "labels"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/text"
+        },
+        "environment": {
+          "$ref": "#/$defs/text"
+        },
+        "region": {
+          "$ref": "#/$defs/text"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "labels": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/text"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "spec": {
+      "type": "object",
+      "required": [
+        "provider",
+        "origin",
+        "compute_groups",
+        "nodes",
+        "databases",
+        "caches",
+        "load_balancers",
+        "object_storage",
+        "cdn_endpoints"
+      ],
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/text"
+        },
+        "origin": {
+          "type": "object",
+          "required": [
+            "blueprint",
+            "variant",
+            "family",
+            "stack",
+            "modules"
+          ],
+          "properties": {
+            "blueprint": {
+              "$ref": "#/$defs/text"
+            },
+            "variant": {
+              "$ref": "#/$defs/text"
+            },
+            "family": {
+              "$ref": "#/$defs/text"
+            },
+            "stack": {
+              "$ref": "#/$defs/text"
+            },
+            "modules": {
+              "type": "object",
+              "required": [
+                "repo",
+                "version",
+                "commit"
+              ],
+              "properties": {
+                "repo": {
+                  "$ref": "#/$defs/text"
+                },
+                "version": {
+                  "$ref": "#/$defs/text"
+                },
+                "commit": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          }
+        },
+        "defaults": {
+          "type": "object"
+        },
+        "layers": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/layer"
+          }
+        },
+        "policies": {
+          "type": "object",
+          "properties": {
+            "drift_detection": {
+              "$ref": "#/$defs/text"
+            },
+            "managed_output": {
+              "type": "boolean"
+            }
+          }
+        },
+        "security": {
+          "$ref": "#/$defs/security"
+        },
+        "compute_groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/group"
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/compute"
+          }
+        },
+        "databases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/database"
+          }
+        },
+        "caches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cache"
+          }
+        },
+        "load_balancers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/loadBalancer"
+          }
+        },
+        "object_storage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/storage"
+          }
+        },
+        "cdn_endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cdn"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "labels": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/text"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "properties": {
+        "prevent_destroy": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "cluster": {
+      "type": "object",
+      "properties": {
+        "kubernetes_version": {
+          "$ref": "#/$defs/text"
+        },
+        "vpc_uuid": {
+          "$ref": "#/$defs/text"
+        },
+        "vpc_ip_range": {
+          "$ref": "#/$defs/text"
+        },
+        "cluster_subnet": {
+          "$ref": "#/$defs/text"
+        },
+        "service_subnet": {
+          "$ref": "#/$defs/text"
+        },
+        "node_pool_name": {
+          "$ref": "#/$defs/text"
+        },
+        "node_size": {
+          "$ref": "#/$defs/text"
+        },
+        "maintenance_day": {
+          "$ref": "#/$defs/text"
+        },
+        "maintenance_start_time": {
+          "$ref": "#/$defs/text"
+        },
+        "auto_upgrade": {
+          "type": "boolean"
+        },
+        "surge_upgrade": {
+          "type": "boolean"
+        },
+        "ha": {
+          "type": "boolean"
+        },
+        "create_vpc": {
+          "type": "boolean"
+        },
+        "node_auto_scale": {
+          "type": "boolean"
+        },
+        "node_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "node_min_nodes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "node_max_nodes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "node_tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "node_labels": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/text"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "maintenance_duration": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "egress": {
+          "type": "object",
+          "properties": {
+            "preset": {
+              "$ref": "#/$defs/text"
+            }
+          }
+        }
+      }
+    },
+    "dns": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "manage_zone": {
+          "type": "boolean"
+        },
+        "domain": {
+          "$ref": "#/$defs/text"
+        },
+        "record": {
+          "$ref": "#/$defs/text"
+        },
+        "target_ref": {
+          "$ref": "#/$defs/text"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "$ref": "#/$defs/text"
+              },
+              "name": {
+                "$ref": "#/$defs/text"
+              },
+              "target_ref": {
+                "$ref": "#/$defs/text"
+              },
+              "value": {
+                "type": "string"
+              },
+              "ttl": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "delivery": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/text"
+        },
+        "source": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/text"
+            },
+            "github": {
+              "type": "object",
+              "properties": {
+                "repository_url": {
+                  "$ref": "#/$defs/text"
+                },
+                "revision": {
+                  "$ref": "#/$defs/text"
+                },
+                "environment_path": {
+                  "$ref": "#/$defs/text"
+                },
+                "repository": {
+                  "$ref": "#/$defs/text"
+                },
+                "branch": {
+                  "$ref": "#/$defs/text"
+                }
+              }
+            }
+          }
+        },
+        "bootstrap": {
+          "type": "object",
+          "properties": {
+            "user_data": {
+              "type": "string"
+            },
+            "ssh_keys": {
+              "type": "array"
+            },
+            "ssh_authorized_keys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/text"
+              }
+            }
+          }
+        },
+        "env": {
+          "type": "object"
+        },
+        "secret_env": {
+          "type": "object"
+        }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "role",
+        "profile"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "type": {
+          "$ref": "#/$defs/text"
+        },
+        "role": {
+          "$ref": "#/$defs/text"
+        },
+        "profile": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "attach_to": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/text"
+          }
+        },
+        "metadata": {
+          "$ref": "#/$defs/metadata"
+        },
+        "delivery": {
+          "$ref": "#/$defs/delivery"
+        },
+        "network": {
+          "type": "object"
+        },
+        "security": {
+          "$ref": "#/$defs/security"
+        },
+        "config": {
+          "type": "object"
+        },
+        "exposure": {
+          "type": "object",
+          "properties": {
+            "public": {
+              "type": "boolean"
+            },
+            "reserved_ip": {
+              "type": "boolean"
+            },
+            "dns": {
+              "$ref": "#/$defs/dns"
+            },
+            "ports": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "type": {
+            "const": "cluster"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "config": {
+            "$ref": "#/$defs/cluster"
+          }
+        }
+      }
+    },
+    "group": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/compute"
+        },
+        {
+          "required": [
+            "replicas"
+          ]
+        }
+      ]
+    },
+    "database": {
+      "type": "object",
+      "required": [
+        "id",
+        "engine",
+        "profile"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "engine": {
+          "$ref": "#/$defs/text"
+        },
+        "profile": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "node_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "database_name": {
+              "$ref": "#/$defs/text"
+            },
+            "app_user_name": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "required": [
+        "id",
+        "engine",
+        "profile"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "engine": {
+          "$ref": "#/$defs/text"
+        },
+        "profile": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "node_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "eviction_policy": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": [
+        "id",
+        "profile",
+        "visibility"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "profile": {
+          "$ref": "#/$defs/text"
+        },
+        "visibility": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "acl": {
+              "$ref": "#/$defs/text"
+            },
+            "force_destroy": {
+              "type": "boolean"
+            },
+            "versioning_enabled": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "cdn": {
+      "type": "object",
+      "required": [
+        "id",
+        "origin",
+        "visibility"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "origin": {
+          "$ref": "#/$defs/text"
+        },
+        "visibility": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "ttl": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "custom_domain": {
+              "$ref": "#/$defs/text"
+            },
+            "certificate_name": {
+              "$ref": "#/$defs/text"
+            }
+          },
+          "additionalProperties": false
+        },
+        "dns": {
+          "$ref": "#/$defs/dns"
+        }
+      }
+    },
+    "loadBalancer": {
+      "type": "object",
+      "required": [
+        "id",
+        "visibility"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/text"
+        },
+        "visibility": {
+          "$ref": "#/$defs/text"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/lifecycle"
+        },
+        "protocol": {
+          "$ref": "#/$defs/text"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "target_port": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "dns": {
+          "$ref": "#/$defs/dns"
+        },
+        "forwarding_rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "entry_protocol",
+              "target_protocol",
+              "entry_port",
+              "target_port"
+            ],
+            "properties": {
+              "entry_protocol": {
+                "$ref": "#/$defs/text"
+              },
+              "target_protocol": {
+                "$ref": "#/$defs/text"
+              },
+              "entry_port": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "target_port": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "object",
+          "required": [
+            "certificate"
+          ],
+          "properties": {
+            "certificate": {
+              "type": "object",
+              "required": [
+                "mode",
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/text"
+                },
+                "mode": {
+                  "$ref": "#/$defs/text"
+                },
+                "domains": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/text"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "if": {
+        "required": [
+          "forwarding_rules"
+        ]
+      },
+      "else": {
+        "required": [
+          "protocol",
+          "port",
+          "target_port"
+        ]
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "values": {
+          "type": "object"
+        },
+        "provider_overrides": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "values"
+            ],
+            "properties": {
+              "values": {
+                "type": "object"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "enabled"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "components": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/component"
+          }
+        }
+      }
+    }
+  }
+}

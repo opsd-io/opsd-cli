@@ -6,6 +6,7 @@ require_relative "destroy_protection"
 
 require_relative "manifest/layer_validation"
 require_relative "manifest/network_validation"
+require_relative "manifest/structure"
 
 module OPSd
   class Manifest
@@ -81,19 +82,16 @@ module OPSd
     end
 
     def validate!
-      errors = []
+      errors = Structure.new.errors(data)
+      raise ValidationError.new(errors) unless data.is_a?(Hash)
 
-      errors << "root document must be a YAML mapping" unless data.is_a?(Hash)
-      raise ValidationError.new(errors) unless errors.empty?
-
-      errors.concat(validate_common)
       if data["spec"].is_a?(Hash)
         errors.concat(validate_v2_manifest)
         errors.concat(validate_provider_v2_scope)
         errors.concat(DestroyProtection.new(self).unsupported_fields)
       end
 
-      raise ValidationError.new(errors) unless errors.empty?
+      raise ValidationError.new(errors.uniq) unless errors.empty?
     end
 
     def api_version
@@ -407,38 +405,12 @@ module OPSd
       deep_merge(*defaults, values.is_a?(Hash) ? values : {}, provider_values.is_a?(Hash) ? provider_values : {})
     end
 
-    def validate_common
+    def validate_v2_manifest
       errors = []
-
-      errors << "apiVersion must be opsd.io/v2alpha1" unless api_version == "opsd.io/v2alpha1"
-      errors << "kind must be Environment" unless data["kind"] == "Environment"
-      if data["metadata"].is_a?(Hash)
-        errors.concat(required_fields(data["metadata"], "metadata", %w[name environment region]))
-        errors.concat(metadata_errors(data["metadata"], "metadata"))
-      else
-        errors << "metadata must be a mapping"
-      end
-      errors << "spec is required" unless data["spec"].is_a?(Hash)
-      errors << "spec.provider is required" if blank?(provider)
       if !blank?(provider) && !@supported_providers.include?(provider)
         errors << "spec.provider must be one of: #{@supported_providers.join(', ')}"
       end
-
-      errors
-    end
-
-    def validate_v2_manifest
-      errors = []
-      errors << "metadata.tags must be an array" unless dig("metadata", "tags").is_a?(Array)
-      errors << "metadata.labels must be a mapping" unless dig("metadata", "labels").is_a?(Hash)
-      errors << "spec.origin is required" unless spec["origin"].is_a?(Hash)
-      errors << "spec.defaults must be a mapping" if spec.key?("defaults") && !spec["defaults"].is_a?(Hash)
-
-      invalid_sections = RESOURCE_SECTIONS.reject { |section| spec[section].is_a?(Array) }
-      invalid_sections.each { |section| errors << "spec.#{section} must be an array" }
-      errors << "spec.policies must be a mapping" if spec.key?("policies") && !spec["policies"].is_a?(Hash)
       errors.concat(validate_v2_layers(spec["layers"])) if spec.key?("layers")
-      errors << "spec.security must be a mapping" if spec.key?("security") && !spec["security"].is_a?(Hash)
 
       validate_security_egress(spec["security"], "spec.security", errors)
       %w[compute_groups nodes].each do |section|
@@ -451,8 +423,11 @@ module OPSd
         end
       end
 
-      errors.concat(validate_origin(origin)) if spec["origin"].is_a?(Hash)
-      return errors unless invalid_sections.empty?
+      modules = origin["modules"]
+      if modules.is_a?(Hash) && !(modules["commit"].is_a?(String) && modules["commit"].match?(GIT_COMMIT_PATTERN))
+        errors << "spec.origin.modules.commit must be a full Git commit SHA"
+      end
+      return errors unless RESOURCE_SECTIONS.all? { |section| spec[section].is_a?(Array) }
 
       node_ids = resource_ids(nodes)
       %w[compute_groups nodes].each do |section|
@@ -461,72 +436,19 @@ module OPSd
           errors.concat(validate_v2_compute_like(entry, prefix:, require_replicas: section == "compute_groups", node_ids:))
         end
       end
-      errors.concat(validate_services("databases", %w[database_name app_user_name]))
-      errors.concat(validate_services("caches", %w[eviction_policy]))
       errors.concat(validate_v2_load_balancers(load_balancers))
-      errors.concat(validate_storage("object_storage", %w[id profile visibility]))
-      errors.concat(validate_storage("cdn_endpoints", %w[id origin visibility]))
+      errors.concat(validate_storage("object_storage"))
+      errors.concat(validate_storage("cdn_endpoints"))
       errors.concat(validate_v2_references)
-      errors
-    end
-
-    def validate_origin(origin)
-      errors = []
-      errors.concat(required_fields(origin, "spec.origin", %w[blueprint variant family stack]))
-      modules = origin["modules"]
-      return errors << "spec.origin.modules is required" unless modules.is_a?(Hash)
-
-      %w[repo version commit].each do |key|
-        errors << "spec.origin.modules.#{key} is required" if blank?(modules[key])
-      end
-      %w[repo version].each do |key|
-        errors << "spec.origin.modules.#{key} must be a non-empty string" unless non_empty_string?(modules[key])
-      end
-      errors << "spec.origin.modules.commit must be a full Git commit SHA" unless modules["commit"].is_a?(String) && modules["commit"].match?(GIT_COMMIT_PATTERN)
       errors
     end
 
     def validate_v2_compute_like(entry, prefix:, require_replicas:, node_ids:)
       return ["#{prefix} must be a mapping"] unless entry.is_a?(Hash)
 
-      errors = required_fields(entry, prefix, %w[id type role profile])
-
-      if require_replicas
-        errors << "#{prefix}.replicas is required" unless positive_integer?(entry["replicas"])
-      elsif entry.key?("replicas") && !positive_integer?(entry["replicas"])
-        errors << "#{prefix}.replicas must be a positive integer when set"
-      end
-
-      %w[attach_to links].each do |key|
-        errors << "#{prefix}.#{key} must be an array" if entry.key?(key) && !entry[key].is_a?(Array)
-      end
-      %w[network delivery metadata exposure].each do |key|
-        errors << "#{prefix}.#{key} must be a mapping" if entry.key?(key) && !entry[key].is_a?(Hash)
-      end
-      errors.concat(validate_v2_resource_lifecycle(entry["lifecycle"], "#{prefix}.lifecycle")) if entry.key?("lifecycle")
-      errors.concat(validate_v2_kubernetes_config(entry["config"], "#{prefix}.config")) if entry["type"] == "cluster" && entry.key?("config")
-
-      if entry["metadata"].is_a?(Hash)
-        errors.concat(metadata_errors(entry["metadata"], "#{prefix}.metadata"))
-        errors << "#{prefix}.metadata.tags must be an array" if entry["metadata"].key?("tags") && !entry["metadata"]["tags"].is_a?(Array)
-        errors << "#{prefix}.metadata.labels must be a mapping" if entry["metadata"].key?("labels") && !entry["metadata"]["labels"].is_a?(Hash)
-      end
-
+      errors = []
       if entry["delivery"].is_a?(Hash)
         errors.concat(validate_v2_gitops_delivery(entry["delivery"], "#{prefix}.delivery")) if entry["type"] == "cluster"
-        bootstrap = entry["delivery"]["bootstrap"]
-        if entry["delivery"].key?("bootstrap") && !bootstrap.is_a?(Hash)
-          errors << "#{prefix}.delivery.bootstrap must be a mapping"
-        elsif bootstrap.is_a?(Hash)
-          user_data = bootstrap["user_data"]
-          errors << "#{prefix}.delivery.bootstrap.user_data must be a string" if bootstrap.key?("user_data") && !user_data.is_a?(String)
-          errors << "#{prefix}.delivery.bootstrap.ssh_keys must be an array" if bootstrap.key?("ssh_keys") && !bootstrap["ssh_keys"].is_a?(Array)
-          errors << "#{prefix}.delivery.bootstrap.ssh_authorized_keys must be an array" if bootstrap.key?("ssh_authorized_keys") && !bootstrap["ssh_authorized_keys"].is_a?(Array)
-        end
-      end
-
-      if entry["exposure"].is_a?(Hash) && entry["exposure"].key?("public") && ![true, false].include?(entry["exposure"]["public"])
-        errors << "#{prefix}.exposure.public must be true or false"
       end
 
       if entry["exposure"].is_a?(Hash) && entry["exposure"].key?("reserved_ip")
@@ -626,45 +548,6 @@ module OPSd
       !value.start_with?("/") && segments.none? { |segment| segment.empty? || segment == ".." }
     end
 
-    def validate_v2_resource_lifecycle(lifecycle, prefix)
-      return ["#{prefix} must be a mapping"] unless lifecycle.is_a?(Hash)
-
-      errors = []
-      lifecycle.each_key do |key|
-        errors << "#{prefix}.#{key} is not supported" unless key.to_s == "prevent_destroy"
-      end
-      if lifecycle.key?("prevent_destroy") && ![true, false].include?(lifecycle["prevent_destroy"])
-        errors << "#{prefix}.prevent_destroy must be a boolean"
-      end
-      errors
-    end
-
-    def validate_v2_kubernetes_config(config, prefix)
-      return ["#{prefix} must be a mapping"] unless config.is_a?(Hash)
-
-      errors = []
-      allowed_keys = %w[kubernetes_version auto_upgrade surge_upgrade ha create_vpc vpc_uuid vpc_ip_range cluster_subnet service_subnet node_pool_name node_size node_count node_auto_scale node_min_nodes node_max_nodes node_tags node_labels maintenance_day maintenance_start_time maintenance_duration]
-      config.each_key do |key|
-        errors << "#{prefix}.#{key} is not supported" unless allowed_keys.include?(key.to_s)
-      end
-      %w[kubernetes_version vpc_uuid vpc_ip_range cluster_subnet service_subnet node_pool_name node_size maintenance_day maintenance_start_time].each do |key|
-        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && !non_empty_string?(config[key])
-      end
-      %w[auto_upgrade surge_upgrade ha create_vpc node_auto_scale].each do |key|
-        errors << "#{prefix}.#{key} must be a boolean" if config.key?(key) && ![true, false].include?(config[key])
-      end
-      %w[node_count node_min_nodes node_max_nodes].each do |key|
-        errors << "#{prefix}.#{key} must be a positive integer" if config.key?(key) && !positive_integer?(config[key])
-      end
-      errors.concat(metadata_errors(config, prefix, "node_"))
-      errors << "#{prefix}.node_tags must be an array" if config.key?("node_tags") && !config["node_tags"].is_a?(Array)
-      errors << "#{prefix}.node_labels must be a mapping" if config.key?("node_labels") && !config["node_labels"].is_a?(Hash)
-      if config.key?("maintenance_duration") && (!config["maintenance_duration"].is_a?(Numeric) || config["maintenance_duration"] <= 0)
-        errors << "#{prefix}.maintenance_duration must be a positive number"
-      end
-      errors
-    end
-
     def validate_v2_public_ingress_ports(ports, prefix)
       return ["#{prefix} must be an array"] unless ports.is_a?(Array)
       return ["#{prefix} must not be empty when set"] if ports.empty?
@@ -675,79 +558,18 @@ module OPSd
       end
     end
 
-    def validate_services(section, string_keys)
+    def validate_storage(section)
       spec[section].each_with_index.flat_map do |entry, index|
         prefix = "spec.#{section}[#{index}]"
         next ["#{prefix} must be a mapping"] unless entry.is_a?(Hash)
 
-        errors = required_fields(entry, prefix, %w[id engine profile])
-        errors.concat(validate_v2_resource_lifecycle(entry["lifecycle"], "#{prefix}.lifecycle")) if entry.key?("lifecycle")
-        if entry.key?("config")
-          errors.concat(validate_service_config(entry["config"], "#{prefix}.config", "node_count", string_keys))
-        end
-        errors
-      end
-    end
-
-    def required_fields(entry, prefix, keys)
-      keys.filter_map do |key|
-        next "#{prefix}.#{key} is required" if blank?(entry[key])
-        "#{prefix}.#{key} must be a non-empty string" unless non_empty_string?(entry[key])
-      end
-    end
-
-    def metadata_errors(fields, prefix, name = "")
-      errors = []
-      tags = fields["#{name}tags"]
-      if tags.is_a?(Array)
-        tags.each_with_index do |tag, index|
-          errors << "#{prefix}.#{name}tags[#{index}] must be a non-empty string" unless non_empty_string?(tag)
-        end
-      end
-      labels = fields["#{name}labels"]
-      if labels.is_a?(Hash)
-        labels.each do |key, value|
-          errors << "#{prefix}.#{name}labels.#{key} must have a non-empty string key" unless non_empty_string?(key)
-          errors << "#{prefix}.#{name}labels.#{key} must be a string" unless value.is_a?(String)
-        end
-      end
-      errors
-    end
-
-    def validate_service_config(config, prefix, integer_key, string_keys)
-      return ["#{prefix} must be a mapping"] unless config.is_a?(Hash)
-
-      errors = []
-      config.each_key do |key|
-        unless key.to_s == integer_key || string_keys.include?(key.to_s)
-          errors << "#{prefix}.#{key} is not supported"
-        end
-      end
-      if config.key?(integer_key) && !positive_integer?(config[integer_key])
-        errors << "#{prefix}.#{integer_key} must be a positive integer"
-      end
-      string_keys.each do |key|
-        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && !non_empty_string?(config[key])
-      end
-      errors
-    end
-
-    def validate_storage(section, required_keys)
-      spec[section].each_with_index.flat_map do |entry, index|
-        prefix = "spec.#{section}[#{index}]"
-        next ["#{prefix} must be a mapping"] unless entry.is_a?(Hash)
-
-        errors = required_fields(entry, prefix, required_keys)
+        errors = []
         unless %w[public private].include?(entry["visibility"])
           errors << "#{prefix}.visibility must be one of: public, private"
         end
-        errors.concat(validate_v2_resource_lifecycle(entry["lifecycle"], "#{prefix}.lifecycle")) if entry.key?("lifecycle")
         if section == "cdn_endpoints"
-          if entry.key?("config")
-            errors.concat(validate_service_config(entry["config"], "#{prefix}.config", "ttl", %w[custom_domain certificate_name]))
-          end
           errors.concat(validate_v2_dns_settings(entry["dns"], "#{prefix}.dns"))
-        elsif entry.key?("config")
+        elsif entry["config"].is_a?(Hash)
           errors.concat(validate_v2_object_storage_config(entry["config"], "#{prefix}.config"))
         end
         errors
