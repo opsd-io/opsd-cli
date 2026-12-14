@@ -8,6 +8,7 @@ require "json"
 
 require_relative "composer_store"
 require_relative "manifest"
+require_relative "render_output"
 require_relative "kubernetes_layer_renderer"
 require_relative "render_provider_catalog"
 
@@ -31,26 +32,25 @@ module OPSd
         module_source = module_source.merge(version: module_source[:commit] || module_source["commit"])
       end
 
-      output_path = Pathname(output_dir)
-      raise "Refusing to overwrite existing directory: #{output_path}" if output_path.exist?
+      RenderOutput.publish(output_dir) do |output_path|
+        generate_scenario(output_path, manifest, scenario_id, provider:, module_source:, destination: output_dir)
+        KubernetesLayerRenderer.new(workspace_root: @workspace_root).render(output_path, manifest)
+        generate_bastion_handoff(output_path, manifest) if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "bastion")
 
-      FileUtils.mkdir_p(output_path.dirname)
-      generate_scenario(output_path, manifest, scenario_id, provider: provider, module_source: module_source)
-      KubernetesLayerRenderer.new(workspace_root: @workspace_root).render(output_path, manifest)
-      generate_bastion_handoff(output_path, manifest) if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "bastion")
+        # Keep credentials in the environment. Entries in this file override TF_VAR inputs.
+        tfvars_path = output_path.join("opsd.auto.tfvars")
+        tfvars_path.write(render_kubernetes_tfvars(manifest))
 
-      # Keep credentials in the environment. Entries in this file override TF_VAR inputs.
-      tfvars_path = output_path.join("opsd.auto.tfvars")
-      tfvars_path.write(render_kubernetes_tfvars(manifest))
+        manifest_path = output_path.join("opsd.manifest.yaml")
+        manifest_path.write(YAML.dump(manifest.data))
 
-      manifest_path = output_path.join("opsd.manifest.yaml")
-      manifest_path.write(YAML.dump(manifest.data))
+        unless module_lock.nil?
+          lock_path = output_path.join("opsd.lock.yaml")
+          lock_path.write(YAML.dump(module_lock))
+        end
 
-      unless module_lock.nil?
-        lock_path = output_path.join("opsd.lock.yaml")
-        lock_path.write(YAML.dump(module_lock))
+        yield output_path if block_given?
       end
-
       scenario_id
     end
 
@@ -83,7 +83,7 @@ module OPSd
       scenario_id
     end
 
-    def generate_scenario(output_path, manifest, scenario_id, provider:, module_source: nil)
+    def generate_scenario(output_path, manifest, scenario_id, provider:, module_source:, destination:)
       output_path.mkpath
 
       unless scenario_id == "kubernetes-foundation"
@@ -94,7 +94,7 @@ module OPSd
       module_package_root = @workspace_root.join("modules", provider.module_namespace).to_s
 
       main_tf = ERB.new(template_root.join("main.tf.erb").read, trim_mode: "-").result(binding)
-      main_tf = externalize_module_sources(main_tf, module_source, module_package_root, output_path:)
+      main_tf = externalize_module_sources(main_tf, module_source, module_package_root, output_path: destination)
       readme = ERB.new(template_root.join("README.md.erb").read, trim_mode: "-").result(binding)
       scenario_json = ERB.new(template_root.join("scenario.json.erb").read, trim_mode: "-").result(binding)
 

@@ -306,14 +306,12 @@ module OPSd
         output,
         module_lock: module_lock,
         module_source: include_platform ? resolution : resolution.merge(synced: false)
-      )
-      if include_platform
-        PlatformRenderer.new(workspace_root: @workspace).render(
-          manifest:,
-          rendered_dir: output,
-          module_lock:
-        )
-      else
+      ) do |stage|
+        if include_platform
+          PlatformRenderer.new(workspace_root: @workspace).render(manifest:, rendered_dir: stage, module_lock:)
+        end
+      end
+      unless include_platform
         if existing_lock && (existing_lock.key?("kubernetes_modules") || resolution[:synced])
           preserved_lock = existing_lock.merge(module_catalog.lock_data_for(resolution)) do |key, existing, generated|
             key == "provider_modules" ? existing.merge(generated) : generated
