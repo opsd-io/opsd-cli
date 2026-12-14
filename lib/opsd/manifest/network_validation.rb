@@ -99,7 +99,6 @@ module OPSd
             errors << "#{prefix}.port is required" unless positive_integer?(load_balancer["port"])
             errors << "#{prefix}.target_port is required" unless positive_integer?(load_balancer["target_port"])
           end
-          errors.concat(validate_v2_resource_lifecycle(load_balancer["lifecycle"], "#{prefix}.lifecycle")) if load_balancer.key?("lifecycle")
           errors.concat(validate_v2_load_balancer_tls(load_balancer, prefix))
           errors.concat(validate_v2_dns_settings(load_balancer["dns"], "#{prefix}.dns"))
 

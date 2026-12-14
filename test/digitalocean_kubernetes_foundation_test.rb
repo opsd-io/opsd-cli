@@ -50,8 +50,47 @@ class KubernetesFoundationTest < Minitest::Test
       assert_equal "opsd-external-secrets", app.dig("metadata", "name")
       assert_equal "external-secrets", app.dig("spec", "destination", "namespace")
       assert_equal metadata.dig("spec", "source", "repository"), app.dig("spec", "source", "repoURL")
+      project = YAML.load_file(File.join(output, "layers/00-bootstrap/argocd/projects/infrastructure.yaml"))
+      assert_equal [manifest.gitops_repository["repository_url"], app.dig("spec", "source", "repoURL")],
+                   project.dig("spec", "sourceRepos")
       assert_equal "custom-chart", app.dig("spec", "source", "chart")
       assert_equal "1.2.3", app.dig("spec", "source", "targetRevision")
+    end
+  end
+
+  def test_shared_helm_sources_are_scoped_to_each_render
+    root = File.expand_path("..", __dir__)
+    data = YAML.load_file(File.join(root, "examples/kubernetes-environment.yaml"))
+    components = data.dig("spec", "layers", "infrastructure", "components")
+    components["external-secrets"] = { "enabled" => true }
+    components["gateway-api"] = { "enabled" => true, "values" => {
+      "public" => { "enabled" => true, "hostname" => "ops.example.org" },
+      "acme" => { "email" => "ops@example.org", "server" => "staging" }
+    } }
+    manifest = OPSd::Manifest.new(data)
+    Dir.mktmpdir do |dir|
+      renderer = OPSd::Renderer.new(app_root: root, workspace_root: dir)
+      %w[https://one.example.org https://two.example.org *].each_with_index do |repo, i|
+        %w[cert-manager external-secrets].each do |id|
+          meta = YAML.load_file(File.join(root, "examples/modules-kubernetes/modules/bootstrap/root-app-of-apps/module.yaml"))
+          meta["metadata"]["id"] = id
+          meta["spec"]["layer"] = "infrastructure"
+          meta["spec"]["source"]["repository"] = repo
+          destination = Pathname(dir).join("modules/kubernetes/modules", id)
+          destination.mkpath
+          destination.join("module.yaml").write(YAML.dump(meta))
+        end
+        output = Pathname(dir).join("render-#{i}")
+        if repo == "*"
+          assert_raises(RuntimeError) { renderer.render(manifest, output) }
+          refute output.exist?
+          next
+        end
+        renderer.render(manifest, output)
+        project = YAML.load_file(output.join("layers/00-bootstrap/argocd/projects/infrastructure.yaml"))
+        assert_equal [manifest.gitops_repository["repository_url"], repo], project.dig("spec", "sourceRepos")
+        assert_equal repo, YAML.load_file(output.join("layers/10-infrastructure/gateways/certificates/cert-manager.yaml")).dig("spec", "source", "repoURL")
+      end
     end
   end
 
