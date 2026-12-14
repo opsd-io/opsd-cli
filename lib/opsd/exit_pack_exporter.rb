@@ -2,6 +2,7 @@
 
 require "json"
 require "pathname"
+require "rubygems"
 require "rubygems/package"
 require "zlib"
 require "yaml"
