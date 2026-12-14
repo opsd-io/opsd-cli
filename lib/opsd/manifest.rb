@@ -74,7 +74,7 @@ module OPSd
     attr_reader :data, :source_path
 
     def initialize(data, source_path: nil, profile_catalog: nil, supported_providers: SUPPORTED_PROVIDERS)
-      @data = data || {}
+      @data = data
       @source_path = source_path
       @profile_catalog = profile_catalog.is_a?(Hash) ? profile_catalog : {}
       @supported_providers = Array(supported_providers).map(&:to_s)
@@ -412,9 +412,12 @@ module OPSd
 
       errors << "apiVersion must be opsd.io/v2alpha1" unless api_version == "opsd.io/v2alpha1"
       errors << "kind must be Environment" unless data["kind"] == "Environment"
-      errors << "metadata.name is required" if blank?(metadata_name)
-      errors << "metadata.environment is required" if blank?(environment)
-      errors << "metadata.region is required" if blank?(region)
+      if data["metadata"].is_a?(Hash)
+        errors.concat(required_fields(data["metadata"], "metadata", %w[name environment region]))
+        errors.concat(metadata_errors(data["metadata"], "metadata"))
+      else
+        errors << "metadata must be a mapping"
+      end
       errors << "spec is required" unless data["spec"].is_a?(Hash)
       errors << "spec.provider is required" if blank?(provider)
       if !blank?(provider) && !@supported_providers.include?(provider)
@@ -469,9 +472,7 @@ module OPSd
 
     def validate_origin(origin)
       errors = []
-      %w[blueprint variant family stack].each do |key|
-        errors << "spec.origin.#{key} is required" if blank?(origin[key])
-      end
+      errors.concat(required_fields(origin, "spec.origin", %w[blueprint variant family stack]))
       modules = origin["modules"]
       return errors << "spec.origin.modules is required" unless modules.is_a?(Hash)
 
@@ -481,7 +482,7 @@ module OPSd
       %w[repo version].each do |key|
         errors << "spec.origin.modules.#{key} must be a non-empty string" unless non_empty_string?(modules[key])
       end
-      errors << "spec.origin.modules.commit must be a full Git commit SHA" unless modules["commit"].to_s.match?(GIT_COMMIT_PATTERN)
+      errors << "spec.origin.modules.commit must be a full Git commit SHA" unless modules["commit"].is_a?(String) && modules["commit"].match?(GIT_COMMIT_PATTERN)
       errors
     end
 
@@ -506,6 +507,7 @@ module OPSd
       errors.concat(validate_v2_kubernetes_config(entry["config"], "#{prefix}.config")) if entry["type"] == "cluster" && entry.key?("config")
 
       if entry["metadata"].is_a?(Hash)
+        errors.concat(metadata_errors(entry["metadata"], "#{prefix}.metadata"))
         errors << "#{prefix}.metadata.tags must be an array" if entry["metadata"].key?("tags") && !entry["metadata"]["tags"].is_a?(Array)
         errors << "#{prefix}.metadata.labels must be a mapping" if entry["metadata"].key?("labels") && !entry["metadata"]["labels"].is_a?(Hash)
       end
@@ -646,7 +648,7 @@ module OPSd
         errors << "#{prefix}.#{key} is not supported" unless allowed_keys.include?(key.to_s)
       end
       %w[kubernetes_version vpc_uuid vpc_ip_range cluster_subnet service_subnet node_pool_name node_size maintenance_day maintenance_start_time].each do |key|
-        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && blank?(config[key])
+        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && !non_empty_string?(config[key])
       end
       %w[auto_upgrade surge_upgrade ha create_vpc node_auto_scale].each do |key|
         errors << "#{prefix}.#{key} must be a boolean" if config.key?(key) && ![true, false].include?(config[key])
@@ -654,6 +656,7 @@ module OPSd
       %w[node_count node_min_nodes node_max_nodes].each do |key|
         errors << "#{prefix}.#{key} must be a positive integer" if config.key?(key) && !positive_integer?(config[key])
       end
+      errors.concat(metadata_errors(config, prefix, "node_"))
       errors << "#{prefix}.node_tags must be an array" if config.key?("node_tags") && !config["node_tags"].is_a?(Array)
       errors << "#{prefix}.node_labels must be a mapping" if config.key?("node_labels") && !config["node_labels"].is_a?(Hash)
       if config.key?("maintenance_duration") && (!config["maintenance_duration"].is_a?(Numeric) || config["maintenance_duration"] <= 0)
@@ -687,7 +690,28 @@ module OPSd
     end
 
     def required_fields(entry, prefix, keys)
-      keys.filter_map { |key| "#{prefix}.#{key} is required" if blank?(entry[key]) }
+      keys.filter_map do |key|
+        next "#{prefix}.#{key} is required" if blank?(entry[key])
+        "#{prefix}.#{key} must be a non-empty string" unless non_empty_string?(entry[key])
+      end
+    end
+
+    def metadata_errors(fields, prefix, name = "")
+      errors = []
+      tags = fields["#{name}tags"]
+      if tags.is_a?(Array)
+        tags.each_with_index do |tag, index|
+          errors << "#{prefix}.#{name}tags[#{index}] must be a non-empty string" unless non_empty_string?(tag)
+        end
+      end
+      labels = fields["#{name}labels"]
+      if labels.is_a?(Hash)
+        labels.each do |key, value|
+          errors << "#{prefix}.#{name}labels.#{key} must have a non-empty string key" unless non_empty_string?(key)
+          errors << "#{prefix}.#{name}labels.#{key} must be a string" unless value.is_a?(String)
+        end
+      end
+      errors
     end
 
     def validate_service_config(config, prefix, integer_key, string_keys)
@@ -703,7 +727,7 @@ module OPSd
         errors << "#{prefix}.#{integer_key} must be a positive integer"
       end
       string_keys.each do |key|
-        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && blank?(config[key])
+        errors << "#{prefix}.#{key} must be a non-empty string" if config.key?(key) && !non_empty_string?(config[key])
       end
       errors
     end
@@ -866,7 +890,7 @@ module OPSd
     end
 
     def non_empty_string?(value)
-      value.is_a?(String) && !value.empty?
+      value.is_a?(String) && !value.strip.empty?
     end
 
     def deep_merge(*maps)

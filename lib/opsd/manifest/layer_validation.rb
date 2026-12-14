@@ -89,7 +89,7 @@ module OPSd
         end
 
         %w[size image user egress_preset].each do |key|
-          errors << "#{prefix}.values.#{key} must be a non-empty string" if values.key?(key) && blank?(values[key])
+          errors << "#{prefix}.values.#{key} must be a non-empty string" if values.key?(key) && !non_empty_string?(values[key])
         end
         if values.key?("egress_preset") && !SUPPORTED_EGRESS_PRESETS.include?(values["egress_preset"].to_s)
           errors << "#{prefix}.values.egress_preset must be one of: #{SUPPORTED_EGRESS_PRESETS.join(', ')}"
@@ -303,7 +303,7 @@ module OPSd
             errors << "#{entry_prefix}.#{key} is not supported" unless allowed_keys.include?(key.to_s)
           end
           required_key = reference ? "ref" : "key"
-          errors << "#{entry_prefix}.#{required_key} must be a non-empty string" if blank?(entry[required_key])
+          errors << "#{entry_prefix}.#{required_key} must be a non-empty string" unless non_empty_string?(entry[required_key])
           errors << "#{entry_prefix}.description must be a string" if entry.key?("description") && !entry["description"].is_a?(String)
           errors
         end
