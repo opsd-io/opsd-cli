@@ -8,54 +8,104 @@ module OPSd
         raise "Blueprint #{blueprint[:id]} variant #{variant.fetch('id')} must define variant.manifest as a v2 bootstrap mapping"
       end
 
-      metadata_name = "#{blueprint[:id]}-#{variant.fetch('id')}"
-      spec_fragment = deep_clone(manifest)
-      defaults = spec_fragment["defaults"].is_a?(Hash) ? spec_fragment["defaults"] : {}
-      defaults["project"] ||= metadata_name
-      defaults["network"] ||= "shared"
-      defaults["dns_zone"] ||= manifest_dns_zone(spec_fragment)
-
-      data = {
-        "apiVersion" => "opsd.io/v2alpha1",
-        "kind" => "Environment",
-        "metadata" => {
-          "name" => metadata_name,
-          "environment" => "development",
-          "region" => "fra1",
-          "tags" => ["managed-by-opsd"],
-          "labels" => {}
-        },
-        "spec" => {
-          "provider" => provider,
-          "origin" => {
-            "blueprint" => blueprint[:id],
-            "variant" => variant.fetch("id"),
-            "family" => variant.fetch("family"),
-            "stack" => variant.fetch("stack"),
-            "modules" => {
-              "repo" => resolution.fetch(:repo),
-              "version" => resolution.fetch(:version),
-              "commit" => resolution.fetch(:commit)
-            }
-          },
-          "defaults" => defaults,
-          "compute_groups" => Array(spec_fragment["compute_groups"]),
-          "nodes" => Array(spec_fragment["nodes"]),
-          "databases" => Array(spec_fragment["databases"]),
-          "caches" => Array(spec_fragment["caches"]),
-          "load_balancers" => Array(spec_fragment["load_balancers"]),
-          "object_storage" => Array(spec_fragment["object_storage"]),
-          "cdn_endpoints" => Array(spec_fragment["cdn_endpoints"]),
-          "layers" => spec_fragment["layers"].is_a?(Hash) ? spec_fragment["layers"] : {},
-          "policies" => default_v2_policies.merge(spec_fragment["policies"].is_a?(Hash) ? spec_fragment["policies"] : {})
-        }
+      origin = {
+        "blueprint" => blueprint[:id], "variant" => variant.fetch("id"),
+        "family" => variant.fetch("family"), "stack" => variant.fetch("stack"),
+        "modules" => { "repo" => resolution.fetch(:repo), "version" => resolution.fetch(:version),
+                       "commit" => resolution.fetch(:commit) }
       }
+      metadata = default_metadata("#{blueprint[:id]}-#{variant.fetch('id')}")
+      assemble(provider, metadata, origin, manifest)
+    end
 
-      normalize_droplet_defaults!(data["spec"]) if variant["family"] == "droplet"
-      data
+    # A generic family preview has no selected provider revision. Never inject
+    # the example GitOps repository into an actual provider blueprint.
+    def family_template(family, overrides, provider:)
+      raise "Unsupported template family: #{family}" unless family == "kubernetes"
+
+      values = { "profile" => "s-2vcpu-4gb", "role" => "cluster" }.merge(overrides.transform_keys(&:to_s))
+      metadata = default_metadata(values["name"])
+      %w[environment region].each { |key| metadata[key] = values[key] if values[key] }
+      environment = metadata.fetch("environment")
+      metadata["name"] ||= "example-#{family}-#{environment}"
+      metadata["tags"] = [environment, "managed-by-opsd", family]
+      metadata["labels"] = { "environment" => environment, "managed_by" => "opsd",
+                             "runtime" => family, "role" => values.fetch("role") }
+      origin = {
+        "blueprint" => nil, "variant" => nil, "family" => family, "stack" => nil,
+        "modules" => { "repo" => nil, "version" => nil, "commit" => nil }
+      }
+      fragment = values.slice("policies", "layers", "defaults")
+      fragment["compute_groups"] = [build_kubernetes_compute_group(values)]
+      fragment["defaults"] = { "dns_zone" => values["dns_domain"] }.compact.merge(fragment.fetch("defaults", {}))
+      assemble(values["provider"] || provider.to_s, metadata, origin, fragment)
     end
 
     private
+
+    def default_metadata(name)
+      { "name" => name, "environment" => "development", "region" => "fra1",
+        "tags" => ["managed-by-opsd"], "labels" => {} }
+    end
+
+    def assemble(provider, metadata, origin, fragment)
+      spec = {
+        "provider" => provider, "origin" => origin,
+        "defaults" => { "project" => metadata.fetch("name"), "network" => "shared" }
+      }
+      defaults = fragment["defaults"]
+      spec["defaults"].merge!(defaults) if defaults.is_a?(Hash)
+      spec["defaults"]["dns_zone"] ||= manifest_dns_zone(fragment) if origin["blueprint"]
+      %w[compute_groups nodes databases caches load_balancers object_storage cdn_endpoints].each do |section|
+        spec[section] = Array(fragment[section])
+      end
+      spec["layers"] = fragment["layers"].is_a?(Hash) ? fragment["layers"] : default_layers_for(origin["family"])
+      policies = fragment["policies"]
+      spec["policies"] = default_v2_policies.merge(policies.is_a?(Hash) ? policies : {})
+      data = deep_clone("apiVersion" => "opsd.io/v2alpha1", "kind" => "Environment", "metadata" => metadata, "spec" => spec)
+      normalize_droplet_defaults!(data["spec"]) if origin["family"] == "droplet"
+      data
+    end
+
+    def default_layers_for(family)
+      return {} unless family == "kubernetes"
+
+      {
+        "bootstrap" => { "enabled" => true },
+        "infrastructure" => { "enabled" => true },
+        "monitoring" => { "enabled" => false },
+        "tools" => { "enabled" => false },
+        "applications" => { "enabled" => false }
+      }
+    end
+
+    def build_kubernetes_compute_group(values)
+      {
+        "id" => "primary",
+        "type" => "cluster",
+        "role" => values.fetch("role"),
+        "replicas" => 1,
+        "profile" => values.fetch("profile"),
+        "delivery" => {
+          "mode" => values.fetch("delivery_mode", "gitops"),
+          "source" => kubernetes_gitops_source(values),
+          "bootstrap" => {},
+          "env" => {},
+          "secret_env" => {}
+        }
+      }
+    end
+
+    def kubernetes_gitops_source(values)
+      {
+        "mode" => "github",
+        "github" => {
+          "repository_url" => values.fetch("gitops_repository_url", "https://github.com/acme/platform.git"),
+          "revision" => values.fetch("gitops_revision", "main"),
+          "environment_path" => values.fetch("gitops_environment_path", "environments/production")
+        }
+      }
+    end
 
     def normalize_droplet_defaults!(spec)
       %w[compute_groups nodes].each do |section|
