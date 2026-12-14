@@ -12,6 +12,31 @@ require "opsd/template_store"
 require "opsd/contract_store"
 
 class CliVerifyPlanTest < Minitest::Test
+  def test_incomplete_or_malformed_plans_cannot_pass_as_empty_plans
+    verifier = OPSd::PlanVerifier.new(contract_store: nil)
+    [nil, {}, { "resource_changes" => {} }, { "resource_changes" => [nil] },
+     { "resource_changes" => [{ "address" => "x", "change" => {} }] },
+     additive_plan.merge("complete" => false), additive_plan.merge("errored" => true)].each do |plan|
+      finding = verifier.verify(plan).first
+      assert finding.blocking?
+      assert_equal "OPSD-PLAN-INVALID", finding.code
+    end
+    assert_empty verifier.verify("resource_changes" => [])
+  end
+
+  def test_deleted_blocks_and_replacements_are_blocked_without_the_manifest
+    verifier = OPSd::PlanVerifier.new(contract_store: OPSd::ContractStore.new(app_root: File.expand_path("..", __dir__)))
+    %w[module.kubernetes.digitalocean_kubernetes_cluster.this
+       module.postgres.module.cluster.digitalocean_database_cluster.this
+       module.mysql.module.cluster.digitalocean_database_cluster.this].each do |address|
+      [%w[delete], %w[create delete], %w[delete create]].each do |actions|
+        change = { "address" => address, "change" => { "actions" => actions } }
+        findings = verifier.verify("resource_changes" => [change])
+        assert_equal [address], findings.select(&:blocking?).map(&:address)
+      end
+    end
+  end
+
   def test_verify_plan_passes_for_additive_changes
     Dir.mktmpdir("opsd-plan") do |workspace|
       plan_path = File.join(workspace, "additive-plan.json")

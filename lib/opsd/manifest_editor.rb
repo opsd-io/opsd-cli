@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "destroy_protection"
+
 module OPSd
   # Changes only the in-memory manifest. The caller validates and persists the result.
   class ManifestEditor
@@ -58,6 +60,10 @@ module OPSd
       resources = entries(target)
       index = resources.index { |entry| entry.is_a?(Hash) && entry["id"] == id }
       raise "#{label(target)} #{id} not found in #{@path}" unless index
+
+      if DestroyProtection.requested?(resources[index])
+        raise "Cannot remove #{label(target)} #{id} while lifecycle.prevent_destroy is true"
+      end
 
       resources.delete_at(index)
 

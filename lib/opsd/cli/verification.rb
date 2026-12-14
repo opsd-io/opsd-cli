@@ -96,6 +96,7 @@ module OPSd
           raise OPSd::ConfigVerifier::VerificationError.new(findings, manifest_path: manifest_path)
         end
 
+        verify_destroy_protection!(manifest, manifest_path)
         print_verification_success(manifest_path, manifest, findings)
       end
 

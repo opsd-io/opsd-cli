@@ -233,6 +233,7 @@ module OPSd
         return
       end
 
+      verify_destroy_protection!(manifest, manifest_path)
       puts "Manifest is valid: #{manifest_path}"
       puts "Provider: #{manifest.provider}"
       puts "Family: #{manifest.family}" unless manifest.family.nil?
@@ -313,7 +314,7 @@ module OPSd
           module_lock:
         )
       else
-        if existing_lock && existing_lock.key?("kubernetes_modules")
+        if existing_lock && (existing_lock.key?("kubernetes_modules") || resolution[:synced])
           preserved_lock = existing_lock.merge(module_catalog.lock_data_for(resolution)) do |key, existing, generated|
             key == "provider_modules" ? existing.merge(generated) : generated
           end
@@ -332,8 +333,9 @@ module OPSd
       puts "Next steps:"
       puts "  cd #{output}"
       puts "  tofu init -backend=false -input=false"
-      puts "  tofu plan"
-      puts "  tofu apply"
+      puts "  umask 077"
+      puts "  tofu plan -out=review.tfplan && tofu show -json review.tfplan > review.json && opsd verify plan review.json"
+      puts "  # Apply only the verified and approved review.tfplan. Keep both plan files private."
       puts "  opsd bootstrap --manifest #{Shellwords.escape(File.expand_path(manifest_path))}  # install Argo CD and configure Git repository access"
     end
 
@@ -515,6 +517,14 @@ module OPSd
 
     def catalog_resolution
       @catalog_resolution ||= module_catalog.resolve(effective_provider)
+    end
+
+    def verify_destroy_protection!(manifest, manifest_path)
+      protection = DestroyProtection.new(manifest)
+      return if protection.requests.empty?
+
+      resolution = module_catalog.resolve(manifest.provider, lockfile_path: lock_path_for_manifest(manifest_path))
+      protection.verify!(resolution.fetch(:workspace_root), source: resolution)
     end
 
     def lock_path_for_manifest(manifest_path)

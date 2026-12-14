@@ -655,13 +655,16 @@ class ManifestValidationTest < Minitest::Test
     assert_includes error.errors, "spec.compute_groups[0].config.ha must be a boolean"
   end
 
-  def test_v2_accepts_per_resource_destroy_protection
+  def test_v2_rejects_protection_for_unsupported_resources
     data = base_v2_manifest
     data["spec"]["compute_groups"][0]["lifecycle"] = {"prevent_destroy" => true}
     data["spec"]["databases"][0]["lifecycle"] = {"prevent_destroy" => true}
     data["spec"]["load_balancers"][0]["lifecycle"] = {"prevent_destroy" => true}
 
-    OPSd::Manifest.new(data, profile_catalog: digitalocean_profile_catalog).validate!
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    %w[compute_groups databases load_balancers].each do |section|
+      assert error.errors.any? { |message| message.start_with?("spec.#{section}[0].lifecycle.prevent_destroy") }
+    end
   end
 
   def test_v2_rejects_invalid_per_resource_destroy_protection
