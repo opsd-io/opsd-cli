@@ -8,6 +8,7 @@ require "yaml"
 require "fileutils"
 
 require_relative "manifest"
+require_relative "commands"
 require_relative "kubernetes_module"
 require_relative "template_store"
 require_relative "blueprint_manifest"
@@ -58,13 +59,17 @@ module OPSd
 
     def run
       command = @argv.shift
+      if (path = Commands::ALIASES[command])
+        command = path.first
+        @argv.unshift(*path.drop(1))
+      end
 
       case command
       when nil, "--help", "-h"
         puts usage
       when "help"
         run_help
-      when "version", "--version", "-v"
+      when "version"
         puts OPSd::VERSION
       when "completion"
         run_completion
@@ -92,8 +97,6 @@ module OPSd
         run_export
       when *Mutations::TARGETS.keys
         run_mutation(command)
-      when "blueprints"
-        print_blueprints
       else
         puts usage
         exit(1)
@@ -584,47 +587,7 @@ module OPSd
     def usage
       help_block(
         "Usage: opsd <command>",
-        [
-          [
-            "Basics",
-            [
-              ["help", "Show help for commands"],
-              ["version", "Print the CLI version"],
-              ["completion", "Generate shell completion scripts or install a loader"],
-              ["config", "Manage OPSd CLI context such as active provider"],
-            ]
-          ],
-          [
-            "Discovery",
-            [
-              ["list", "Browse blueprint catalog data discovered from workspace modules"],
-              ["describe", "Show details for a specific blueprint"]
-            ]
-          ],
-          [
-            "Workflow",
-            [
-              ["init", "Create starter manifests from blueprints"],
-              ["validate", "Validate a manifest or Kubernetes module metadata"],
-              ["verify", "Verify config or plan against the OPSd contract"],
-              ["diff", "Compare local files with the last managed render"],
-              ["render", "Render a manifest into a runnable OpenTofu stack"],
-              ["bootstrap", "Wait for a Kubernetes cluster and install Argo CD"],
-              ["export", "Package a rendered handoff into a portable exit pack"]
-            ]
-          ],
-          [
-            "Mutations",
-            [
-              ["add", "Add supported resources to an existing manifest"],
-              ["resize", "Resize supported resources in an existing manifest"],
-              ["scale", "Scale supported replicated resources"],
-              ["attach", "Attach supported resources to each other"],
-              ["detach", "Detach supported resources from each other"],
-              ["remove", "Remove supported resources from an existing manifest"]
-            ]
-          ]
-        ]
+        Commands::HELP
       )
     end
 
@@ -745,19 +708,8 @@ module OPSd
     end
 
     def validate_usage
-      help_block(
-        "Usage: opsd validate manifest <manifest.yaml> [--platform [--offline]] | module <module.yaml>",
-        [
-          [
-            "Before render",
-            [
-              ["check", "Check a manifest or Kubernetes module metadata before use"],
-              ["--platform", "Validate generated Terraform/OpenTofu and pinned Helm/Kubernetes artifacts"],
-              ["--offline", "Use only cached provider plugins and Kubernetes schemas; fail if a cache entry is missing"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd validate manifest <manifest.yaml> [--platform [--offline]] | module <module.yaml>",
+                 [["Options", Commands.option_help("validate manifest")]])
     end
 
     def verify_usage
@@ -781,38 +733,13 @@ module OPSd
     end
 
     def render_usage
-      help_block(
-        "Usage: opsd render manifest <manifest.yaml> --output <directory> [--include-platform]",
-        [
-          [
-            "Options",
-            [
-              ["--output <directory>", "Write the runnable OpenTofu stack to this directory"],
-              ["--include-platform", "Render enabled Helm charts from the locked local artifacts"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd render manifest <manifest.yaml> --output <directory> [--include-platform]",
+                 [["Options", Commands.option_help("render manifest")]])
     end
 
     def modules_usage
-      help_block(
-        "Usage: opsd modules sync <manifest.yaml> [--update]",
-        [
-          [
-            "Commands",
-            [
-              ["sync", "Materialize the pinned DigitalOcean and Kubernetes modules and cache their Helm charts"]
-            ]
-          ],
-          [
-            "Options",
-            [
-              ["--update", "Resolve current refs and explicitly update the module and chart pins"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd modules sync <manifest.yaml> [--update]",
+                 [["Options", Commands.option_help("modules sync")]])
     end
 
     def bootstrap_usage
