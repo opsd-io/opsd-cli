@@ -959,6 +959,24 @@ policies:
   managed_output: true
 ```
 
+With `managed_output: true`, a successful render writes `.opsd-managed.json`
+with SHA-256 digests of the generated files. Keep this editable local baseline
+with the output when moving it. Terraform, OpenTofu and GitOps tools do not
+require it. It cannot prove authenticity if someone also edits the baseline.
+
+Run `opsd diff <directory>` offline to list modified and missing files and
+new unmanaged paths. Symlinks are reported without reading their targets.
+Add `--manifest <manifest.yaml>` to check the source manifest and adjacent
+`opsd.lock.yaml` separately. Input changes indicate that a new render may be
+needed. The command never rewrites files or queries live infrastructure.
+
+Exit code 0 means no managed differences. Code 1 means changed or missing
+managed files, changed inputs, or any extra files in strict mode. Outside
+strict mode extra paths are informational. Code 2 means comparison was
+unavailable, including older renders, invalid baselines and renders made
+without `managed_output: true`. Render to a fresh directory to establish
+a baseline. Keep rendered files and their digests private.
+
 ### `object_storage`
 
 ```yaml

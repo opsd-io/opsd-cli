@@ -80,6 +80,8 @@ module OPSd
         run_validate
       when "verify"
         run_verify
+      when "diff"
+        run_diff
       when "render"
         run_render
       when "modules"
@@ -162,6 +164,8 @@ module OPSd
         puts validate_usage
       when "verify"
         puts verify_usage
+      when "diff"
+        puts diff_usage
       when "render"
         puts render_usage
       when "modules"
@@ -259,6 +263,23 @@ module OPSd
       puts "Ownership: #{metadata.data.dig('spec', 'ownership', 'type')}"
     end
 
+    def run_diff
+      return puts(diff_usage) if help_requested?
+
+      require_relative "managed_output"
+      directory = @argv.shift
+      source = @argv.last if @argv.size == 2 && @argv.first == "--manifest"
+      raise diff_usage unless directory && (@argv.empty? || source)
+
+      changes, changed = ManagedOutput.new(directory).compare(source:)
+      changes.each { |kind, path| puts "#{kind} #{path.dump}" }
+      puts "No changes" if changes.empty?
+      exit 1 if changed
+    rescue StandardError => e
+      warn e.message
+      exit 2
+    end
+
     def run_render
       subject = @argv.shift
 
@@ -294,33 +315,21 @@ module OPSd
         ModulesSynchronizer.new(workspace_root: @workspace, env: ENV, module_catalog: module_catalog).verify(manifest_path:)
       end
       resolution = module_catalog.resolve(manifest.provider, lockfile_path: lock_path)
-      module_lock = module_catalog.lock_data_for(resolution)
-      if lock_path.file?
-        existing_lock = YAML.load_file(lock_path)
-        module_lock = existing_lock.merge(module_lock) do |key, existing, generated|
-          key == "provider_modules" ? existing : generated
-        end
-      end
+      generated = module_catalog.lock_data_for(resolution)
+      existing = YAML.load_file(lock_path) if lock_path.file?
+      module_lock = render_lock(existing, generated)
+      workspace_lock = include_platform ? existing : updated_lock(existing, generated, resolution)
       scenario_id = Renderer.new(app_root: @app_root, workspace_root: resolution.fetch(:workspace_root)).render(
         manifest,
         output,
-        module_lock: module_lock,
+        module_lock:, source_lock: workspace_lock,
         module_source: include_platform ? resolution : resolution.merge(synced: false)
       ) do |stage|
         if include_platform
           PlatformRenderer.new(workspace_root: @workspace).render(manifest:, rendered_dir: stage, module_lock:)
         end
       end
-      unless include_platform
-        if existing_lock && (existing_lock.key?("kubernetes_modules") || resolution[:synced])
-          preserved_lock = existing_lock.merge(module_catalog.lock_data_for(resolution)) do |key, existing, generated|
-            key == "provider_modules" ? existing.merge(generated) : generated
-          end
-          lock_path.write(YAML.dump(preserved_lock))
-        else
-          module_catalog.write_lock(lock_path, resolution)
-        end
-      end
+      lock_path.write(YAML.dump(workspace_lock)) unless existing == workspace_lock
 
       puts "Rendered stack: #{output}"
       puts "Source scenario: #{scenario_id}"
@@ -335,6 +344,30 @@ module OPSd
       puts "  tofu plan -out=review.tfplan && tofu show -json review.tfplan > review.json && opsd verify plan review.json"
       puts "  # Apply only the verified and approved review.tfplan. Keep both plan files private."
       puts "  opsd bootstrap --manifest #{Shellwords.escape(File.expand_path(manifest_path))}  # install Argo CD and configure Git repository access"
+    end
+
+    # Rendered artifacts retain the exact provider pin. Only the workspace
+    # lock refreshes resolution metadata for synchronized module trees.
+    def render_lock(existing, generated)
+      return generated unless existing
+
+      existing.merge(generated) { |key, old, current| key == "provider_modules" ? old : current }
+    end
+
+    def updated_lock(existing, generated, resolution)
+      return generated unless existing
+
+      # Resolving an identical pin a second time must not look like a change
+      # to the inputs of every previous render in this workspace.
+      previous = existing["provider_modules"]
+      current = generated.fetch("provider_modules")
+      pin = current.except("resolved_at")
+      if previous.is_a?(Hash) && previous["resolved_at"] && previous.slice(*pin.keys) == pin
+        generated = generated.merge("provider_modules" => current.merge("resolved_at" => previous["resolved_at"]))
+      end
+      return generated unless existing.key?("kubernetes_modules") || resolution[:synced]
+
+      existing.merge(generated) { |key, old, updated| key == "provider_modules" ? old.merge(updated) : updated }
     end
 
     def run_modules
@@ -574,6 +607,7 @@ module OPSd
               ["init", "Create starter manifests from blueprints"],
               ["validate", "Validate a manifest or Kubernetes module metadata"],
               ["verify", "Verify config or plan against the OPSd contract"],
+              ["diff", "Compare local files with the last managed render"],
               ["render", "Render a manifest into a runnable OpenTofu stack"],
               ["bootstrap", "Wait for a Kubernetes cluster and install Argo CD"],
               ["export", "Package a rendered handoff into a portable exit pack"]
@@ -740,6 +774,10 @@ module OPSd
           ]
         ]
       )
+    end
+
+    def diff_usage
+      "Usage: opsd diff <directory> [--manifest <manifest.yaml>]"
     end
 
     def render_usage

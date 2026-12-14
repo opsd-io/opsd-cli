@@ -9,6 +9,7 @@ require "json"
 require_relative "composer_store"
 require_relative "manifest"
 require_relative "render_output"
+require_relative "managed_output"
 require_relative "kubernetes_layer_renderer"
 require_relative "render_provider_catalog"
 
@@ -20,7 +21,7 @@ module OPSd
       @render_provider_catalog = render_provider_catalog || RenderProviderCatalog.new
     end
 
-    def render(manifest, output_dir, module_lock: nil, module_source: nil)
+    def render(manifest, output_dir, module_lock: nil, module_source: nil, source_lock: module_lock)
       provider = @render_provider_catalog.provider(manifest.provider)
       ensure_provider_supported!(provider, manifest)
 
@@ -50,6 +51,7 @@ module OPSd
         end
 
         yield output_path if block_given?
+        ManagedOutput.new(output_path).record(manifest, source_lock)
       end
       scenario_id
     end
