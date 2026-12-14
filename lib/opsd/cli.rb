@@ -8,6 +8,7 @@ require "yaml"
 require "fileutils"
 
 require_relative "manifest"
+require_relative "commands"
 require_relative "kubernetes_module"
 require_relative "template_store"
 require_relative "blueprint_manifest"
@@ -32,6 +33,7 @@ module OPSd
   autoload :BlueprintWizard, File.expand_path("blueprint_wizard", __dir__)
   autoload :ExitPackExporter, File.expand_path("exit_pack_exporter", __dir__)
   autoload :KubernetesBootstrap, File.expand_path("kubernetes_bootstrap", __dir__)
+  autoload :ManifestOperations, File.expand_path("manifest_operations", __dir__)
   autoload :ModuleCatalog, File.expand_path("module_catalog", __dir__)
   autoload :ModulesSynchronizer, File.expand_path("modules_synchronizer", __dir__)
   autoload :PlatformRenderer, File.expand_path("platform_renderer", __dir__)
@@ -58,13 +60,17 @@ module OPSd
 
     def run
       command = @argv.shift
+      if (path = Commands::ALIASES[command])
+        command = path.first
+        @argv.unshift(*path.drop(1))
+      end
 
       case command
       when nil, "--help", "-h"
         puts usage
       when "help"
         run_help
-      when "version", "--version", "-v"
+      when "version"
         puts OPSd::VERSION
       when "completion"
         run_completion
@@ -92,8 +98,6 @@ module OPSd
         run_export
       when *Mutations::TARGETS.keys
         run_mutation(command)
-      when "blueprints"
-        print_blueprints
       else
         puts usage
         exit(1)
@@ -208,36 +212,16 @@ module OPSd
 
       return puts(validate_usage) if manifest_path.nil? || help_flag?(manifest_path) || help_requested?
 
-      manifest = load_manifest(manifest_path)
-      manifest.validate!
-      capability_validator.validate!(manifest)
-
-      platform = @argv.delete("--platform")
-      offline = @argv.delete("--offline")
+      platform = !!@argv.delete("--platform")
+      offline = !!@argv.delete("--offline")
       raise "Usage: opsd validate manifest <manifest.yaml> [--platform [--offline]]" unless @argv.empty?
-      raise "The --offline option requires --platform." if offline && !platform
-      if platform
-        raise "Platform validation is supported for Kubernetes manifests only." unless manifest.family == "kubernetes"
 
-        lock_path = Pathname(lock_path_for_manifest(manifest_path))
-        ModulesSynchronizer.new(workspace_root: @workspace, env: ENV, module_catalog: module_catalog).verify(manifest_path:)
-        existing_lock = YAML.load_file(lock_path)
-        resolution = module_catalog.resolve(manifest.provider, lockfile_path: lock_path)
-        module_lock = existing_lock.merge(module_catalog.lock_data_for(resolution)) do |key, existing, generated|
-          key == "provider_modules" ? existing : generated
-        end
-        PlatformValidator.new(workspace_root: @workspace, app_root: @app_root).validate(
-          manifest:,
-          manifest_path:,
-          module_resolution: resolution,
-          module_lock:,
-          offline: !offline.nil?
-        )
+      manifest = manifest_operations.validate(manifest_path:, platform:, offline:)
+      if platform
         puts "Terraform/OpenTofu and Helm/Kubernetes validation passed: #{manifest_path}"
         return
       end
 
-      verify_destroy_protection!(manifest, manifest_path)
       puts "Manifest is valid: #{manifest_path}"
       puts "Provider: #{manifest.provider}"
       puts "Family: #{manifest.family}" unless manifest.family.nil?
@@ -300,36 +284,10 @@ module OPSd
       include_platform = @argv.delete("--include-platform")
       raise "Usage: opsd render manifest <manifest.yaml> --output <directory>" unless @argv.empty?
 
-      manifest = load_manifest(manifest_path)
-      manifest.validate!
-      capability_validator.validate!(manifest)
-      if include_platform && manifest.family != "kubernetes"
-        raise "The --include-platform option is supported for Kubernetes manifests only."
-      end
-
-      lock_path = Pathname(lock_path_for_manifest(manifest_path))
-      if include_platform && !lock_path.file?
-        raise "Kubernetes rendering requires a pinned opsd.lock.yaml; run `opsd modules sync #{Shellwords.escape(manifest_path)}` first."
-      end
-      if include_platform
-        ModulesSynchronizer.new(workspace_root: @workspace, env: ENV, module_catalog: module_catalog).verify(manifest_path:)
-      end
-      resolution = module_catalog.resolve(manifest.provider, lockfile_path: lock_path)
-      generated = module_catalog.lock_data_for(resolution)
-      existing = YAML.load_file(lock_path) if lock_path.file?
-      module_lock = render_lock(existing, generated)
-      workspace_lock = include_platform ? existing : updated_lock(existing, generated, resolution)
-      scenario_id = Renderer.new(app_root: @app_root, workspace_root: resolution.fetch(:workspace_root)).render(
-        manifest,
-        output,
-        module_lock:, source_lock: workspace_lock,
-        module_source: include_platform ? resolution : resolution.merge(synced: false)
-      ) do |stage|
-        if include_platform
-          PlatformRenderer.new(workspace_root: @workspace).render(manifest:, rendered_dir: stage, module_lock:)
-        end
-      end
-      lock_path.write(YAML.dump(workspace_lock)) unless existing == workspace_lock
+      result = manifest_operations.render(manifest_path:, output_dir: output, include_platform: !!include_platform)
+      scenario_id = result.scenario_id
+      resolution = result.resolution
+      lock_path = result.lock_path
 
       puts "Rendered stack: #{output}"
       puts "Source scenario: #{scenario_id}"
@@ -344,30 +302,6 @@ module OPSd
       puts "  tofu plan -out=review.tfplan && tofu show -json review.tfplan > review.json && opsd verify plan review.json"
       puts "  # Apply only the verified and approved review.tfplan. Keep both plan files private."
       puts "  opsd bootstrap --manifest #{Shellwords.escape(File.expand_path(manifest_path))}  # install Argo CD and configure Git repository access"
-    end
-
-    # Rendered artifacts retain the exact provider pin. Only the workspace
-    # lock refreshes resolution metadata for synchronized module trees.
-    def render_lock(existing, generated)
-      return generated unless existing
-
-      existing.merge(generated) { |key, old, current| key == "provider_modules" ? old : current }
-    end
-
-    def updated_lock(existing, generated, resolution)
-      return generated unless existing
-
-      # Resolving an identical pin a second time must not look like a change
-      # to the inputs of every previous render in this workspace.
-      previous = existing["provider_modules"]
-      current = generated.fetch("provider_modules")
-      pin = current.except("resolved_at")
-      if previous.is_a?(Hash) && previous["resolved_at"] && previous.slice(*pin.keys) == pin
-        generated = generated.merge("provider_modules" => current.merge("resolved_at" => previous["resolved_at"]))
-      end
-      return generated unless existing.key?("kubernetes_modules") || resolution[:synced]
-
-      existing.merge(generated) { |key, old, updated| key == "provider_modules" ? old.merge(updated) : updated }
     end
 
     def run_modules
@@ -460,21 +394,15 @@ module OPSd
       @argv.shift
     end
 
-    def load_manifest(path)
-      data = YAML.load_file(path)
-      provider = data["spec"]["provider"] if data.is_a?(Hash) && data["spec"].is_a?(Hash)
-      providers = contract_store.active_provider_names
-      profile_catalog = manifest_profile_catalog(provider) if providers.include?(provider)
-      Manifest.new(
-        data,
-        source_path: path,
-        profile_catalog: profile_catalog,
-        supported_providers: providers
+    def manifest_operations
+      @manifest_operations ||= ManifestOperations.new(
+        app_root: @app_root, workspace_root: @workspace, provider: selected_profile_provider,
+        contract_store:, module_catalog:, output: $stdout
       )
-    rescue Errno::ENOENT
-      raise "Manifest file not found: #{path}"
-    rescue Psych::SyntaxError => e
-      raise "YAML syntax error in #{path}: #{e.message}"
+    end
+
+    def load_manifest(path)
+      manifest_operations.load_manifest(path)
     end
 
     def exit_pack_exporter
@@ -499,10 +427,6 @@ module OPSd
         workspace_root: catalog_workspace_root,
         contract_store: contract_store
       )
-    end
-
-    def capability_validator
-      @capability_validator ||= capability_validator_for(effective_provider)
     end
 
     def capability_validator_for(provider)
@@ -531,15 +455,6 @@ module OPSd
       @contract_store ||= ContractStore.new(app_root: @app_root)
     end
 
-    def manifest_profile_catalog(provider)
-      workspace_store = ProviderCatalogStore.new(workspace_root: @workspace)
-      workspace_store.profile_catalog(provider)
-    rescue RuntimeError => e
-      raise unless e.message.start_with?("Provider metadata not found for #{provider}:")
-
-      provider_catalog_store.profile_catalog(provider)
-    end
-
     def effective_provider
       selected_profile_provider || raise("No profile selected. Use `opsd config profile use <profile>` or set OPSD_PROFILE to a profile with a provider configured.")
     end
@@ -550,18 +465,6 @@ module OPSd
 
     def catalog_resolution
       @catalog_resolution ||= module_catalog.resolve(effective_provider)
-    end
-
-    def verify_destroy_protection!(manifest, manifest_path)
-      protection = DestroyProtection.new(manifest)
-      return if protection.requests.empty?
-
-      resolution = module_catalog.resolve(manifest.provider, lockfile_path: lock_path_for_manifest(manifest_path))
-      protection.verify!(resolution.fetch(:workspace_root), source: resolution)
-    end
-
-    def lock_path_for_manifest(manifest_path)
-      Pathname(manifest_path).expand_path.dirname.join("opsd.lock.yaml")
     end
 
     def ensure_provider_supported_for_catalog!
@@ -584,47 +487,7 @@ module OPSd
     def usage
       help_block(
         "Usage: opsd <command>",
-        [
-          [
-            "Basics",
-            [
-              ["help", "Show help for commands"],
-              ["version", "Print the CLI version"],
-              ["completion", "Generate shell completion scripts or install a loader"],
-              ["config", "Manage OPSd CLI context such as active provider"],
-            ]
-          ],
-          [
-            "Discovery",
-            [
-              ["list", "Browse blueprint catalog data discovered from workspace modules"],
-              ["describe", "Show details for a specific blueprint"]
-            ]
-          ],
-          [
-            "Workflow",
-            [
-              ["init", "Create starter manifests from blueprints"],
-              ["validate", "Validate a manifest or Kubernetes module metadata"],
-              ["verify", "Verify config or plan against the OPSd contract"],
-              ["diff", "Compare local files with the last managed render"],
-              ["render", "Render a manifest into a runnable OpenTofu stack"],
-              ["bootstrap", "Wait for a Kubernetes cluster and install Argo CD"],
-              ["export", "Package a rendered handoff into a portable exit pack"]
-            ]
-          ],
-          [
-            "Mutations",
-            [
-              ["add", "Add supported resources to an existing manifest"],
-              ["resize", "Resize supported resources in an existing manifest"],
-              ["scale", "Scale supported replicated resources"],
-              ["attach", "Attach supported resources to each other"],
-              ["detach", "Detach supported resources from each other"],
-              ["remove", "Remove supported resources from an existing manifest"]
-            ]
-          ]
-        ]
+        Commands::HELP
       )
     end
 
@@ -745,19 +608,8 @@ module OPSd
     end
 
     def validate_usage
-      help_block(
-        "Usage: opsd validate manifest <manifest.yaml> [--platform [--offline]] | module <module.yaml>",
-        [
-          [
-            "Before render",
-            [
-              ["check", "Check a manifest or Kubernetes module metadata before use"],
-              ["--platform", "Validate generated Terraform/OpenTofu and pinned Helm/Kubernetes artifacts"],
-              ["--offline", "Use only cached provider plugins and Kubernetes schemas; fail if a cache entry is missing"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd validate manifest <manifest.yaml> [--platform [--offline]] | module <module.yaml>",
+                 [["Options", Commands.option_help("validate manifest")]])
     end
 
     def verify_usage
@@ -781,38 +633,13 @@ module OPSd
     end
 
     def render_usage
-      help_block(
-        "Usage: opsd render manifest <manifest.yaml> --output <directory> [--include-platform]",
-        [
-          [
-            "Options",
-            [
-              ["--output <directory>", "Write the runnable OpenTofu stack to this directory"],
-              ["--include-platform", "Render enabled Helm charts from the locked local artifacts"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd render manifest <manifest.yaml> --output <directory> [--include-platform]",
+                 [["Options", Commands.option_help("render manifest")]])
     end
 
     def modules_usage
-      help_block(
-        "Usage: opsd modules sync <manifest.yaml> [--update]",
-        [
-          [
-            "Commands",
-            [
-              ["sync", "Materialize the pinned DigitalOcean and Kubernetes modules and cache their Helm charts"]
-            ]
-          ],
-          [
-            "Options",
-            [
-              ["--update", "Resolve current refs and explicitly update the module and chart pins"]
-            ]
-          ]
-        ]
-      )
+      help_block("Usage: opsd modules sync <manifest.yaml> [--update]",
+                 [["Options", Commands.option_help("modules sync")]])
     end
 
     def bootstrap_usage

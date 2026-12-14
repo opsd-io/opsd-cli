@@ -31,6 +31,21 @@ Run `opsd validate manifest <file>` for additional provider capabilities,
 resource references, DNS, GitOps and lifecycle checks. Passing the schema
 alone does not establish that the selected module version supports a policy.
 
+## Blueprint lookup and defaults
+
+For an active provider, the catalog reads product blueprint YAML files from
+the workspace's `modules/<provider>/blueprints` directory first. If that
+directory is absent, it checks `.opsd/cache/releases/<provider>/main`
+and then other cached revisions in reverse directory-name order. A local
+directory takes precedence even when empty. Sources are never combined.
+Without an available provider the catalog returns no blueprints.
+
+Initialization preserves explicit blueprint resources, layers, GitOps
+settings and policy overrides. A Kubernetes fragment with no layer mapping
+now receives the same five default layers as the family preview. An explicit
+empty mapping stays empty. The preview has no pinned origin and its sample
+GitOps repository is never added to a provider blueprint automatically.
+
 ## Why This Shape Exists
 
 The manifest contract is centered around explicit infrastructure resources

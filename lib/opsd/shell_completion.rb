@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "commands"
+
 module OPSd
   class ShellCompletion
     def script(shell)
@@ -13,20 +15,18 @@ module OPSd
 
     private
 
-    COMPLETION_COMMANDS = %w[
-      version completion config list describe init validate verify render modules bootstrap export add resize scale attach detach remove blueprints help
-    ].freeze
+    COMPLETION_COMMANDS = Commands::ROOTS
+    FILE_COMMANDS = %w[validate render modules export diff].freeze
     COMPLETION_VALUES = {
       completion: %w[install bash zsh fish],
       config: %w[profile],
       config_profile: %w[list show create edit use current],
-      list: %w[blueprints],
-      describe: %w[blueprint],
+      list: Commands.subjects("list"),
+      describe: Commands.subjects("describe"),
       init: %w[blueprint],
-      validate_render: %w[manifest module --platform],
-      modules: %w[sync],
-      verify: %w[config plan lifecycle],
-      export: %w[exit-pack],
+      modules: Commands.subjects("modules"),
+      verify: Commands.subjects("verify"),
+      export: Commands.subjects("export"),
       add: %w[compute-group database cache object-storage cdn-endpoint load-balancer node],
       resize: %w[compute-group cache database],
       scale: %w[compute-group],
@@ -35,16 +35,57 @@ module OPSd
       add_database: %w[postgres mysql],
       add_cache: %w[valkey],
       add_node: %w[vm],
-      resize_options: %w[--profile],
-      scale_options: %w[--replicas],
-      attach_options: %w[--to],
-      detach_options: %w[--from]
+      resize_options: Commands.flags("resize compute-group"),
+      scale_options: Commands.flags("scale compute-group"),
+      attach_options: Commands.flags("attach compute-group"),
+      detach_options: Commands.flags("detach compute-group")
     }.freeze
 
     def completion_values(key)
       return COMPLETION_COMMANDS.join(" ") if key == :commands
 
       COMPLETION_VALUES.fetch(key).join(" ")
+    end
+
+    def file_command_cases
+      FILE_COMMANDS.map do |root|
+        subjects = Commands.subjects(root)
+        path = [root, subjects.first].compact.join(" ")
+        "#{root}) subjects='#{subjects.join(' ')}' flags='#{Commands.flags(path).join(' ')}' ;;"
+      end.join("\n")
+    end
+
+    def file_command_subjects
+      (FILE_COMMANDS - ["diff"]).map do |root|
+        "#{root}) _values 'subject' #{Commands.subjects(root).join(' ')} ;;"
+      end.join("\n")
+    end
+
+    def file_command_flags
+      Commands::DEFINITIONS.filter_map do |path, args|
+        next unless FILE_COMMANDS.include?(path.split.first) && args.any?(&:first)
+
+        "\"#{path}\") compadd -- #{Commands.flags(path).join(' ')} ;;"
+      end.join("\n")
+    end
+
+    def file_fish_lines(command)
+      FILE_COMMANDS.flat_map do |root|
+        prefix = "complete -c #{command} -n '__fish_seen_subcommand_from #{root}'"
+        subjects = Commands.subjects(root)
+        lines = [subjects.empty? ? "#{prefix} -F" : "#{prefix} -a '#{subjects.join(' ')}'"]
+        paths = subjects.empty? ? [root] : subjects.map { |name| "#{root} #{name}" }
+        paths.each do |path|
+          condition = path.split.map { |word| "__fish_seen_subcommand_from #{word}" }.join("; and ")
+          Commands::DEFINITIONS.fetch(path).each do |flag, arg|
+            next unless flag
+
+            value = arg["type"] == "boolean" ? "" : " -r -F"
+            lines << "complete -c #{command} -n '#{condition}' -l #{flag.delete_prefix('--')}#{value}"
+          end
+        end
+        lines
+      end.join("\n")
     end
 
     def completion_command_targets
@@ -123,15 +164,23 @@ module OPSd
                 COMPREPLY=( $(compgen -W "#{completion_values(:config_profile)}" -- "$cur") )
               fi
               ;;
-            validate|render)
-              if [[ $cword -eq 2 ]]; then
-                COMPREPLY=( $(compgen -W "manifest" -- "$cur") )
-              elif [[ ${words[2]-} == manifest && $cword -ge 3 ]]; then
-                if _opsd_manifest_exact "$cur" "${words[cword-1]-}"; then
-                  COMPREPLY=()
-                else
-                  COMPREPLY=( $(compgen -W "$(_opsd_without_current "$cur" $(_opsd_manifest_files))" -- "$cur") )
-                fi
+            #{FILE_COMMANDS.join("|")})
+              local subjects="" flags=""
+              case "$command_name" in
+                #{file_command_cases}
+              esac
+              if [[ "$prev" == --output || "$prev" == --manifest || ( $command_name == diff && $cword -eq 2 ) ]]; then
+                local kind=file
+                if [[ $command_name == render || ( $command_name == diff && $prev != --manifest ) ]]; then kind=directory; fi
+                COMPREPLY=()
+                while IFS= read -r item; do COMPREPLY+=("$item"); done < <(compgen -A "$kind" -- "$cur")
+              elif [[ $cword -eq 2 ]]; then
+                COMPREPLY=( $(compgen -W "$subjects" -- "$cur") )
+              elif [[ $cword -eq 3 && $command_name != diff ]]; then
+                COMPREPLY=()
+                while IFS= read -r item; do COMPREPLY+=("$item"); done < <(compgen -f -- "$cur")
+              elif [[ $command_name != validate || ${words[2]-} != module ]]; then
+                COMPREPLY=( $(compgen -W "$flags" -- "$cur") )
               fi
               ;;
             verify)
@@ -269,9 +318,10 @@ module OPSd
                 list) _values 'list topic' blueprints ;;
                 describe) _values 'describe subject' blueprint ;;
                 init) _values 'init subject' blueprint ;;
-                validate|render) _values 'subject' #{completion_values(:validate_render)} ;;
+                #{file_command_subjects}
+                diff) _files -/ ;;
                 verify) _values 'verify target' #{completion_values(:verify)} ;;
-                export) _values 'export target' #{completion_values(:export)} ;;
+
                 add) _values 'add target' #{completion_values(:add)} ;;
                 resize) _values 'resize target' #{completion_values(:resize)} ;;
                 scale) _values 'scale target' #{completion_values(:scale)} ;;
@@ -298,9 +348,18 @@ module OPSd
                     compadd -- $(_opsd_without_current "$line[CURRENT]" $(_opsd_profiles))
                   fi
                   ;;
-                "validate manifest"|"validate module"|"render manifest")
-                  if (( CURRENT >= 4 )) && ! _opsd_manifest_exact "$line[CURRENT]" "$line[CURRENT-1]"; then
-                    compadd -- $(_opsd_without_current "$line[CURRENT]" $(_opsd_manifest_files))
+                "diff "*)
+                  if [[ "$words[CURRENT-1]" == --manifest ]]; then _files; else compadd -- #{Commands.flags("diff").join(" ")}; fi
+                  ;;
+                "validate manifest"|"validate module"|"render manifest"|"modules sync"|"export exit-pack")
+                  if [[ "$words[CURRENT-1]" == --output && "$line[1]" == render ]]; then
+                    _files -/
+                  elif (( CURRENT == 4 )) || [[ "$words[CURRENT-1]" == --output ]]; then
+                    _files
+                  else
+                    case "$line[1] $line[2]" in
+                      #{file_command_flags}
+                    esac
                   fi
                   ;;
                 "verify config")
@@ -567,9 +626,8 @@ module OPSd
         complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and __fish_seen_subcommand_from edit' -a '(_opsd_profiles)' -d 'Type an existing profile name to edit it.'
         complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and __fish_seen_subcommand_from show' -a '(_opsd_profiles)' -d 'Type an existing profile name to inspect it.'
         #{completion_blueprint_fish_lines(command)}
-        complete -c #{command} -n '__fish_seen_subcommand_from validate render' -a '#{completion_values(:validate_render)}'
+        #{file_fish_lines(command)}
         complete -c #{command} -n '__fish_seen_subcommand_from verify' -a '#{completion_values(:verify)}'
-        complete -c #{command} -n '__fish_seen_subcommand_from export' -a '#{completion_values(:export)}'
         complete -c #{command} -n '__fish_seen_subcommand_from validate; and __fish_seen_subcommand_from manifest' -a '(_opsd_manifest_suggestions)'
         complete -c #{command} -n '__fish_seen_subcommand_from verify; and __fish_seen_subcommand_from config' -a '(_opsd_manifest_suggestions)'
         complete -c #{command} -n '__fish_seen_subcommand_from verify; and __fish_seen_subcommand_from plan' -a '(_opsd_manifest_suggestions)'
