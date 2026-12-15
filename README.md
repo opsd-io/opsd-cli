@@ -4,14 +4,20 @@ Generate a DigitalOcean Kubernetes project, review the infrastructure as code
 and hand the files to your team. You can try it without a cloud account,
 a running cluster or an application image.
 
+[Check DOKS capabilities](https://opsd.io/supported-paths#capabilities)
+and [estimate the cost of the example](https://opsd.io/docs/releases/0.3.0/doks-evaluation#worker-costs)
+before you grant cloud access.
+
 ## Quick start
 
 [Install the CLI](./docs/getting-started/install.md) and open a new Bash or
-Zsh session with Git on your PATH. OPSd downloads public modules from GitHub.
+Zsh session with Git on your PATH. This example pins the public DigitalOcean
+modules for the session. Close the terminal when you finish the example.
 Press Enter at all three prompts to accept DigitalOcean, **leave the API token
 blank** and use `fra1`.
 
 ```bash
+export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
 export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
 cd "$OPSD_WORKSPACE_ROOT"
 opsd config profile create work
