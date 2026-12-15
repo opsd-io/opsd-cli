@@ -53,7 +53,13 @@ module override or cloud credentials. The initialized manifest, workspace
 lock and rendered lock must agree with the published repository, tag and
 commit before private integration can start.
 
-Review the CLI SHA, module tag and module SHA in the run summary. The
+Review the CLI SHA, module tag and module SHA, installed OpenTofu version
+and managed policy version in the run summary. The candidate lifecycle
+contract must list all three component versions as supported. A deprecated
+component can produce a warning during local review but blocks a new release.
+If a new module tag or tool version is unlisted, verify it with the DOKS
+workflow and review the exact entry in `docs/contract.yaml` before retrying.
+Keep the OpenTofu pin aligned with `.tool-versions`. The
 `release-pair` artifact records those inputs. A retry of the full workflow
 checks that the pair still matches. Retrying only a failed dispatch reuses
 the successful verification job's outputs. If the artifact is missing or

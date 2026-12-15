@@ -6,6 +6,9 @@ require "pathname"
 require "tmpdir"
 require "yaml"
 
+require_relative "../../lib/opsd/contract_store"
+require_relative "../../lib/opsd/lifecycle_verifier"
+
 module OPSd
   # Qualify the CLI's actual online default against a published release.
   # Never pass the selected tag to the CLI: that would hide resolver drift.
@@ -13,6 +16,7 @@ module OPSd
     REPOSITORY = "opsd-io/modules-digitalocean"
     URL = "https://github.com/#{REPOSITORY}.git"
     ROOT = Pathname(__dir__).join("../..").realpath
+    POLICY_VERSION = "2"
     SHA = /\A[0-9a-f]{40}\z/
 
     def run
@@ -24,10 +28,13 @@ module OPSd
 
       ref = "refs/tags/#{tag}"
       refs = command("git", "ls-remote", "--tags", URL, ref, "#{ref}^{}")
-      pin = { "cli" => cli, "tag" => tag, "modules" => resolve_tag(ref, refs) }
+      pin = { "cli" => cli, "tag" => tag, "modules" => resolve_tag(ref, refs),
+              "tofu_version" => JSON.parse(command("tofu", "version", "-json")).fetch("terraform_version"),
+              "policy_version" => POLICY_VERSION }
       record = Pathname(ENV.fetch("RUNNER_TEMP")).join("release-pair.json")
       File.open(ENV.fetch("GITHUB_STEP_SUMMARY"), "a") do |summary|
-        summary.puts "### Release qualification", "", "- CLI `#{cli}`", "- DigitalOcean modules `#{tag}` at `#{pin['modules']}`"
+        summary.puts "### Release qualification", "", "- CLI `#{cli}`", "- DigitalOcean modules `#{tag}` at `#{pin['modules']}`",
+                     "- OpenTofu `#{pin['tofu_version']}`", "- Managed policies `#{pin['policy_version']}`"
       end
       if ENV.fetch("GITHUB_RUN_ATTEMPT") != "1"
         unless record.file? && JSON.parse(record.read) == pin
@@ -35,6 +42,7 @@ module OPSd
         end
       end
 
+      verify_lifecycle(pin)
       verify_default(pin)
       record.write(JSON.pretty_generate(pin))
       File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |output| output.puts "modules-sha=#{pin.fetch('modules')}" }
@@ -52,6 +60,18 @@ module OPSd
       raise "Unable to resolve published DigitalOcean modules #{ref} to a commit" unless SHA.match?(commit.to_s)
 
       commit
+    end
+
+    def verify_lifecycle(pin)
+      snapshot = { "provider" => "digitalocean", "provider_version" => pin.fetch("tag"),
+                   "tofu_version" => pin.fetch("tofu_version"), "policy_version" => pin.fetch("policy_version") }
+      verifier = LifecycleVerifier.new(contract_store: ContractStore.new(app_root: ROOT))
+      findings = verifier.verify(snapshot)
+      return if findings.empty?
+
+      # A developer may inspect a deprecated stack, but a new release must qualify supported versions.
+      details = findings.map { |finding| "[#{finding.code}] #{finding.message}" }
+      raise "Release lifecycle check failed. Review docs/contract.yaml.\n#{details.join("\n")}"
     end
 
     def verify_default(pin)

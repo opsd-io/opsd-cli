@@ -621,7 +621,16 @@ module OPSd
             [
               ["config", "Check manifest YAML against the OPSd contract and report policy findings"],
               ["plan", "Review changes in a saved OpenTofu plan exported to JSON"],
-              ["lifecycle", "Check a JSON version snapshot against lifecycle compatibility data"]
+              ["lifecycle", "Check exact versions from the module lock, OpenTofu and managed policies. Unlisted versions block verification."]
+            ]
+          ],
+          [
+            "Lifecycle snapshot",
+            [
+              ["provider", "Use provider_modules.provider from opsd.lock.yaml (for example digitalocean)"],
+              ["provider_version", "Copy the module tag from opsd.lock.yaml, including the leading v (for example v0.3.0)"],
+              ["tofu_version", "Use terraform_version from tofu version -json (for example 1.12.6)"],
+              ["policy_version", "Use the managed policy data version (for example 2). Deprecated versions produce a warning."]
             ]
           ]
         ]

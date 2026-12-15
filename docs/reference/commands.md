@@ -64,20 +64,43 @@ Blocking findings return a nonzero status.
 | `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Review the change counts and any blocking actions, such as deletion or replacement. Keep both files private. See the generated project's README for the review sequence. |
 | `opsd verify lifecycle snapshot.json` | Check a JSON object with `provider`, `provider_version`, `tofu_version` and `policy_version` against the [lifecycle contract](../contract.yaml). Review each component's compatibility and any suggested upgrade. |
 
-**CLI 0.3.0 limitation.** A successful `tofu validate` checks configuration
-syntax and consistency. Lifecycle verification compares version strings with
-the release's [compatibility data](https://github.com/opsd-io/opsd-cli/blob/v0.3.0/docs/contract.yaml).
-For example, save this local fixture as `snapshot.json`.
+#### Check the versions you actually use
+
+Save this example as `snapshot.json`. It describes the local DOKS walkthrough.
 
 ```json
 {"provider":"digitalocean","provider_version":"v0.3.0","tofu_version":"1.12.6","policy_version":"2"}
 ```
 
-Run `opsd verify lifecycle snapshot.json`. CLI 0.3.0 exits 1 with
-`OPSD-LIFECYCLE-UPGRADE-MISSING` for both the module and OpenTofu.
-The table has no upgrade path for these versions. Keep this finding open
-for the operator to resolve before any deployment that requires this check.
-Do not change the snapshot to report a version you did not use.
+Run `opsd verify lifecycle snapshot.json`. With the updated contract, this
+example prints `Lifecycle is compatible` and reports all three versions as
+`supported`. The check reads local compatibility data. It does not contact a
+provider or inspect your deployment.
+
+For an existing environment, supply its actual values.
+
+- Copy `provider` and `provider_version` from `provider_modules.provider` and
+  `provider_modules.version` in the project's `opsd.lock.yaml`. Keep the `v`
+  prefix on the module tag. This is separate from the provider plugin version.
+- Copy `terraform_version` from `tofu version -json` into `tofu_version`.
+  Use the full version without a `v`. A module's minimum requirement does
+  not mean that every newer patch has been qualified.
+- Set `policy_version` to the managed policy data version supplied by your
+  operator. The walkthrough uses `2`.
+
+| Result | Exit | Next step |
+| --- | --- | --- |
+| Supported | 0 | Continue the review. Run `tofu validate` separately to check configuration. |
+| Deprecated | 0 | Review the warning and plan the indicated migration. Policy `1` points to `2`. |
+| `OPSD-LIFECYCLE-UNKNOWN-VERSION` | 1 | Check the exact tag and tool version. If accurate, check for a release that explicitly supports them. |
+| `OPSD-LIFECYCLE-UNSUPPORTED` | 1 | Review the suggested upgrade with the operator before changing the environment. |
+| `OPSD-LIFECYCLE-UPGRADE-MISSING` | 1 | No migration path is recorded for this unsupported version. Request a reviewed migration plan. |
+
+**Published CLI 0.3.0.** Its [original lifecycle table](https://github.com/opsd-io/opsd-cli/blob/v0.3.0/docs/contract.yaml)
+returns exit 1 and `OPSD-LIFECYCLE-UPGRADE-MISSING` for both the module and
+OpenTofu in this example, even after `tofu validate` succeeds. Use a CLI
+build containing the updated contract before relying on this result. Never
+change a snapshot just to make verification pass.
 
 ### Export the project
 

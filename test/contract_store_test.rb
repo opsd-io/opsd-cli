@@ -19,8 +19,8 @@ class ContractStoreTest < Minitest::Test
     assert_includes store.active_provider_names, "digitalocean"
     assert_equal [], store.supported_path_ids("aws")
     assert_includes store.supported_path_ids("digitalocean"), "digitalocean-reference-droplet-single"
-    assert_equal "v1.0.0", store.lifecycle_provider_module("digitalocean").dig("versions", "supported").first
-    assert_includes store.lifecycle_opentofu.dig("versions", "supported"), "1.10.0"
+    assert_includes store.lifecycle_provider_module("digitalocean").dig("versions", "supported"), "v0.3.0"
+    assert_includes store.lifecycle_opentofu.dig("versions", "supported"), "1.12.6"
     assert_includes store.lifecycle_managed_policies.dig("versions", "supported"), "2"
 
     security = store.rule_pack("security")
