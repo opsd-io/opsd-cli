@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "fileutils"
 require "json"
 require "open3"
 require "pathname"
@@ -16,6 +17,7 @@ class PublishedJourney
   MODULE_TAG = "v0.3.0"
   MODULE_SHA = "43831065adb68e6a4464da1d7686e5fb89c974ae"
   KUBERNETES_SHA = "e94e9f14df0ad14528006ba17ee2af06bc778e5d"
+  CONFIG_FILES = %w[main.tf variables.tf outputs.tf opsd.auto.tfvars].freeze
   SERVICES = [%w[database postgres primary-db databases], %w[cache valkey primary-cache caches]].freeze
 
   INSTALL = <<~BASH
@@ -154,7 +156,28 @@ class PublishedJourney
     compare(VERSION, command("bash", "-ec", "#{@activation}\nopsd version").strip)
   end
 
+  def check_files(path, files)
+    files.each do |name|
+      file = path.join(name)
+      raise "#{path.basename}/#{name}: missing or empty file" unless file.file? && file.size.positive?
+    end
+  end
+
+  def check_delta(before, after, expected)
+    changed = CONFIG_FILES.reject { |name| FileUtils.compare_file(before.join(name), after.join(name)) }
+    return if changed == expected
+
+    raise "#{before.basename} -> #{after.basename}: expected changes in #{expected.inspect}, got #{changed.inspect}"
+  end
+
   def check_render(path, workers)
+    check_files(path, CONFIG_FILES + %w[opsd.manifest.yaml opsd.lock.yaml])
+    spec = YAML.safe_load_file(path.join("opsd.manifest.yaml")).fetch("spec")
+    groups = spec.fetch("compute_groups").map { |group| [group["id"], group.dig("config", "node_count")] }
+    unless groups == [["cluster", workers]]
+      raise "#{path.basename}/opsd.manifest.yaml: expected cluster with #{workers} workers, got #{groups.inspect}"
+    end
+
     lock = YAML.safe_load_file(path.join("opsd.lock.yaml"))
     pin = lock.fetch("provider_modules").values_at("version", "commit")
     raise "#{path.basename} CLI #{lock['opsd_cli'].inspect}" unless lock.dig("opsd_cli", "version") == VERSION
@@ -199,6 +222,7 @@ class PublishedJourney
     compare(MODULE_SHA, lock.dig("provider_modules", "commit").to_s)
     original = check_render(@workspace.join("live"), 1)
     proposed = check_render(@workspace.join("two-nodes"), 2)
+    check_delta(@workspace.join("live"), @workspace.join("two-nodes"), %w[opsd.auto.tfvars])
     compare(original.sub(/^node_count\s+= 1$/) { |line| line.sub(/1$/, "2") }, proposed)
     puts "Demo: only node_count changed (1 to 2)"
   end
@@ -278,23 +302,31 @@ class PublishedJourney
     removed = @workspace.join("without-#{engine}")
     [added, removed].each { |dir| raise "reused #{dir}" if dir.exist? }
     command("bash", "-ec", "#{@activation}\n#{service_commands(resource, engine, id)}")
+    original = @workspace.join("live")
+    @step = "DOKS catalog / add #{id}"
     check_render(added, 1)
-    check_render(removed, 1)
-    entries = YAML.safe_load_file(added.join("opsd.manifest.yaml")).fetch("spec").fetch(collection)
-    raise "expected #{id}, got #{entries.inspect}" unless entries.map { |entry| entry["id"] } == [id]
-
-    remaining = YAML.safe_load_file(removed.join("opsd.manifest.yaml")).fetch("spec").fetch(collection)
-    raise "#{id} still present: #{remaining.inspect}" unless remaining.empty?
-
+    check_delta(original, added, %w[main.tf])
+    check_service_manifest(added, collection, [[id, engine]])
+    baseline = original.join("main.tf").read
     main = added.join("main.tf").read
     [%Q[module "#{engine}"], "module.#{engine}.urn"].each do |fragment|
+      raise "live/main.tf already contains #{fragment}" if baseline.include?(fragment)
       raise "with-#{engine}/main.tf missing #{fragment}" unless main.include?(fragment)
     end
-    %w[main.tf variables.tf outputs.tf opsd.auto.tfvars].each do |name|
-      @step = "DOKS catalog / remove #{id} / #{name}"
-      compare(@workspace.join("live", name).read, removed.join(name).read)
-    end
+
+    @step = "DOKS catalog / remove #{id}"
+    check_render(removed, 1)
+    check_service_manifest(removed, collection, [])
+    check_delta(original, removed, [])
     puts "#{engine}: module added and original configuration restored"
+  end
+
+  def check_service_manifest(path, collection, expected)
+    entries = YAML.safe_load_file(path.join("opsd.manifest.yaml")).fetch("spec").fetch(collection)
+    actual = entries.map { |entry| entry.values_at("id", "engine") }
+    return if actual == expected
+
+    raise "#{path.basename}/opsd.manifest.yaml: expected #{collection} #{expected.inspect}, got #{actual.inspect}"
   end
 
   def handoff
@@ -305,11 +337,13 @@ class PublishedJourney
     command("tar", "-xzf", "handoff.tar.gz", "-C", handoff.to_s)
     pack = handoff.join("exit-pack")
     check_render(pack, 2)
+    check_files(pack, %w[HANDOFF.md README.md opsd.exit-pack.json scenario.json tofu.tfvars.example])
+    project = @workspace.join("two-nodes")
+    check_delta(project, pack, %w[main.tf])
+    expected = project.join("main.tf").read.gsub("?ref=#{MODULE_TAG}", "?ref=#{MODULE_SHA}")
+    compare(expected, pack.join("main.tf").read)
     metadata = JSON.parse(pack.join("opsd.exit-pack.json").read)
     compare(MODULE_SHA, metadata.dig("module_release", "commit").to_s)
-    %w[HANDOFF.md README.md opsd.manifest.yaml outputs.tf variables.tf scenario.json tofu.tfvars.example].each do |file|
-      raise "missing #{file}" unless pack.join(file).file?
-    end
     sources = pack.join("main.tf").read.lines.grep(/source\s*= "git::/)
     unless sources.any? && sources.all? { |line| line.include?("?ref=#{MODULE_SHA}") }
       raise "unexpected module sources: #{sources.inspect}"
