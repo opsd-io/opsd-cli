@@ -99,8 +99,14 @@ fields, but an unlocked source is not valid module metadata.
 - Provider repositories own provider-specific infrastructure and extension
   values; they do not redefine the canonical module identity.
 - Client repositories may materialize pinned modules and add `custom` modules.
-- `opsd-cli` validates the metadata envelope and official/custom boundary;
-  detailed component values and manifest overrides belong to #64.
+- `opsd-cli` reads provider extensions from the same pinned tree as the
+  module. The extension is an optional Helm values mapping. It uses the
+  selected provider name and module ID from the directory layout above.
+- Strict modules use the local schema subset implemented by the CLI.
+  It covers object properties, required fields and dependencies, arrays,
+  string and numeric constraints, constants, enums, conditional rules and
+  local references to `$defs`. Unsupported assertions and external references
+  fail before Helm runs. Custom modules may explicitly choose permissive mode.
 
 ## Consequences
 

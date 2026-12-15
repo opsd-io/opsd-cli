@@ -495,17 +495,59 @@ Every selected component requires an explicit boolean `enabled` value. A
 component cannot be enabled while its parent layer is disabled. Component
 values are merged in this order, from lowest to highest precedence:
 
-1. module defaults;
-2. manifest component `values`;
-3. manifest `provider_overrides.<provider>.values`.
+1. The module's defaults file from `spec.defaults` in `module.yaml`.
+2. Optional chart values from `extensions/<provider>/<module-id>/values.yaml`
+   in the same Kubernetes module revision.
+3. Manifest component `values`.
+4. Manifest `provider_overrides.<provider>.values`.
+
+Only the selected provider participates. Nested mappings merge recursively.
+Lists and scalar values replace earlier values. For example, a module can
+set a default Loki retention period of `7d`, the DigitalOcean extension can
+set `14d`, and the manifest can set `21d`. Adding the override below makes
+the effective retention period `30d` on DigitalOcean.
+
+```yaml
+spec:
+  layers:
+    monitoring:
+      enabled: true
+      components:
+        loki:
+          enabled: true
+          values:
+            loki:
+              limits_config:
+                retention_period: 21d
+          provider_overrides:
+            digitalocean:
+              values:
+                loki:
+                  limits_config:
+                    retention_period: 30d
+```
 
 The provider module release is recorded in `spec.origin.modules`. The
 Kubernetes module repository commit and individual Helm chart versions and
 digests are recorded separately in `opsd.lock.yaml` under
-`kubernetes_modules` and `helm_charts`. The current CLI validates Kubernetes
-module metadata, but does not yet apply a module's `schema.yaml` to manifest
-component values or load provider-specific defaults. `provider_overrides` are
-merged for the selected provider.
+`kubernetes_modules` and `helm_charts`. Keep client overrides in the manifest.
+Editing synchronized module files invalidates the lock.
+
+After `opsd modules sync demo.yaml`, use `opsd validate manifest demo.yaml --platform`
+or `opsd render manifest demo.yaml --output preview --include-platform` to
+check chart values. The ordinary manifest check covers the manifest structure
+and provider rules. Platform operations additionally validate every enabled
+official chart against its pinned schema before starting Helm. ExternalDNS
+inputs are translated to chart keys first. The same merged monitoring values
+go to Helm and the generated Argo CD applications. Bootstrap with `--manifest`
+checks the Argo CD values using the module revision selected for bootstrap.
+
+An error such as `Kubernetes module alloy: values.alloy.extraEnv[0].value
+must match ^https?://` identifies the module and the effective chart field.
+Check the selected provider override first, then the component values and
+the two defaults files. Correct the source and retry with a fresh output
+path. Official modules require strict validation. Custom modules can opt
+into permissive mode in their metadata.
 
 #### Monitoring
 

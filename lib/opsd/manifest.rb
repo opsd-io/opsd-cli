@@ -387,6 +387,18 @@ module OPSd
       { "gitops" => { "repository" => repository } }
     end
 
+    def self.deep_merge(*maps)
+      maps.compact.reduce({}) do |merged, map|
+        map.each_with_object(merged) do |(key, value), result|
+          result[key] = if result[key].is_a?(Hash) && value.is_a?(Hash)
+                          deep_merge(result[key], value)
+                        else
+                          value
+                        end
+        end
+      end
+    end
+
     def kubernetes_component_values(layer:, component:, module_defaults: {}, provider_defaults: {})
       layer_config = layers.fetch(layer.to_s, {})
       component_config = layer_config.fetch("components", {}).fetch(component.to_s, {})
@@ -421,7 +433,7 @@ module OPSd
       override = overrides[provider.to_s] if overrides.is_a?(Hash)
       values = component["values"]
       provider_values = override["values"] if override.is_a?(Hash)
-      deep_merge(*defaults, values.is_a?(Hash) ? values : {}, provider_values.is_a?(Hash) ? provider_values : {})
+      Manifest.deep_merge(*defaults, values.is_a?(Hash) ? values : {}, provider_values.is_a?(Hash) ? provider_values : {})
     end
 
     def validate_v2_manifest
@@ -732,18 +744,6 @@ module OPSd
 
     def non_empty_string?(value)
       value.is_a?(String) && !value.strip.empty?
-    end
-
-    def deep_merge(*maps)
-      maps.compact.reduce({}) do |merged, map|
-        map.each_with_object(merged) do |(key, value), result|
-          result[key] = if result[key].is_a?(Hash) && value.is_a?(Hash)
-                          deep_merge(result[key], value)
-                        else
-                          value
-                        end
-        end
-      end
     end
 
     def validate_security_egress(value, path, errors)

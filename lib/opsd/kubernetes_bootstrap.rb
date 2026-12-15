@@ -1,13 +1,14 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "open3"
 require "pathname"
 require "tmpdir"
 require "uri"
 require "yaml"
 
-require_relative "kubernetes_module"
+require_relative "kubernetes_module_values"
 
 module OPSd
   class KubernetesBootstrap
@@ -28,12 +29,12 @@ module OPSd
       @env = env
     end
 
-    def run(gitops_repository: nil)
+    def run(gitops_repository: nil, manifest: nil)
       repository_secret = build_gitops_repository_secret(gitops_repository)
       ensure_dependencies!
       Dir.mktmpdir("opsd-bootstrap-") do |directory|
         @stdout.puts "Resolving the Argo CD module from modules-kubernetes..."
-        archive, defaults_path = prepare_argocd(directory)
+        archive, defaults_path = prepare_argocd(directory, manifest)
 
         context = current_context
         @stdout.puts "Using Kubernetes context: #{context}"
@@ -109,7 +110,7 @@ module OPSd
       end
     end
 
-    def prepare_argocd(directory)
+    def prepare_argocd(directory, manifest)
       module_root = File.join(directory, "modules-kubernetes")
       clone_modules_repository(module_root)
 
@@ -130,8 +131,9 @@ module OPSd
       source = spec.fetch("source")
       raise "The Argo CD bootstrap module must use a Helm source." unless source.fetch("type") == "helm"
 
-      defaults_path = resolve_module_file(module_root, File.join(File.dirname(ARGOCD_MODULE_PATH), spec.fetch("defaults")))
-      resolve_module_file(module_root, File.join(File.dirname(ARGOCD_MODULE_PATH), spec.fetch("schema")))
+      values = KubernetesModuleValues.new(kubernetes_module, root: module_root).resolve(manifest)
+      defaults_path = File.join(directory, "argocd-values.json")
+      File.write(defaults_path, JSON.generate(values))
 
       archive = pull_chart(source, directory)
       verify_chart_digest!(source, archive)
@@ -156,20 +158,6 @@ module OPSd
         _stdout, stderr, status = capture("git", "clone", "--depth", "1", "--branch", ref, repository, destination)
         raise command_error("Unable to clone modules-kubernetes ref #{ref}", _stdout, stderr) unless status.success?
       end
-    end
-
-    def resolve_module_file(root, relative_path)
-      relative = Pathname(relative_path)
-      raise "Invalid path in Argo CD module metadata: #{relative_path}" if relative.absolute? || relative.each_filename.include?("..")
-
-      root_path = Pathname(root).realpath
-      path = root_path.join(relative).realpath
-      raise "Invalid path in Argo CD module metadata: #{relative_path}" unless path.to_s.start_with?("#{root_path}/")
-      raise "Argo CD module file not found: #{relative_path}" unless path.file?
-
-      path.to_s
-    rescue Errno::ENOENT
-      raise "Argo CD module file not found: #{relative_path}"
     end
 
     def pull_chart(source, destination)

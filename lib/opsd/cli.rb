@@ -345,7 +345,7 @@ module OPSd
         gitops_repository = manifest.gitops_repository
       end
 
-      KubernetesBootstrap.new.run(gitops_repository:)
+      KubernetesBootstrap.new.run(gitops_repository:, manifest:)
     end
 
     def run_export

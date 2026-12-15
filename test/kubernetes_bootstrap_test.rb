@@ -176,6 +176,22 @@ class KubernetesBootstrapTest < Minitest::Test
     end
   end
 
+  def test_bootstrap_rejects_argocd_values_before_helm_or_cluster_access
+    Dir.mktmpdir do |directory|
+      repository = write_module_repository(directory, chart_content: "chart")
+      schema = File.join(repository, "modules/bootstrap/argocd/values.schema.json")
+      File.write(schema, "properties:\n  server:\n    properties:\n      service:\n        properties:\n          type: {const: ClusterIP}\n")
+      data = YAML.load_file(File.expand_path("../examples/kubernetes-environment.yaml", __dir__))
+      data["spec"]["layers"]["bootstrap"]["components"] = {
+        "argocd" => { "enabled" => true, "values" => { "server" => { "service" => { "type" => "LoadBalancer" } } } }
+      }
+      bootstrap = FakeBootstrap.new(repository:, chart_content: "chart")
+      error = assert_raises(RuntimeError) { bootstrap.run(manifest: OPSd::Manifest.new(data)) }
+      assert_includes error.message, "Kubernetes module argocd: values.server.service.type"
+      assert bootstrap.commands.all? { |command| command.first == "git" }
+    end
+  end
+
   def test_bootstrap_help_is_available_without_cluster_dependencies
     stdout, = capture_io { OPSd::CLI.new(["bootstrap", "--help"]).run }
 
@@ -192,7 +208,7 @@ class KubernetesBootstrapTest < Minitest::Test
     manifest = OPSd::Manifest.new(YAML.load_file(manifest_path))
     captured_repositories = []
     bootstrap = Object.new
-    bootstrap.define_singleton_method(:run) do |gitops_repository:|
+    bootstrap.define_singleton_method(:run) do |gitops_repository:, manifest:|
       captured_repositories << gitops_repository
     end
 

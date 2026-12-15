@@ -23,6 +23,10 @@ class PlatformRendererTest < Minitest::Test
       File.write(module_dir.join("defaults.yaml"), "provider:\n  webhook:\n    env: []\n")
       File.write(module_dir.join("schema.yaml"), "type: object\n")
 
+      extension = workspace.join("modules/kubernetes/extensions/digitalocean/external-dns/values.yaml")
+      extension.dirname.mkpath
+      extension.write("policy: create-only\n")
+
       fake_bin = workspace.join("bin")
       fake_bin.mkpath
       helm = fake_bin.join("helm")
@@ -35,7 +39,7 @@ class PlatformRendererTest < Minitest::Test
           puts "apiVersion: v1"
           puts "kind: ConfigMap"
           puts "metadata:\n  name: rendered"
-          puts "data:\n  owner: #{values.fetch('txtOwnerId')}"
+          puts "data:\n  owner: #{values.fetch('txtOwnerId')}\n  policy: #{values.fetch('policy')}"
         end
       RUBY
       helm.chmod(0o755)
@@ -53,6 +57,7 @@ class PlatformRendererTest < Minitest::Test
 
       output = rendered.join("platform", "helm", "external-dns.yaml").read
       assert_includes output, "owner: ci-owner"
+      assert_includes output, "policy: create-only"
     end
   end
 
@@ -71,6 +76,10 @@ class PlatformRendererTest < Minitest::Test
         module_dir.join("defaults.yaml").write("example:\n  value: default\n")
         module_dir.join("schema.yaml").write("type: object\n")
       end
+
+      extension = workspace.join("modules/kubernetes/extensions/digitalocean/alloy/values.yaml")
+      extension.dirname.mkpath
+      extension.write("example:\n  value: extension\n")
 
       bin = workspace.join("bin")
       bin.mkpath
@@ -122,11 +131,27 @@ class PlatformRendererTest < Minitest::Test
       assert_equal "loki", loki.dig("metadata", "name")
       assert_equal "1.2.3", loki.dig("spec", "source", "targetRevision")
       assert_equal "provider", loki.dig("spec", "source", "helm", "valuesObject", "example", "value")
+      assert_equal "extension", YAML.load_file(rendered.join("platform/helm/alloy.yaml"))["value"]
+      assert_equal "extension", alloy.dig("spec", "source", "helm", "valuesObject", "example", "value")
       assert_equal "monitoring", alloy.dig("spec", "destination", "namespace")
       assert_equal "0", loki.dig("metadata", "annotations", "argocd.argoproj.io/sync-wave")
       assert_equal "1", alloy.dig("metadata", "annotations", "argocd.argoproj.io/sync-wave")
       assert_equal [git_repository, "https://example.test/charts"], YAML.load_file(project_path).dig("spec", "sourceRepos")
       refute layer.join("kube-prometheus-stack.yaml").exist?
+
+      # A bad value in the final chart must prevent Helm from touching even the first one.
+      schema = workspace.join("modules/kubernetes/modules/monitoring/alloy/schema.yaml")
+      schema.write("type: object\nproperties:\n  example:\n    properties:\n      value: {type: boolean}\n")
+      invalid = workspace.join("invalid")
+      Open3.stub(:capture3, ->(*) { flunk "Helm ran before all charts were validated" }) do
+        error = assert_raises(RuntimeError) do
+          OPSd::PlatformRenderer.new(workspace_root: workspace, env:).render(
+            manifest:, rendered_dir: invalid, module_lock: { "helm_charts" => pins }
+          )
+        end
+        assert_includes error.message, "Kubernetes module alloy: values.example.value must be a boolean"
+      end
+      refute invalid.exist?
     end
   end
 
@@ -160,6 +185,10 @@ class PlatformRendererTest < Minitest::Test
   end
 
   class FakeManifest
+    def provider
+      "digitalocean"
+    end
+
     def gitops_repository
       nil
     end
