@@ -27,9 +27,12 @@ The workspace holds your files, profile selection in `.opsd/config`, caches
 and synchronized modules. Keep its absolute path separate from `OPSD_APP_ROOT`.
 For an existing Quickstart workspace, skip creation and return to it with
 `cd "$OPSD_WORKSPACE_ROOT"`. Otherwise start fresh with Git and network access.
-Press Enter for DigitalOcean, leave the API token blank and accept `fra1`.
+Use a fresh shell with CLI 0.3.0. The examples pin the public modules
+for this session. Close the shell when finished. At the prompts, accept
+DigitalOcean, leave the API token blank and accept `fra1`.
 
 ```bash
+export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
 export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
 cd "$OPSD_WORKSPACE_ROOT"
 opsd config profile create work
@@ -58,6 +61,10 @@ placeholder GitHub source. Layer directories may contain only README files.
 For a retry use a new output name such as `live-2` or `platform-2` and inspect
 that directory instead. Keep previous renders and state intact.
 
+The local preview is complete. To take the files to another machine,
+[export the project](../exit-pack.md). Continue below only to inspect the
+optional GitOps platform.
+
 ## 4. Render the optional platform
 
 Put Git, Helm, Terraform, OpenTofu and kubeconform on your PATH. Check that
@@ -75,6 +82,7 @@ by DigitalOcean for DOKS in your region and update
 `spec.compute_groups[0].config.kubernetes_version` before syncing again.
 
 ```bash
+export OPSD_MODULES_KUBERNETES_REF=e94e9f14df0ad14528006ba17ee2af06bc778e5d
 cd "$OPSD_WORKSPACE_ROOT"
 sed 's/kubernetes_version: latest/kubernetes_version: 1.33.0-do.0/' "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" > platform-demo.yaml
 opsd modules sync platform-demo.yaml
@@ -104,11 +112,14 @@ the same workspace after synchronizing the modules and warming the caches.
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
-For a separate public HTTPS check, copy `platform-demo.yaml` to
+**Optional Gateway check.** CLI 0.3.0 is expected to fail this specific
+offline check. For a separate public HTTPS check, copy `platform-demo.yaml` to
 `gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
 `service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
 Merge the following into `spec.layers.infrastructure.components` for this
 local example. No DNS token or cloud account is needed.
+
+<!--email_off-->
 
 ```yaml
 gateway-api:
@@ -122,6 +133,8 @@ gateway-api:
       hostname: app.example.com
       tls_secret_name: app-example-com-tls
 ```
+
+<!--/email_off-->
 
 ```bash
 opsd modules sync "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml"
@@ -174,8 +187,11 @@ and troubleshooting.
 
 ## CI Coverage
 
-The configuration flow is intentionally small and stable, so the CI strategy is
-lightweight:
+The published CLI check runs the local preview and Exit Pack handoff in a
+fresh workspace. It checks the platform with empty caches, then repeats the
+validation offline. It also checks the documented Gateway failure on 0.3.0.
+
+When changing the setup guide, keep these checks in sync.
 
 - command-level behavior is covered by the existing CLI test suite
 - static documentation checks cover the canonical entrypoints and setup links

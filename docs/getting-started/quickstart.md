@@ -14,8 +14,10 @@ for the assumptions behind this configuration.
 
 ## 1. Choose a workspace and profile
 
-Run the following blocks in one Bash or Zsh session. The temporary directory
-keeps this exercise separate from your projects. At the three prompts press
+Run these blocks in one Bash or Zsh session. The CLI may offer to create
+a token or suggest a cloud plan. Skip those steps throughout the preview.
+The temporary directory keeps this exercise separate from your projects.
+At the three prompts press
 Enter to accept `digitalocean`, **leave the API token blank** and accept `fra1`.
 
 ```bash
@@ -131,5 +133,7 @@ and environment files. Review manifests and variables for sensitive values.
 Transfer credentials separately. For an existing cluster, reconnect the
 original backend, workspace and state before any plan or apply.
 
-For optional Argo CD output and platform checks, follow [Setup](./setup.md).
+**Your local trial is complete.** Keep the archive and any files you need
+outside the temporary directory. For optional Argo CD output and platform
+checks, follow [Setup](./setup.md).
 For MCP, check [host compatibility](../reference/mcp-hosts.md).

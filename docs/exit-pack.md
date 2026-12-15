@@ -48,7 +48,17 @@ should produce the same content ordering and timestamps.
 
 ## Recreate The Bundle
 
-Use the CLI on an already rendered project:
+From the [Quickstart](./getting-started/quickstart.md) workspace, use
+`two-nodes` for the two-worker demo or `live` for the original one-worker
+render. If you already exported the demo, keep the archive and continue
+with extraction.
+
+```bash
+opsd export exit-pack two-nodes --output handoff.tar.gz
+```
+
+For a different project, replace `./rendered` with your own render directory
+and choose a new output file:
 
 ```bash
 opsd export exit-pack ./rendered --output ./exit-pack.tar.gz
@@ -60,12 +70,16 @@ use synchronized modules. The source render is left intact. Module downloads
 require Git and access to the locked repository. OpenTofu also needs access to its
 provider registry or an existing provider mirror.
 
-Extract the archive into a fresh directory, enter `exit-pack/` and check the
-configuration.
+To check the demo archive on a machine with tar, Git and OpenTofu 1.11 or
+newer, start in the directory containing `handoff.tar.gz`. Adjust the archive
+name if you exported a different project.
 
 ```bash
-tofu init -backend=false -input=false
-tofu validate
+handoff="$(mktemp -d)"
+tar -xzf handoff.tar.gz -C "$handoff" &&
+  cd "$handoff/exit-pack" &&
+  tofu init -backend=false -input=false &&
+  tofu validate
 ```
 
 For an existing environment, reconnect its existing backend and state before any

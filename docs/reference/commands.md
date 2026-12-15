@@ -64,6 +64,21 @@ Blocking findings return a nonzero status.
 | `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Review the change counts and any blocking actions, such as deletion or replacement. Keep both files private. See the generated project's README for the review sequence. |
 | `opsd verify lifecycle snapshot.json` | Check a JSON object with `provider`, `provider_version`, `tofu_version` and `policy_version` against the [lifecycle contract](../contract.yaml). Review each component's compatibility and any suggested upgrade. |
 
+**CLI 0.3.0 limitation.** A successful `tofu validate` checks configuration
+syntax and consistency. Lifecycle verification compares version strings with
+the release's [compatibility data](https://github.com/opsd-io/opsd-cli/blob/v0.3.0/docs/contract.yaml).
+For example, save this local fixture as `snapshot.json`.
+
+```json
+{"provider":"digitalocean","provider_version":"v0.3.0","tofu_version":"1.12.6","policy_version":"2"}
+```
+
+Run `opsd verify lifecycle snapshot.json`. CLI 0.3.0 exits 1 with
+`OPSD-LIFECYCLE-UPGRADE-MISSING` for both the module and OpenTofu.
+The table has no upgrade path for these versions. Keep this finding open
+for the operator to resolve before any deployment that requires this check.
+Do not change the snapshot to report a version you did not use.
+
 ### Export the project
 
 Run `opsd export exit-pack live --output exit-pack.tar.gz` from the workspace.
@@ -87,19 +102,44 @@ state separately.
 the manifest path immediately after the resource name. The selected
 blueprint determines which operations are available.
 
-For a fresh DOKS example, work on a copy of the Quickstart manifest.
+After the [Quickstart](../getting-started/quickstart.md), stay in the
+workspace containing `demo.yaml` and `live/`. Use fresh output directories
+for each example. These edits only affect local copies of the manifest.
+Each block adds a service, saves the result, then removes the service and
+renders again. Inspect the saved manifests to compare both stages. A real
+database or cache can incur additional charges if provisioned.
 
-```sh
-cd "$OPSD_WORKSPACE_ROOT"
-cp demo.yaml database-demo.yaml
-opsd add database postgres database-demo.yaml --id primary-db
-opsd validate manifest database-demo.yaml
-opsd render manifest database-demo.yaml --output with-postgres
+**PostgreSQL.** Look for `primary-db` under `spec.databases` in
+`with-postgres/opsd.manifest.yaml`.
+
+```bash
+cp demo.yaml postgres.yaml
+opsd add database postgres postgres.yaml --id primary-db
+opsd validate manifest postgres.yaml
+opsd render manifest postgres.yaml --output with-postgres
+opsd remove database postgres.yaml primary-db
+opsd validate manifest postgres.yaml
+opsd render manifest postgres.yaml --output without-postgres
 ```
 
-Look for `primary-db` in `spec.databases` and `module "postgres"` in
-`with-postgres/main.tf`. For a manifest named `demo.yaml`, the equivalent
-edit is `opsd add database postgres demo.yaml --id primary-db`.
+**Valkey.** Look for `primary-cache` under `spec.caches` in
+`with-valkey/opsd.manifest.yaml`.
+
+```bash
+cp demo.yaml valkey.yaml
+opsd add cache valkey valkey.yaml --id primary-cache
+opsd validate manifest valkey.yaml
+opsd render manifest valkey.yaml --output with-valkey
+opsd remove cache valkey.yaml primary-cache
+opsd validate manifest valkey.yaml
+opsd render manifest valkey.yaml --output without-valkey
+```
+
+Compare each `main.tf` with `live/main.tf`. For example, `with-postgres/main.tf`
+adds `module "postgres"` and `module.postgres.urn`. The copy under
+`without-postgres/` should match the original. Expect the same for `valkey`.
+The corresponding command on the original manifest would be
+`opsd add database postgres demo.yaml --id primary-db`.
 
 For a variant that supports object storage, the untyped form is
 `opsd add object-storage demo.yaml --id assets-main`. The 0.3.0 DOKS
