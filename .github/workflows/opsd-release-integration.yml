@@ -18,10 +18,54 @@ defaults:
     shell: bash
 
 jobs:
-  release-integration:
-    name: release-integration / qualified
-    # Keep pull_request so changes to this workflow receive the legacy required check.
+  release-pair:
+    name: Verify published DigitalOcean modules
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      modules-sha: ${{ steps.verify.outputs.modules-sha }}
+    steps:
+      # Run the candidate on a separate runner without the dispatcher's App credentials.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: ruby/setup-ruby@651ff0d62c5c79bed6d53ec518387aae20e72c1a # v1
+
+      - name: Recover the original pair on retry
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release-pair --dir "$RUNNER_TEMP" || {
+            echo "::error::Cannot recover the original pair. Start a new qualification run on the release PR."
+            exit 1
+          }
+
+      - name: Check clean CLI initialization and both lockfiles
+        id: verify
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: ruby scripts/ci/qualify_module_release.rb
+
+      - name: Record the immutable pair for this run
+        if: github.run_attempt == 1
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-pair
+          path: ${{ runner.temp }}/release-pair.json
+          if-no-files-found: error
+
+  release-integration:
+    needs: release-pair
+    name: release-integration / qualified
+    # A failed preflight must fail the legacy required check rather than skip it.
+    if: ${{ !cancelled() && needs.release-pair.result != 'skipped' }}
     # This job waits for the private workflow, whose jobs use the single
     # self-hosted runner. Keep the polling job off that runner to avoid a
     # queue deadlock.
@@ -32,6 +76,16 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       REQUEST_ID: ${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
     steps:
+      - name: Require a verified module commit
+        env:
+          PAIR_STATUS: ${{ needs.release-pair.result }}
+          MODULES_SHA: ${{ needs.release-pair.outputs.modules-sha }}
+        run: |
+          if [[ "$PAIR_STATUS" != success || ! "$MODULES_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Published DigitalOcean module verification failed. No qualification was dispatched."
+            exit 1
+          fi
+
       - name: Create check token
         if: ${{ env.CHECK_MODE == 'shadow' || env.CHECK_MODE == 'async' }}
         id: check-token
@@ -68,6 +122,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           CHECK_ID: ${{ steps.release-check.outputs.id }}
+          MODULES_SHA: ${{ needs.release-pair.outputs.modules-sha }}
           RELEASE_TITLE: ${{ github.event.pull_request.title }}
         run: |
           request_id="$REQUEST_ID"
@@ -83,7 +138,7 @@ jobs:
             -f "inputs[release-title]=${RELEASE_TITLE}" \
             -f "inputs[cli-repository]=${GITHUB_REPOSITORY}" \
             -f "inputs[cli-ref]=${{ github.event.pull_request.head.sha }}" \
-            -f "inputs[modules-ref]=main" \
+            -f "inputs[modules-ref]=$MODULES_SHA" \
             -f "inputs[integration-tests-repository]=opsd-io/integration-tests" \
             -f "inputs[integration-tests-ref]=main" \
             -f "inputs[release-integration]=true" \
