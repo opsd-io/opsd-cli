@@ -1,20 +1,40 @@
-# Install
+# Install OPSd
 
-Use this page to choose how you want to start with OPSd CLI.
+Use the portable bundle for **macOS on Apple silicon** or **Linux x86-64**.
+The Linux bundle for 0.3.0 needs **glibc 2.38 or newer**. Check with
+`getconf GNU_LIBC_VERSION`. The bundle includes Ruby. You need Git and
+access to public GitHub repositories for the first preview.
 
-- For release bundles and `asdf`, see [Release Packaging](../release/packaging.md)
-- For local development and manual testing, see [Development Setup](./development-setup.md)
-- For the canonical configuration workflow, see [Setup](./setup.md)
-- For MCP with a checkout or portable bundle, see [Use OPSd Through MCP](./mcp-setup.md)
-- For the shortest supported path from install to render, see [Quickstart](./quickstart.md)
+## Install the release
 
-## Verify The Install
+Run this in a writable directory with curl, tar and a SHA-256 tool
+(`shasum` or `sha256sum`). The installer checks the archive checksum,
+installs under `~/opsd` and configures your shell's PATH and completion.
 
-After installation, confirm the CLI runs and shell completion is available:
+```bash
+version=0.3.0
+curl -fsSL "https://raw.githubusercontent.com/opsd-io/opsd-cli/v$version/scripts/install.sh" -o install-opsd.sh &&
+  sh install-opsd.sh --version "$version"
+```
+
+Open a new terminal or run the activation command printed by the installer.
+In Bash, for example, run `source "$HOME/opsd/shell/bash/init.sh"`.
+Use Bash or Zsh for the examples below.
 
 ```bash
 opsd version
-opsd completion bash
-opsd completion zsh
-opsd completion fish
 ```
+
+Expect `0.3.0`. If another version appears, check `command -v opsd` and
+activate the intended installation again. An extracted bundle also works
+directly via its absolute `bin/opsd` path. See [Setup](./setup.md).
+
+Continue with the [local Kubernetes preview](./quickstart.md). Leave the API
+token blank. You can compare two worker counts before installing OpenTofu.
+
+## Other ways to use OPSd
+
+- [Install with asdf](../release/packaging.md#asdf) to manage multiple releases. It uses the same platform bundles.
+- [Release Packaging](../release/packaging.md) covers custom directories and shell options.
+- [Development Setup](./development-setup.md) is for contributors.
+- [Use OPSd through MCP](./mcp-setup.md) after checking the CLI in your terminal.

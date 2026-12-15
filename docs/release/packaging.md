@@ -39,8 +39,8 @@ Add the OPSd plugin and choose a release with assets for your platform:
 
 ```bash
 asdf plugin add opsd https://github.com/opsd-io/opsd-asdf.git
-asdf install opsd 0.2.0
-asdf set --home opsd 0.2.0
+asdf install opsd 0.3.0
+asdf set --home opsd 0.3.0
 opsd version
 ```
 

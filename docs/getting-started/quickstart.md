@@ -1,89 +1,118 @@
 # Quickstart
 
-This is the shortest supported path from install to a rendered environment.
+Generate a DigitalOcean Kubernetes (DOKS) project, review the effect of adding
+a worker and take the files with you. You only need [OPSd](./install.md),
+Git and access to public GitHub repositories for the preview. No DigitalOcean
+account, application image or cluster is needed.
 
-For the canonical setup walkthrough, see [Setup](./setup.md).
+## 1. Choose a workspace and profile
 
-## 1. Create Or Select A Profile
-
-Use the installed `opsd` on your `PATH`. From a checkout (Ruby `3.4.10`) or
-an extracted bundle, use the absolute path to its `bin/opsd` instead. For
-this cloud-free walkthrough, accept the default provider and region, leave the
-API token blank, and use the CLI's default DigitalOcean module selection.
+Run the following blocks in one Bash or Zsh session. The temporary directory
+keeps this exercise separate from your projects. At the three prompts press
+Enter to accept `digitalocean`, **leave the API token blank** and accept `fra1`.
 
 ```bash
 export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
+cd "$OPSD_WORKSPACE_ROOT"
 opsd config profile create work
 opsd config profile use work
+opsd config profile current
 ```
 
-If you already have a profile, use `opsd config profile current` to verify it.
+Expect `Current profile: work`. Keep this workspace for the rest of the demo.
 
-## 2. Inspect The Catalog
+## 2. Inspect the blueprint
+
+OPSd downloads public DigitalOcean modules from GitHub on first use.
 
 ```bash
-OPSD_PROFILE=work opsd list blueprints
-OPSD_PROFILE=work opsd describe blueprint kubernetes-foundation
+opsd list blueprints
+opsd describe blueprint kubernetes-foundation
 ```
 
-## 3. Initialize A Manifest
+## 3. Create the manifest
 
 ```bash
-OPSD_PROFILE=work opsd init blueprint kubernetes-foundation "$OPSD_WORKSPACE_ROOT/demo.yaml" --variant kubernetes
+opsd init blueprint kubernetes-foundation demo.yaml --variant kubernetes
 ```
 
-## 4. Validate And Render
+## 4. Validate and render locally
 
 ```bash
-OPSD_PROFILE=work opsd validate manifest "$OPSD_WORKSPACE_ROOT/demo.yaml"
-OPSD_PROFILE=work opsd render manifest "$OPSD_WORKSPACE_ROOT/demo.yaml" --output "$OPSD_WORKSPACE_ROOT/live"
+opsd validate manifest demo.yaml
+opsd render manifest demo.yaml --output live
+grep -E 'node_(count|size|auto_scale)' live/opsd.auto.tfvars
+cat live/opsd.lock.yaml
 ```
 
-Inspect `live/main.tf` to see the rendered configuration and
-`live/opsd.lock.yaml` for the CLI and module versions.
+**The preview is complete.** Stop here if you only want to inspect the files.
+Nothing has been provisioned. Skip the plan, apply and bootstrap suggestions
+printed by the CLI. Under `$OPSD_WORKSPACE_ROOT`, `demo.yaml` is your input,
+`live/main.tf` describes the infrastructure and `live/opsd.lock.yaml` records
+the module release and full commit under `provider_modules`. Keep the adjacent
+`opsd.lock.yaml` with the source manifest.
 
-## Optional: Render The Kubernetes Platform
+## Compare one worker with two
 
-The initialized manifest has placeholder GitOps input. For a reproducible
-cloud-free check, use the shipped example, synchronize its module and chart
-sources, then render to a fresh directory. Git, Helm, Terraform, OpenTofu and
-kubeconform must be available in `PATH`. Set `OPSD_APP_ROOT` to the absolute
-checkout or bundle directory if it is unset after installation.
+Continue from step 4 with the generated single-pool example. Copy the manifest
+and change only `spec.compute_groups[0].config.node_count`. Leave
+`node_auto_scale: false` and the worker size unchanged.
 
 ```bash
-cp "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
+cd "$OPSD_WORKSPACE_ROOT"
+sed 's/^      node_count: 1$/      node_count: 2/' demo.yaml > two-nodes.yaml
+opsd validate manifest two-nodes.yaml
+opsd render manifest two-nodes.yaml --output two-nodes
+diff -u live/opsd.auto.tfvars two-nodes/opsd.auto.tfvars || test "$?" -eq 1
 ```
 
-In `platform-demo.yaml`, set `spec.compute_groups[0].config.kubernetes_version`
-to a concrete version before platform validation. This walkthrough was tested
-with `1.33.0-do.0` (Kubernetes schemas `1.33.0`); the example's `latest` placeholder
-cannot select a versioned schema. For actual infrastructure, select a version
-supported by your provider.
+Expect one changed line in the variables file.
+
+```diff
+ node_size       = "s-2vcpu-4gb"
+-node_count      = 1
++node_count      = 2
+ node_auto_scale = false
+```
+
+`diff` returns 1 for differences, 0 for identical files and a higher status
+for errors. The last command accepts the expected difference. If you see no
+change, check the count in `two-nodes.yaml` and render to a fresh directory.
+
+Use `opsd diff live` to check for edits to a single managed render against
+its saved snapshot. It cannot compare two output directories or detect
+changes in a live cluster.
+
+## Validate an Exit Pack without OPSd
+
+Export the two-worker project. The archive is a portable copy of the
+configuration. Inspect `HANDOFF.md` and the files before sharing them.
 
 ```bash
-OPSD_PROFILE=work opsd modules sync "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
-OPSD_PROFILE=work opsd render manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --output "$OPSD_WORKSPACE_ROOT/platform" --include-platform
-OPSD_PROFILE=work opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform
+cd "$OPSD_WORKSPACE_ROOT"
+opsd export exit-pack two-nodes --output handoff.tar.gz
 ```
 
-Platform validation needs network access the first time so it can cache
-Terraform/OpenTofu providers and built-in Kubernetes schemas. Repeat the same
-check with `--offline` in the same workspace. Read the `Skipped` count to see
-how many resources were left unchecked. CLI 0.3.0 can skip a public Gateway
-online and then fail offline. See [offline validation coverage](./setup.md#check-offline-validation-coverage)
-for a separate HTTPS example, version-specific results and recovery steps.
-
-## 5. Hand Off To OpenTofu
-
-The following commands check a fresh render locally. For a cluster you
-already operate, [review changes with the original state](./review-changes.md)
-before planning or applying a change.
+**OpenTofu is first needed here.** On a machine with Git, tar and OpenTofu
+1.11 or newer, run the following from the directory containing the archive.
+This works without OPSd. Initialization downloads the locked module sources
+from GitHub and the provider from the registry unless available locally.
 
 ```bash
-cd "$OPSD_WORKSPACE_ROOT/live"
-tofu init -backend=false -input=false
-tofu validate
+handoff="$(mktemp -d)"
+tar -xzf handoff.tar.gz -C "$handoff"
+(
+  cd "$handoff/exit-pack" &&
+  tofu init -backend=false -input=false &&
+  tofu validate
+)
 ```
 
-To connect through MCP after these CLI checks, follow the
-[verified compatibility matrix and connection steps](../reference/mcp-hosts.md).
+Expect `Success! The configuration is valid.` This checks configuration only.
+The [Exit Pack](../exit-pack.md) excludes local state, caches, kubeconfig
+and environment files. Review manifests and variables for sensitive values.
+Transfer credentials separately. For an existing cluster, reconnect the
+original backend, workspace and state before any plan or apply.
+
+For optional Argo CD output and platform checks, follow [Setup](./setup.md).
+For MCP, check [host compatibility](../reference/mcp-hosts.md).
