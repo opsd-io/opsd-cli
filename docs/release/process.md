@@ -90,9 +90,13 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    checksum, both module pins, expected file changes and validation counts
    together. Keep the existing examples until their replacement is downloadable.
 2. Check that the README, Setup and Quickstart produce the same starter.
-   Inspect the worker delta, the PostgreSQL and Valkey additions and removals,
-   and the extracted Exit Pack validated without OPSd. The plan checks use
-   synthetic creation and deletion records. Never supply a customer plan.
+   Compare `main.tf`, `variables.tf`, `outputs.tf` and `opsd.auto.tfvars`.
+   The worker change should affect only `node_count` in the variables file.
+   Adding PostgreSQL or Valkey should change only `main.tf`. Removing it
+   should restore all four files. The Exit Pack should preserve the two-worker
+   configuration and replace module tags with commit hashes in `main.tf`.
+   Validate the extracted project without OPSd. The plan checks use synthetic
+   creation and deletion records. Never supply a customer plan.
 3. Check the [expected counts for the workspace filesystem](../getting-started/setup.md#check-offline-validation-coverage).
    The smoke test checks the published CLI result and independently revalidates
    the rendered files with lowercase chart schema names outside the CLI cache.
@@ -124,8 +128,17 @@ their route. Stop before any credential entry, publishing or cloud changes.
 > without OPSd. Explain when charges could start and who keeps the state
 > and credentials. Use only public downloads and local files.
 
-Record the following in the release review. Leave missed steps as incomplete.
-If you give a hint, note the page, elapsed time and wording.
+Record when the reader first opens a generated file and can explain what
+it tells them. Note the file and their explanation. If they need a hint,
+record the page, elapsed time and wording before continuing. Mark each task
+as completed independently, completed with help or incomplete.
+
+After the session, check their answers against the
+[DOKS evaluation](https://opsd.io/docs/releases/0.3.0/doks-evaluation)
+for this release. Listen for the distinction between local configuration
+and a running cluster. The first `tofu apply` can create billable resources.
+The team keeps the state and credentials. For an existing environment,
+the Exit Pack alone cannot replace the original backend and state.
 
 | Record | Capture |
 | --- | --- |
