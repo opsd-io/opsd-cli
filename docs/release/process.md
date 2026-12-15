@@ -87,7 +87,10 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    Inspect the worker delta, the PostgreSQL and Valkey additions and removals,
    and the extracted Exit Pack validated without OPSd. The plan checks use
    synthetic creation and deletion records. Never supply a customer plan.
-3. Review skipped kinds and errors separately. On CLI 0.3.0, offline Gateway
+3. Check the [expected counts for the workspace filesystem](../getting-started/setup.md#check-offline-validation-coverage).
+   The smoke test checks the published CLI result and independently revalidates
+   the rendered files with lowercase chart schema names outside the CLI cache.
+   On CLI 0.3.0, offline Gateway
    validation lacks a schema and the [lifecycle example](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/commands.md#verify-policy-and-compatibility)
    reports missing upgrade paths. The test reproduces those exact failures.
    A passing run does not qualify either operation for deployment.

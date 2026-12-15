@@ -350,8 +350,14 @@ class PublishedJourney
     compare("https://github.com/acme/platform.git", root.fetch("repoURL"))
     compare("main", root.fetch("targetRevision"))
     compare("environments/production/layers/00-bootstrap/argocd", root.fetch("path"))
-    check_coverage("platform-demo.yaml", valid: 68, skipped: 3)
-    check_coverage("platform-demo.yaml", valid: 68, skipped: 3, offline: true)
+    # CLI 0.3.0 writes Application-*.json, but kubeconform looks up application-*.json.
+    # Probe the workspace filesystem instead of assuming behavior from the runner OS.
+    case_sensitive = !File.identical?(@workspace.join("PLATFORM-DEMO.YAML"), manifest)
+    puts "Schema cache uses a case-#{case_sensitive ? 'sensitive' : 'insensitive'} filesystem"
+    basic = case_sensitive ? [57, 14] : [68, 3]
+    check_coverage("platform-demo.yaml", *basic)
+    check_coverage("platform-demo.yaml", *basic, offline: true)
+    check_chart_schemas("platform", 68, 3)
 
     @step = "Setup / Gateway (Kubernetes modules #{KUBERNETES_SHA})"
     data = YAML.safe_load_file(manifest)
@@ -365,7 +371,10 @@ class PublishedJourney
     spec.fetch("layers").fetch("infrastructure").fetch("components")["gateway-api"] = gateway
     @workspace.join("gateway-demo.yaml").write(YAML.dump(data))
     opsd("modules", "sync", "gateway-demo.yaml")
-    check_coverage("gateway-demo.yaml", valid: 115, skipped: 10)
+    opsd("render", "manifest", "gateway-demo.yaml", "--output", "gateway", "--include-platform")
+    https = case_sensitive ? [101, 24] : [115, 10]
+    check_coverage("gateway-demo.yaml", *https)
+    check_chart_schemas("gateway", 115, 9, gateway: true)
 
     # This specific missing schema is documented for the published 0.3.0 binary.
     output = opsd("validate", "manifest", "gateway-demo.yaml", "--platform", "--offline", status: 1)
@@ -375,14 +384,43 @@ class PublishedJourney
     puts "Gateway offline: reproduced the documented missing Gateway schema on CLI #{VERSION}"
   end
 
-  def check_coverage(file, valid:, skipped:, offline: false)
+  def check_coverage(file, valid, skipped, offline: false)
     args = ["validate", "manifest", file, "--platform"]
     args << "--offline" if offline
     output = opsd(*args)
-    expected = "Valid: #{valid}, Invalid: 0, Errors: 0, Skipped: #{skipped}"
-    raise "#{args.join(' ')} expected #{expected}, got #{output}" unless output.include?(expected)
+    check_summary(args.join(" "), output, valid, skipped)
+  end
 
-    puts "#{args.join(' ')}: #{expected}"
+  # Recheck the rendered files with lowercase schema names outside the CLI cache.
+  # Only the CRD definitions and the unbundled Gateway may be skipped here.
+  def check_chart_schemas(directory, valid, definitions, gateway: false)
+    cache = @workspace.join(".opsd/cache/kubeconform")
+    schemas = @home.join("#{directory}-schemas")
+    schemas.mkdir
+    cache.join("crds").glob("*.json").each do |path|
+      File.symlink(path, schemas.join(path.basename.to_s.downcase))
+    end
+    rendered = @workspace.join(directory)
+    files = rendered.glob("layers/**/*.yaml") + rendered.glob("platform/**/*.yaml")
+    output = command("kubeconform", "-strict", "-ignore-missing-schemas", "-summary", "-verbose",
+                     "-kubernetes-version", "1.33.0",
+                     "-schema-location", "file://#{cache}/builtin/v1.33.0-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json",
+                     "-schema-location", "file://#{schemas}/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
+                     *files.map(&:to_s))
+    expected = { "CustomResourceDefinition" => definitions }
+    expected["Gateway"] = 1 if gateway
+    skipped = output.scan(/(\S+) skipped$/).flatten.tally
+    raise "#{directory} expected skips #{expected}, got #{skipped}" unless skipped == expected
+
+    check_summary("#{directory} with chart schemas", output, valid, expected.values.sum)
+  end
+
+  def check_summary(label, output, valid, skipped)
+    expected = "Valid: #{valid}, Invalid: 0, Errors: 0, Skipped: #{skipped}"
+    summary = output.lines.find { |line| line.start_with?("Summary:") }&.strip
+    raise "#{label} expected #{expected}, got #{summary || output}" unless summary&.end_with?(" - #{expected}")
+
+    puts "#{label}: #{expected}"
   end
 end
 

@@ -144,19 +144,30 @@ opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --off
 
 Check the `Skipped` count even when the command succeeds. With Kubernetes
 schemas `1.33.0`, DigitalOcean modules `v0.3.0`, Kubernetes modules `e94e9f1`
-and kubeconform `0.7.0`, the observed results were:
+and kubeconform `0.7.0`, the counts depend on whether the workspace
+distinguishes uppercase and lowercase filenames.
+CLI 0.3.0 writes chart schemas such as `Application-argoproj.io-v1alpha1.json`.
+Kubeconform looks for `application-argoproj.io-v1alpha1.json`. On a case-sensitive
+filesystem, the command can succeed while skipping the resources that use these
+schemas, even with a warm cache.
 
-| Local example | Released CLI 0.3.0 | Checkout with bundled Gateway schema |
+| CLI 0.3.0 workspace | Basic GitOps, online and offline | Public HTTPS, online |
 | --- | --- | --- |
-| Basic GitOps | 68 valid, 3 skipped in both modes | 68 valid, 3 skipped in both modes |
-| Public HTTPS | 115 valid, 10 skipped online. Offline fails on Gateway. | 116 valid, 9 skipped in both modes |
+| Case-sensitive (typical Linux) | 57 valid, 14 skipped | 101 valid, 24 skipped |
+| Case-insensitive (default macOS) | 68 valid, 3 skipped | 115 valid, 10 skipped |
 
-The three Argo CD CRD definitions and, for HTTPS, six cert-manager definitions
-supply schemas for their instances. Kubeconform skips the definitions themselves.
-CLI 0.3.0 also skips the Gateway online. Repeating the online run cannot supply
-that missing schema. Use a build with the bundled Gateway API v1.3.0 schema to
-check `gateway.networking.k8s.io/v1 Gateway` offline. This checks resource
-structure only. Cluster admission and controller behavior require a live test.
+Both examples skip three Argo CD CRD definitions. HTTPS also skips six
+cert-manager CRD definitions and the Gateway. On a case-sensitive filesystem,
+the basic example skips 6 Applications and 5 AppProjects in addition. HTTPS
+skips 7 Applications, 5 AppProjects, a Certificate and a ClusterIssuer in addition.
+
+**Public HTTPS fails offline on CLI 0.3.0 in both cases.** Repeating the
+online run cannot supply the missing `gateway.networking.k8s.io/v1 Gateway`
+schema. Before relying on these checks, use a build with lowercase chart
+schema filenames and the bundled Gateway API v1.3.0 schema. With those fixes
+the basic example has 68 valid and 3 skipped resources, and HTTPS has 116
+valid and 9 skipped in both modes. This checks resource structure only.
+Cluster admission and controller behavior require a live test.
 
 If a provider or built-in schema is missing, repeat online with the same
 manifest and workspace. For other missing custom schemas, check the API version
