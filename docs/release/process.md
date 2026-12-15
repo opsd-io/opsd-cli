@@ -39,6 +39,11 @@ Use this sequence for a normal versioned release:
 
 ## Qualify the CLI and DigitalOcean modules together
 
+The release and ordinary PR checks use the same GitHub App. Set the
+repository variable `OPSD_RELEASE_APP_CLIENT_ID` to the app's client ID
+and keep its private key in the `OPSD_RELEASE_APP_PRIVATE_KEY` secret.
+The numeric App ID and the client ID are different identifiers.
+
 Publish the intended stable DigitalOcean modules release before qualifying
 the CLI release PR. After the usual workflow approval, the release check
 resolves the latest published stable GitHub release tag to a commit. It

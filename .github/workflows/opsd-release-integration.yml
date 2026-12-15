@@ -55,7 +55,7 @@ jobs:
 
       - name: Record the immutable pair for this run
         if: github.run_attempt == 1
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-pair
           path: ${{ runner.temp }}/release-pair.json
@@ -89,9 +89,9 @@ jobs:
       - name: Create check token
         if: ${{ env.CHECK_MODE == 'shadow' || env.CHECK_MODE == 'async' }}
         id: check-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
+          client-id: ${{ vars.OPSD_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
           permission-checks: write
 
@@ -109,9 +109,9 @@ jobs:
 
       - name: Create release qualification token
         id: app-token
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.OPSD_RELEASE_APP_ID || secrets.OPSD_RELEASE_APP_ID }}
+          client-id: ${{ vars.OPSD_RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
           owner: opsd-io
           repositories: private-workflows
