@@ -71,6 +71,12 @@ the module release and full commit under `provider_modules`. Keep the adjacent
 | `live/main.tf` | Project, VPC and Kubernetes module blocks |
 | `live/opsd.auto.tfvars` | `node_count = 1` and `node_size = "s-2vcpu-4gb"` |
 
+This checks the manifest and renders the foundation. For GitOps or public
+HTTPS, follow the [platform checks in Setup](./setup.md#4-render-the-optional-platform).
+Check `Skipped` even on exit 0. In CLI 0.3.0, online validation skips the
+Gateway and `--platform --offline` fails for that example even after a
+successful online run.
+
 ## Compare one worker with two
 
 Continue from step 4 with the generated single-pool example. Copy the manifest

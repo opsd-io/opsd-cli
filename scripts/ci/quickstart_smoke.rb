@@ -355,6 +355,12 @@ class PublishedJourney
     case_sensitive = !File.identical?(@workspace.join("PLATFORM-DEMO.YAML"), manifest)
     puts "Schema cache uses a case-#{case_sensitive ? 'sensitive' : 'insensitive'} filesystem"
     basic = case_sensitive ? [57, 14] : [68, 3]
+    # Sync prepares modules and charts, but the first validation must populate the provider mirrors.
+    cold = opsd("validate", "manifest", "platform-demo.yaml", "--platform", "--offline", status: 1)
+    unless cold.include?("Offline validation cache is missing for terraform and tofu providers")
+      raise "unexpected cold-cache failure: #{cold}"
+    end
+    puts "Basic GitOps offline before online validation: missing provider cache as expected"
     check_coverage("platform-demo.yaml", *basic)
     check_coverage("platform-demo.yaml", *basic, offline: true)
     check_chart_schemas("platform", 68, 3)

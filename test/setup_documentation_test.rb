@@ -35,6 +35,26 @@ class SetupDocumentationTest < Minitest::Test
     refute_match(/^\s*(?:tofu (?:plan|apply)|opsd bootstrap)\b/, guide)
   end
 
+  def test_platform_guides_distinguish_cached_schemas_from_skipped_resources
+    setup = File.read(path("docs/getting-started/setup.md"))
+    assert_includes setup, "## 4. Render the optional platform"
+    assert_includes setup, "### Check offline validation coverage"
+    %w[docs/getting-started/quickstart.md docs/reference/commands.md].each do |file|
+      guide = File.read(path(file))
+      assert_includes guide, "setup.md#4-render-the-optional-platform"
+      assert_includes guide, "--platform --offline"
+      assert_includes guide, "`Skipped`"
+    end
+    %w[platform-demo gateway-demo].each do |file|
+      checks = setup.lines.grep(/^opsd validate manifest .*#{file}\.yaml/).map(&:strip)
+      assert_equal 2, checks.size
+      assert checks.first.end_with?(" --platform")
+      assert checks.last.end_with?(" --platform --offline")
+    end
+    assert_includes setup, "gateway.networking.k8s.io/v1 Gateway"
+    assert_includes setup, "Public HTTPS is unsupported offline in CLI 0.3.0"
+  end
+
   def test_main_entrypoints_link_to_the_canonical_setup_page
     assert_includes File.read(path("README.md")), "[Setup](./docs/getting-started/setup.md)"
     assert_includes File.read(path("docs/index.md")), "[Setup](./getting-started/setup.md)"
