@@ -18,6 +18,7 @@ Use `opsd help <command>` for syntax in your installed version. From a source ch
 
 - `init` creates a starter manifest from a blueprint.
 - `validate` checks a manifest without rendering infrastructure. Use `validate manifest <file> --platform` to validate generated Terraform/OpenTofu, enabled pinned Helm charts, and Kubernetes resources. The first run needs network access to download provider plugins and built-in Kubernetes schemas into the workspace cache. Use `--offline` with prepared caches and the required resource schemas. See [Setup](../getting-started/setup.md) for prerequisites. In CLI 0.3.0 the online check can skip Gateway resources and a later offline check can still fail on the missing Gateway schema.
+- `diff` compares a managed render with its local baseline. Run it before OpenTofu initialization.
 - `verify` checks a manifest, plan, or lifecycle snapshot against OPSd rules.
 - `render` generates the final OpenTofu handoff from a valid manifest. For a Kubernetes manifest, `--include-platform` also renders enabled Helm charts from the local, pinned chart cache.
 - `modules sync <manifest>` explicitly materializes the pinned DigitalOcean and Kubernetes module repositories under `modules/`, records their immutable commits and chart digests in `opsd.lock.yaml`, and caches the pinned Helm archives. Use `--update` to intentionally resolve and replace pins; local edits to managed module trees must be resolved first.
@@ -35,7 +36,8 @@ opsd diff live --manifest demo.yaml
 ```
 
 Expect `No changes` on a fresh managed render. `opsd diff live` compares files
-against the local render index. Adding `--manifest` also compares the source
+against `live/.opsd-managed.json`, written when `spec.policies.managed_output`
+is true. Adding `--manifest` also compares the source
 manifest and its adjacent `opsd.lock.yaml`. Another sync can change that lock
 even when the rendered files stay the same. This check is local and cannot
 detect changes in your cloud account.
@@ -46,7 +48,9 @@ detect changes in your cloud account.
 | 1 | A managed file changed or disappeared, an input changed, or strict mode detected an extra path. |
 | 2 | The comparison could not run. Check arguments, input files and the managed baseline. |
 
-The Quickstart uses strict mode. OpenTofu initialization alone can cause exit
+The Quickstart sets `spec.policies.drift_detection` to `strict`. The render
+records this setting in its index. Run the CI check in a fresh render directory
+before initializing it. OpenTofu initialization alone can cause exit
 code 1 by adding `.terraform/` and the provider lock file `.terraform.lock.hcl`.
 The current CLI groups downloaded files under `working` and labels the provider
 lock as `provider-lock`. CLI 0.3.0 lists those paths individually as
@@ -55,13 +59,15 @@ lock as `provider-lock`. CLI 0.3.0 lists those paths individually as
 ### Verify policy and compatibility
 
 `opsd validate manifest demo.yaml` checks the manifest and its supported
-configuration. Use `verify` to review policy findings. Warnings allow success.
-Blocking findings return a nonzero status.
+configuration. Then run `opsd verify config demo.yaml`. For example, the
+default DOKS starter can pass validation and still produce `OPSD-SEC-002`
+about control-plane firewall settings. Warnings allow exit 0. Review them
+before continuing. Blocking findings return exit 1.
 
 | Command | Input and expected result |
 | --- | --- |
 | `opsd verify config demo.yaml` | Read [manifest YAML](../manifest.md) and report configuration findings, including policy warnings that can remain after validation. |
-| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Review the change counts and any blocking actions, such as deletion or replacement. Keep both files private. See the generated project's README for the review sequence. |
+| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Review the change counts and any blocking actions, such as deletion or replacement. Keep both files private. See [Review the exact plan](../getting-started/review-changes.md#review-and-apply-the-exact-plan). |
 | `opsd verify lifecycle snapshot.json` | Check a JSON object with `provider`, `provider_version`, `tofu_version` and `policy_version` against the [lifecycle contract](../contract.yaml). Review each component's compatibility and any suggested upgrade. |
 
 #### Check the versions you actually use
@@ -104,8 +110,8 @@ change a snapshot just to make verification pass.
 
 ### Export the project
 
-Run `opsd export exit-pack live --output exit-pack.tar.gz` from the workspace.
-The CLI lists the exported files. Follow the [Exit Pack guide](../exit-pack.md)
+Run `opsd export exit-pack live --output handoff.tar.gz` from the workspace.
+Look for `Exported exit pack: handoff.tar.gz` and the artifact list. Follow the [Exit Pack guide](../exit-pack.md)
 to extract and validate the handoff. Transfer credentials and infrastructure
 state separately.
 
@@ -133,7 +139,8 @@ renders again. Inspect the saved manifests to compare both stages. A real
 database or cache can incur additional charges if provisioned.
 
 **PostgreSQL.** Look for `primary-db` under `spec.databases` in
-`with-postgres/opsd.manifest.yaml`.
+`with-postgres/opsd.manifest.yaml`. The starter entry has `engine: postgres`
+and `profile: db-s-1vcpu-1gb`. Check the generated module as well.
 
 ```bash
 cp demo.yaml postgres.yaml
@@ -164,10 +171,13 @@ adds `module "postgres"` and `module.postgres.urn`. The copy under
 The corresponding command on the original manifest would be
 `opsd add database postgres demo.yaml --id primary-db`.
 
+For a variant that supports a standalone VM, the typed form is
+`opsd add node vm demo.yaml --id bastion --role bastion --profile s-1vcpu-1gb`.
 For a variant that supports object storage, the untyped form is
 `opsd add object-storage demo.yaml --id assets-main`. The 0.3.0 DOKS
-variant can record this edit without generating storage resources.
-The updated CLI rejects it before writing. See the [DOKS operations and
+variant can record these edits under `spec.nodes` and `spec.object_storage`
+without generating the resources. The updated CLI rejects both on this
+variant before writing. See the [DOKS operations and
 compatibility guide](../manifest.md#what-you-can-change-on-digitalocean-kubernetes)
 for supported changes and how to repair older manifests.
 

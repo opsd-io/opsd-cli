@@ -617,11 +617,18 @@ module OPSd
         "Usage: opsd verify <config|plan|lifecycle> <file>",
         [
           [
-            "Commands",
+            "Examples",
             [
-              ["config", "Check manifest YAML against the OPSd contract and report policy findings"],
-              ["plan", "Review changes in a saved OpenTofu plan exported to JSON"],
-              ["lifecycle", "Check exact versions from the module lock, OpenTofu and managed policies. Unlisted versions block verification."]
+              ["opsd verify config demo.yaml", "Check manifest YAML for policy findings after validation"],
+              ["opsd verify plan review.json", "Review counts and blocking changes in JSON from tofu show -json"],
+              ["opsd verify lifecycle snapshot.json", "Check exact versions in a JSON snapshot against the lifecycle contract"]
+            ]
+          ],
+          [
+            "Results",
+            [
+              ["Exit 0", "Review any warnings before continuing"],
+              ["Exit 1", "Resolve blocking findings or input errors before continuing"]
             ]
           ],
           [
@@ -638,7 +645,26 @@ module OPSd
     end
 
     def diff_usage
-      "Usage: opsd diff <directory> [--manifest <manifest.yaml>]"
+      help_block(
+        "Usage: opsd diff <directory> [--manifest <manifest.yaml>]",
+        [
+          [
+            "Local review before tofu init",
+            [
+              ["opsd diff live", "Compare files with .opsd-managed.json without querying the cloud"],
+              ["opsd diff live --manifest demo.yaml", "Also compare the source manifest and the opsd.lock.yaml next to it"]
+            ]
+          ],
+          [
+            "Exit codes",
+            [
+              ["0", "No failing differences. Extra paths are informational outside strict mode."],
+              ["1", "Changed or missing files, changed inputs, or extra paths in strict mode (including .terraform/ and .terraform.lock.hcl)"],
+              ["2", "Cannot compare. Check arguments and the managed output baseline."]
+            ]
+          ]
+        ]
+      )
     end
 
     def render_usage
@@ -680,6 +706,12 @@ module OPSd
             ]
           ],
           [
+            "Example",
+            [
+              ["opsd export exit-pack live --output handoff.tar.gz", "Print the archive path and included artifacts"]
+            ]
+          ],
+          [
             "Options",
             [
               ["--output <archive.tar.gz>", "Write the exit pack archive to this file"]
@@ -710,7 +742,8 @@ module OPSd
           [
             "Examples",
             [
-              ["opsd add database postgres demo.yaml --id primary-db", "Add PostgreSQL to a supported variant"],
+              ["opsd add database postgres demo.yaml --id primary-db", "Check spec.databases, then render and look for the postgres module in main.tf"],
+              ["opsd add cache valkey demo.yaml --id primary-cache", "Add Valkey to a supported variant"],
               ["opsd add object-storage demo.yaml --id assets-main", "Requires a variant that renders object storage"]
             ]
           ]
