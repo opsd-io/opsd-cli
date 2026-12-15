@@ -30,12 +30,13 @@ Use this sequence for a normal versioned release:
 1. Confirm the release scope and target version.
 2. Update `lib/opsd/version.rb` to the new version.
 3. Update `CHANGELOG.md` with a short summary of what changed.
-4. Run the unit test suite.
+4. Run the unit test suite and qualify the candidate with the published modules.
 5. Create the git tag `vX.Y.Z` on the release commit.
 6. Let CI build and publish the release artifacts to the GitHub Release.
 7. Let the website trigger consume the exact CLI tag after bundle publication.
 8. Let the post-release verification download the public assets, verify checksums, and run the asdf install smoke.
-9. Mirror any important release note on the website if public-facing messaging needs to stay aligned.
+9. [Review the published developer journey](#review-the-published-developer-journey).
+10. Mirror any important release note on the website if public-facing messaging needs to stay aligned.
 
 ## Qualify the CLI and DigitalOcean modules together
 
@@ -59,6 +60,86 @@ the successful verification job's outputs. If the artifact is missing or
 the pair has changed, start a new qualification by reopening the release PR
 or updating its head and approve the new run. Never substitute a branch
 for a missing release. Requalify after publishing newer modules.
+
+## Review the published developer journey
+
+Before tagging, check the candidate with the release qualification above.
+Run the following checks on guide changes and again after publishing the
+bundle and rebuilding the website. The smoke test downloads the release
+named in the examples. It cannot certify an unpublished candidate.
+
+### Check the commands
+
+From the CLI checkout, use Ruby 3.4.10, Bash, curl, Git, tar and the tool
+versions in [Published CLI Quickstart](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-quickstart.yml).
+Public downloads require network access. No cloud credentials are needed.
+
+```bash
+sh scripts/ci/run_unit_cli_tests.sh
+ruby scripts/ci/quickstart_smoke.rb --platform
+```
+
+1. Check the printed CLI version, module tag and commit against the release
+   under review. When moving the examples forward, review the installer
+   checksum, both module pins, expected file changes and validation counts
+   together. Keep the existing examples until their replacement is downloadable.
+2. Check that the README, Setup and Quickstart produce the same starter.
+   Inspect the worker delta, the PostgreSQL and Valkey additions and removals,
+   and the extracted Exit Pack validated without OPSd. The plan checks use
+   synthetic creation and deletion records. Never supply a customer plan.
+3. Check the [expected counts for the workspace filesystem](../getting-started/setup.md#check-offline-validation-coverage).
+   The smoke test checks the published CLI result and independently revalidates
+   the rendered files with lowercase chart schema names outside the CLI cache.
+   On CLI 0.3.0, offline Gateway
+   validation lacks a schema and the [lifecycle example](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/commands.md#verify-policy-and-compatibility)
+   reports missing upgrade paths. The test reproduces those exact failures.
+   A passing run does not qualify either operation for deployment.
+4. Build the website with the matching DigitalOcean tag. Run
+   `node --test scripts/onboarding.test.mjs` with `OPSD_MODULES_ROOT` set
+   to the parent of the provider checkout. Check for zero skips. Compare
+   Current, the versioned pages, the DOKS catalog and the demo. After deployment,
+   copy both GitHub SSH examples from the rendered guide and check the URL.
+
+Keep live evidence separate. Record the scope and URL for the release pair
+under review. The [foundation run](https://github.com/opsd-io/opsd-cli/actions/runs/49341461068)
+covers infrastructure only. Track [platform qualification](https://github.com/opsd-io/opsd-cli/issues/212)
+and [monitoring persistence](https://github.com/opsd-io/integration-tests/blob/0fea43a4d359693e0608db3c2e721cda5637ec52/README.md#monitoring-persistence)
+separately. This review never provisions resources, publishes files or changes a cluster.
+
+### Observe a first-time developer
+
+Give a developer unfamiliar with OPSd a clean shell, the homepage and only
+the prompt below. Start timing when the homepage opens. Let them choose
+their route. Stop before any credential entry, publishing or cloud changes.
+
+> Would this fit a team starting a new Kubernetes environment? What if
+> they already have a cluster? Show what you can generate locally, compare
+> one worker with two and demonstrate how another operator can continue
+> without OPSd. Explain when charges could start and who keeps the state
+> and credentials. Use only public downloads and local files.
+
+Record the following in the release review. Leave missed steps as incomplete.
+If you give a hint, note the page, elapsed time and wording.
+
+| Record | Capture |
+| --- | --- |
+| Context | Date, human or simulation, OS, shell, starting URL, CLI, module commits and OpenTofu version |
+| Observed | Time to first useful file, exact worker delta, archive contents, validation result and any help |
+| Reader's explanation | Supported provider and Git host, existing cluster limits, first billable action, state ownership and exit route |
+| Reviewer interpretation | Suspected causes, proposed edits and steps to repeat, kept separate from observations |
+| Evidence | Smoke and site run links, skipped kinds, failing page, step, expected and actual output, separate live run |
+
+**Rehearsal, 15 December 2026.** An AI reader used a local site build on
+macOS arm64 with Bash, CLI 0.3.0, DigitalOcean v0.3.0 (`43831065`) and
+OpenTofu 1.12.6. It inspected the variables and lock at 25 seconds, saw
+only `node_count` change from 1 to 2 at 37 seconds and validated the
+extracted project without OPSd at 46 seconds. No hints were given. The
+workspace was recreated with an explicit temporary path for isolation.
+The reader identified the new DOKS and GitHub path, stopped before
+`tofu apply` and assigned state and credential custody to the team.
+
+This rehearsal checks the exercise. A human reading session is still pending.
+Do not use the rehearsal times as a developer benchmark.
 
 ## Validation
 
