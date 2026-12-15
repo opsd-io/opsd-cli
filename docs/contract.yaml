@@ -91,26 +91,27 @@ manifest:
       note: Provider model reserved for future definition.
       supported_paths: []
 lifecycle:
+  # Exact release tags and tool versions reviewed together for DOKS.
   provider_modules:
     digitalocean:
       versions:
         supported:
-          - v1.0.0
+          - v0.3.0
         deprecated: []
         unsupported: []
-      upgrade_paths:
-        {}
+      upgrade_paths: {}
   opentofu:
     versions:
       supported:
-        - 1.10.0
-      deprecated:
-        - 1.9.0
+        - 1.12.6
+      deprecated: []
+      # The released modules require at least 1.11.0. No direct migration
+      # from these historical versions has been qualified.
       unsupported:
+        - 1.10.0
+        - 1.9.0
         - 1.8.0
-    upgrade_paths:
-      1.9.0: 1.10.0
-      1.8.0: 1.9.0
+    upgrade_paths: {}
   managed_policies:
     versions:
       supported:

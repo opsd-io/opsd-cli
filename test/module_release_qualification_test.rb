@@ -6,7 +6,7 @@ require_relative "../scripts/ci/qualify_module_release"
 class ModuleReleaseQualificationTest < Minitest::Test
   CLI = "a" * 40
   COMMIT = "b" * 40
-  REF = "refs/tags/v1.2.3"
+  REF = "refs/tags/v0.3.0"
 
   def setup
     @check = OPSd::ModuleReleaseQualification.new
@@ -27,8 +27,9 @@ class ModuleReleaseQualificationTest < Minitest::Test
 
   def test_annotated_tag_and_retry_preserve_the_pair
     run_check(listing: "#{'c' * 40} #{REF}\n#{COMMIT} #{REF}^{}")
-    assert_equal({ "cli" => CLI, "tag" => "v1.2.3", "modules" => COMMIT }, JSON.parse(@record.read))
-    [CLI, COMMIT, "v1.2.3"].each { |value| assert_includes @summary.read, value }
+    assert_equal({ "cli" => CLI, "tag" => "v0.3.0", "modules" => COMMIT,
+                   "tofu_version" => "1.12.6", "policy_version" => "2" }, JSON.parse(@record.read))
+    [CLI, COMMIT, "v0.3.0", "1.12.6", "Managed policies `2`"].each { |value| assert_includes @summary.read, value }
     assert_equal "modules-sha=#{COMMIT}\n", @outputs.read
     ENV["GITHUB_RUN_ATTEMPT"] = "2"
     run_check
@@ -59,13 +60,47 @@ class ModuleReleaseQualificationTest < Minitest::Test
     refute @record.exist?
   end
 
+  def test_unqualified_module_or_tool_blocks_dispatch_before_recording_a_pair
+    error = assert_raises(RuntimeError) { run_check(tag: "v9.9.9", listing: "#{COMMIT} refs/tags/v9.9.9") }
+    assert_includes error.message, "OPSD-LIFECYCLE-UNKNOWN-VERSION"
+    assert_includes error.message, "provider module version v9.9.9"
+    error = assert_raises(RuntimeError) { run_check(tofu: "1.12.7") }
+    assert_includes error.message, "OpenTofu version 1.12.7"
+    refute @outputs.exist?
+    refute @record.exist?
+  end
+
+  def test_deprecation_warnings_block_new_releases
+    store = OPSd::ContractStore.new(app_root: OPSd::ModuleReleaseQualification::ROOT)
+    versions = store.lifecycle_managed_policies.fetch("versions")
+    versions["deprecated"] = versions.fetch("supported")
+    versions["supported"] = []
+    OPSd::ContractStore.stub(:new, store) do
+      error = assert_raises(RuntimeError) { run_check }
+      assert_includes error.message, "OPSD-LIFECYCLE-DEPRECATED"
+    end
+    refute @outputs.exist?
+    refute @record.exist?
+  end
+
+  def test_retry_rejects_a_changed_tool_version
+    run_check
+    ENV["GITHUB_RUN_ATTEMPT"] = "2"
+    @outputs.unlink
+    assert_match(/new qualification/, assert_raises(RuntimeError) { run_check(tofu: "1.12.7") }.message)
+    refute @outputs.exist?
+  end
+
   private
 
-  def run_check(tag: "v1.2.3", listing: "#{COMMIT} #{REF}", rendered: COMMIT)
+  def run_check(tag: "v0.3.0", listing: "#{COMMIT} #{REF}", rendered: COMMIT, tofu: "1.12.6")
     fake = lambda do |*args, **options|
       case args.first
       when "git"
         args[1] == "rev-parse" ? CLI : listing
+      when "tofu"
+        assert_equal %w[tofu version -json], args
+        JSON.generate("terraform_version" => tofu)
       when "gh"
         tag
       else

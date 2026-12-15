@@ -153,13 +153,15 @@ class McpToolExecutionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Plan is supported", output["stdout"])
             (workspace / "plan.json").write_text("{broken")
             self.assert_failure(await client.call_tool("verify-plan", {"plan_path": "plan.json"}))
-            snapshot = {"provider": "digitalocean", "provider_version": "v1.0.0", "tofu_version": "1.10.0", "policy_version": "2"}
+            snapshot = {"provider": "digitalocean", "provider_version": "v0.3.0", "tofu_version": "1.12.6", "policy_version": "2"}
             (workspace / "lifecycle.json").write_text(json.dumps(snapshot))
             output = self.assert_success(await client.call_tool("verify-lifecycle", {"snapshot_path": "lifecycle.json"}))
             self.assertIn("Lifecycle is compatible", output["stdout"])
             snapshot["provider_version"] = "v9.9.9"
             (workspace / "lifecycle.json").write_text(json.dumps(snapshot))
-            self.assert_failure(await client.call_tool("verify-lifecycle", {"snapshot_path": "lifecycle.json"}))
+            output = self.assert_failure(await client.call_tool("verify-lifecycle", {"snapshot_path": "lifecycle.json"}))
+            self.assertEqual(1, output["exitCode"])
+            self.assertIn("OPSD-LIFECYCLE-UNKNOWN-VERSION", output["stdout"] + output["stderr"])
 
     async def test_mutations_refuse_missing_false_and_invalid_confirmation_without_side_effects(self):
         async with client_workspace() as (client, workspace):
