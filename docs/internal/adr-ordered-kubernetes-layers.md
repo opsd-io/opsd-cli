@@ -67,9 +67,9 @@ remains broader than the currently implemented component set.
 - `modules-kubernetes` owns module metadata, defaults, schemas, and chart
   sources.
 - `opsd-cli` synchronizes and locks module repositories and chart artifacts.
-- `opsd-cli` currently recognizes selected components and applies module
-  defaults, manifest values, and provider overrides. Module JSON Schema value
-  validation and provider-default loading remain implementation gaps.
+- `opsd-cli` merges module defaults, provider defaults, manifest values and
+  selected provider overrides. It checks final values against pinned strict
+  schemas before Helm renders the enabled components.
 - Provider repositories implement the provider-specific infrastructure behind
   the provider-neutral layer contract.
 

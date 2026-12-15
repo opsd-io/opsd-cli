@@ -8,7 +8,7 @@ require "pathname"
 require "tmpdir"
 require "yaml"
 
-require_relative "kubernetes_module"
+require_relative "kubernetes_module_values"
 
 module OPSd
   class PlatformRenderer
@@ -24,29 +24,9 @@ module OPSd
     def render(manifest:, rendered_dir:, module_lock:)
       rendered = Pathname(rendered_dir)
       chart_pins = Array(module_lock["helm_charts"]).to_h { |chart| [chart.fetch("module"), chart] }
-      modules_root = @workspace_root.join("modules", "kubernetes")
       monitoring_charts = {}
-      enabled_chart_ids(manifest).each do |module_id|
-        pin = chart_pins[module_id]
-        unless pin
-          raise "No Helm chart pin found for Kubernetes module #{module_id}; run `opsd modules sync --update` with a module revision that includes it."
-        end
-
-        module_path = modules_root.glob("modules/**/module.yaml").find do |path|
-          YAML.load_file(path).dig("metadata", "id") == module_id
-        end
-        raise "Synchronized Kubernetes module not found: #{module_id}" unless module_path
-
-        metadata = KubernetesModule.load(module_path)
-        metadata.validate!
-        module_dir = module_path.dirname
-        spec = metadata.data.fetch("spec")
-        chart_archive = @workspace_root.join(".opsd", "cache", "helm", "#{pin.fetch('digest').delete_prefix('sha256:')}.tgz")
-        verify_chart!(pin, chart_archive)
-
-        values = YAML.load_file(module_dir.join(spec.fetch("defaults"))) || {}
-        values = deep_merge(values, component_values(manifest, module_id))
-        validate_grafana_access!(values) if module_id == "kube-prometheus-stack"
+      # Resolve every enabled module before running the first Helm command.
+      prepare_charts(manifest, chart_pins).each do |module_id, pin, chart_archive, values|
         values_dir = Pathname(Dir.mktmpdir("opsd-helm-values-"))
         values_path = values_dir.join("values.yaml")
         # JSON values are accepted by Helm, including empty mappings without YAML document markers.
@@ -71,6 +51,30 @@ module OPSd
 
     private
 
+    def prepare_charts(manifest, chart_pins)
+      modules_root = @workspace_root.join("modules", "kubernetes")
+      enabled_chart_ids(manifest).map do |module_id|
+        pin = chart_pins[module_id]
+        unless pin
+          raise "No Helm chart pin found for Kubernetes module #{module_id}; run `opsd modules sync --update` with a module revision that includes it."
+        end
+
+        module_path = modules_root.glob("modules/**/module.yaml").find do |path|
+          YAML.load_file(path).dig("metadata", "id") == module_id
+        end
+        raise "Synchronized Kubernetes module not found: #{module_id}" unless module_path
+
+        metadata = KubernetesModule.load(module_path)
+        metadata.validate!
+        chart_archive = @workspace_root.join(".opsd", "cache", "helm", "#{pin.fetch('digest').delete_prefix('sha256:')}.tgz")
+        verify_chart!(pin, chart_archive)
+
+        values = KubernetesModuleValues.new(metadata, root: modules_root).resolve(manifest)
+        validate_grafana_access!(values) if module_id == "kube-prometheus-stack"
+        [module_id, pin, chart_archive, values]
+      end
+    end
+
     def enabled_chart_ids(manifest)
       ids = []
       ids << "argocd" if manifest.gitops_repository
@@ -82,30 +86,6 @@ module OPSd
       ids << "cert-manager" if tls_enabled
       ids.concat(MONITORING_CHARTS.select { |id| manifest.kubernetes_component_enabled?(layer: "monitoring", component: id) })
       ids
-    end
-
-    def component_values(manifest, module_id)
-      case module_id
-      when "external-dns"
-        source_values = manifest.kubernetes_external_dns_values
-        domains = source_values.fetch("domain_filters")
-        {
-          "domainFilters" => domains,
-          "policy" => source_values.fetch("policy", "upsert-only"),
-          "txtOwnerId" => source_values.fetch("txt_owner_id"),
-          "provider" => {
-            "webhook" => {
-              "env" => [
-                { "name" => "DO_TOKEN", "valueFrom" => { "secretKeyRef" => { "name" => source_values.fetch("token_secret_name", "digitalocean-dns"), "key" => "access-token" } } },
-                { "name" => "DO_DOMAIN_FILTER", "value" => domains.join(",") }
-              ]
-            }
-          }
-        }
-      else
-        layer = MONITORING_CHARTS.include?(module_id) ? "monitoring" : "infrastructure"
-        manifest.kubernetes_component_values(layer:, component: module_id)
-      end
     end
 
     def validate_grafana_access!(values)
@@ -188,12 +168,6 @@ module OPSd
 
     def helm_namespace(module_id)
       MONITORING_CHARTS.include?(module_id) ? MONITORING_NAMESPACE : module_id
-    end
-
-    def deep_merge(left, right)
-      left.merge(right) do |_key, existing, replacement|
-        existing.is_a?(Hash) && replacement.is_a?(Hash) ? deep_merge(existing, replacement) : replacement
-      end
     end
 
     def run!(*command, chdir: nil)
