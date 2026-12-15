@@ -39,6 +39,19 @@ def write_workspace(workspace):
     return source
 
 
+def vm_manifest(workspace):
+    """Use a generic VM fixture for mutations that DOKS cannot render."""
+    data = read_manifest(workspace / "valid.yaml")
+    spec = data["spec"]
+    spec["origin"].update(blueprint="droplet-single", variant="vm", family="droplet", stack="droplet-single-do-dns")
+    spec.pop("layers", None)
+    spec["compute_groups"] = [dict(id="primary", type="vm", role="app", replicas=1, profile="s-2vcpu-4gb")]
+    spec["load_balancers"] = [{
+        "id": "lb", "visibility": "public", "protocol": "http", "port": 80, "target_port": 8080,
+    }]
+    return data
+
+
 @asynccontextmanager
 async def client_workspace():
     with tempfile.TemporaryDirectory(prefix="opsd MCP execution ") as directory:
@@ -173,17 +186,25 @@ class McpToolExecutionTest(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(-32602, caught.exception.code)
                         self.assertEqual(original, workspace_snapshot(workspace))
 
+    async def test_doks_rejects_a_second_group_even_with_confirmation(self):
+        async with client_workspace() as (client, workspace):
+            original = workspace_snapshot(workspace)
+            result = await client.call_tool("add-compute-group", {
+                "manifest_path": "valid.yaml", "id": "new", "type": "cluster", "role": "cluster",
+                "profile": "s-2vcpu-4gb", "confirmed": True,
+            })
+            self.assert_failure(result)
+            self.assertIn("exactly one cluster", result.content[0].text)
+            self.assertEqual(original, workspace_snapshot(workspace))
+
     async def test_confirmed_mutations_have_only_the_requested_effect(self):
         async with client_workspace() as (client, workspace):
             manifest = workspace / "env $(touch injected); approved.yaml"
-            data = read_manifest(workspace / "valid.yaml")
-            data["spec"]["load_balancers"] = [{
-                "id": "lb", "visibility": "public", "protocol": "http", "port": 80, "target_port": 8080,
-            }]
+            data = vm_manifest(workspace)
             manifest.write_text(json.dumps(data))
             original_workspace = workspace_snapshot(workspace)
             operations = [
-                ("add-compute-group", {"id": "new", "role": "cluster", "type": "cluster", "profile": "s-2vcpu-4gb"}),
+                ("add-compute-group", {"id": "new", "role": "app", "type": "vm", "profile": "s-2vcpu-4gb"}),
                 ("resize-compute-group", {"resource_id": "new", "profile": "s-4vcpu-8gb"}),
                 ("scale-compute-group", {"resource_id": "new", "replicas": 3}),
                 ("attach-compute-group", {"resource_id": "new", "load_balancer_id": "lb"}),

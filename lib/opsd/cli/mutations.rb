@@ -4,7 +4,7 @@ module OPSd
   class CLI
     module Mutations
       TARGETS = {
-        "add" => ManifestEditor::SECTIONS.keys,
+        "add" => Commands.subjects("add"),
         "remove" => ManifestEditor::SECTIONS.keys,
         "resize" => %w[compute-group database cache],
         "scale" => %w[compute-group],
@@ -12,26 +12,25 @@ module OPSd
         "detach" => %w[compute-group]
       }.freeze
 
+      UsageError = Class.new(StandardError)
+
       private
 
       def run_mutation(command)
         target = @argv.shift
-        return puts(mutation_usage(command)) if target.nil? || target == "help" || help_flag?(target)
-        raise "Unsupported #{command} target: #{target}" unless TARGETS.fetch(command).include?(target)
+        return puts(mutation_usage(command, target)) if target == "help" || help_requested?(target)
+        raise mutation_usage(command) if target.nil?
+        raise UsageError, "Unsupported #{command} target: #{target}" unless TARGETS.fetch(command).include?(target)
 
-        if command == "add"
-          type = @argv.shift if %w[database cache node].include?(target)
-          path = @argv.shift
-          return puts(add_usage) if path.nil? || help_requested?(type, path)
+        return add_resource(target) if command == "add"
 
-          return add_resource(target, path, type)
-        end
-
-        path, id = @argv.shift(2)
-        return puts(mutation_usage(command)) if path.nil? || id.nil? || help_requested?(path, id)
+        path = mutation_argument("manifest_path")
+        id = mutation_argument("resource_id")
 
         case command
         when "remove"
+          raise UsageError, "Unexpected argument: #{@argv.first}" unless @argv.empty?
+
           edit_manifest(path, "Removed #{resource_label(target)}: #{id}") { |editor| editor.remove(target, id) }
         when "resize"
           profile = required_option(command, target, "--profile", "<profile>")
@@ -40,7 +39,7 @@ module OPSd
           end
         when "scale"
           replicas = required_option(command, target, "--replicas", "<count>")
-          raise "--replicas must be at least 1" if replicas < 1
+          raise UsageError, "--replicas must be at least 1" if replicas < 1
 
           edit_manifest(path, "Scaled compute group: #{id} -> #{replicas} replicas") do |editor|
             editor.scale(id, replicas)
@@ -52,15 +51,24 @@ module OPSd
           balancer = required_option(command, target, "--from", "<load-balancer-id>")
           edit_manifest(path, "Detached compute group: #{id} -/-> #{balancer}") { |editor| editor.detach(id, balancer) }
         end
+      rescue UsageError => e
+        raise "#{e.message}\n#{mutation_usage(command, target)}"
+      end
+
+      def mutation_argument(name)
+        value = @argv.shift
+        raise UsageError, "Expected #{name.tr('_', ' ')}" if value.to_s.empty? || value.start_with?("-")
+
+        value
       end
 
       def resource_label(target)
         target == "cdn-endpoint" ? "CDN endpoint" : target.tr("-", " ")
       end
 
-      def mutation_usage(command)
+      def mutation_usage(command, target = nil)
         case command
-        when "add" then add_usage
+        when "add" then add_usage(target)
         when "remove" then remove_usage
         when "resize" then resize_usage
         when "scale" then scale_usage
@@ -73,7 +81,8 @@ module OPSd
         value = nil
         until @argv.empty?
           token = @argv.shift
-          raise "Unknown #{command} #{target} option: #{token}" unless token == flag
+          raise UsageError, "Unknown #{command} #{target} option: #{token}" unless token == flag
+          raise UsageError, "Duplicate option: #{flag}" unless value.nil?
 
           value = option_value(token)
           value = Integer(value, 10) if flag == "--replicas"
@@ -82,68 +91,90 @@ module OPSd
 
         value
       rescue ArgumentError
-        raise "--replicas must be an integer"
+        raise UsageError, "--replicas must be an integer"
       end
 
       def option_value(flag)
         value = @argv.shift
-        raise "Missing value for #{flag}" if value.nil? || value.empty?
+        raise UsageError, "Missing value for #{flag}" if value.to_s.empty? || value.match?(/\A-(?:-|[A-Za-z])/)
 
         value
       end
 
-      def add_options(target, flags, options = {})
-        until @argv.empty?
-          flag = @argv.shift
-          raise "Unknown add #{target} option: #{flag}" unless flags.include?(flag)
-
-          value = option_value(flag)
-          key = flag.delete_prefix("--").tr("-", "_")
-          case flag
-          when "--port", "--target-port", "--replicas"
-            options[key] = Integer(value, 10)
-          when "--attach-to", "--link"
-            values = options.fetch(flag == "--link" ? "links" : "attach_to")
-            values << value unless values.include?(value)
-          else
-            options[key] = value
-          end
+      def add_target_usage(target)
+        arguments = Commands::DEFINITIONS.fetch("add #{target}").map do |flag, argument|
+          name = argument.fetch("name")
+          label = name == "manifest_path" ? "<manifest.yaml>" : "<#{name}>"
+          syntax = [flag, label].compact.join(" ")
+          argument.fetch("required") ? syntax : "[#{syntax}]"
         end
-        options
-      rescue ArgumentError
-        raise "Invalid integer for #{flag}: #{value}"
+        "Usage: opsd add #{target} #{arguments.join(' ')}"
       end
 
-      def add_resource(target, path, type)
+      def add_arguments(target)
+        positionals, options = Commands::DEFINITIONS.fetch("add #{target}").partition { |flag, _| flag.nil? }
+        names = positionals.map { |_, argument| argument.fetch("name") }
+        arguments = names.to_h { |name| [name, mutation_argument(names.join(" followed by "))] }
+
+        flags = options.to_h
+        until @argv.empty?
+          flag = @argv.shift
+          argument = flags.fetch(flag) { raise UsageError, "Unknown add #{target} option: #{flag}" }
+          key = argument.fetch("name")
+          raise UsageError, "Duplicate option: #{flag}" if arguments.key?(key) && argument["type"] != "array"
+
+          value = option_value(flag)
+          case argument["type"]
+          when "integer"
+            arguments[key] = Integer(value, 10)
+          when "array"
+            values = arguments[key] ||= []
+            values << value unless values.include?(value)
+          else
+            arguments[key] = value
+          end
+        end
+        flags.each do |flag, argument|
+          raise UsageError, "Missing #{flag}" if argument["required"] && !arguments.key?(argument.fetch("name"))
+        end
+        arguments
+      rescue ArgumentError
+        raise UsageError, "Invalid integer for #{flag}: #{value}"
+      end
+
+      def add_resource(target)
+        entry = add_arguments(target)
+        path = entry.delete("manifest_path")
+
         case target
         when "database", "cache"
-          default_id = target == "database" ? "db-main" : "cache-main"
-          options = add_options(target, %w[--id], "id" => default_id)
-          entry = options.merge("engine" => type, "profile" => "db-s-1vcpu-1gb")
-          addon = detail = type
+          entry["id"] ||= target == "database" ? "db-main" : "cache-main"
+          entry["profile"] = "db-s-1vcpu-1gb"
+          addon = detail = entry["engine"]
         when "object-storage"
-          defaults = { "id" => "assets-main", "profile" => "standard", "visibility" => "private" }
-          entry = add_options(target, %w[--id --visibility], defaults)
+          entry["id"] ||= "assets-main"
+          entry["profile"] = "standard"
+          entry["visibility"] ||= "private"
           addon = "spaces"
           detail = entry["visibility"]
         when "cdn-endpoint"
-          entry = cdn_endpoint_options
+          raise UsageError, "Cannot use --record without --domain" if entry.key?("record") && !entry.key?("domain")
+
+          entry["id"] ||= "assets-cdn"
+          entry["visibility"] ||= "public"
+          if entry.key?("domain")
+            entry["dns"] = { "enabled" => true, "domain" => entry.delete("domain"), "record" => entry.delete("record") || "assets" }
+          end
           addon = "cdn"
           detail = entry["visibility"]
         when "node"
-          entry = add_options(target, %w[--id --role --profile --image], "type" => type, "image" => "ubuntu-24-04")
-          unless %w[id role profile].all? { |key| entry.key?(key) }
-            raise "Usage: opsd add node <type> <manifest.yaml> --id <node-id> --role <role> --profile <profile> [--image <image>]"
-          end
-          addon = detail = type
+          entry["image"] ||= "ubuntu-24-04"
+          addon = detail = entry["type"]
         when "load-balancer"
-          entry = add_options(target, %w[--id --visibility --protocol --port --target-port], "protocol" => "http")
-          unless %w[id visibility port target_port].all? { |key| entry.key?(key) }
-            raise "Usage: opsd add load-balancer <manifest.yaml> --id <load-balancer-id> --visibility <public|private> --port <port> --target-port <port> [--protocol <protocol>]"
-          end
+          entry["protocol"] ||= "http"
           addon = detail = entry["visibility"]
         when "compute-group"
-          entry = compute_group_options
+          entry["replicas"] ||= 1
           detail = entry["role"]
         end
 
@@ -151,33 +182,6 @@ module OPSd
           ensure_provider_addon_supported!(provider, section_key: ManifestEditor::SECTIONS.fetch(target), value: addon) if addon
           editor.add(target, entry)
         end
-      end
-
-      def compute_group_options
-        flags = %w[--id --role --type --profile --replicas --image --port --attach-to --link]
-        entry = add_options("compute-group", flags, "replicas" => 1, "links" => [], "attach_to" => [])
-        unless %w[id role type profile].all? { |key| entry.key?(key) }
-          raise "Usage: opsd add compute-group <manifest.yaml> --id <compute-group-id> --role <role> --type <type> --profile <profile> [--replicas <count>] [--image <image>] [--port <port>] [--attach-to <load-balancer-id>] [--link <resource-id>]"
-        end
-
-        entry.delete("links") if entry["links"].empty?
-        entry.delete("attach_to") if entry["attach_to"].empty?
-        entry
-      end
-
-      def cdn_endpoint_options
-        flags = %w[--id --origin --visibility --domain --record]
-        options = add_options("cdn-endpoint", flags, "id" => "assets-cdn", "visibility" => "public")
-        unless options.key?("origin")
-          raise "Usage: opsd add cdn-endpoint <manifest.yaml> --origin <object-storage-id> [--id <cdn-endpoint-id>] [--visibility <public|private>] [--domain <domain>] [--record <record>]"
-        end
-        raise "Cannot use --record without --domain" if options.key?("record") && !options.key?("domain")
-
-        entry = options.slice("id", "origin", "visibility")
-        if options.key?("domain")
-          entry["dns"] = { "enabled" => true, "domain" => options["domain"], "record" => options.fetch("record", "assets") }
-        end
-        entry
       end
 
       def edit_manifest(path, summary)

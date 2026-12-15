@@ -16,6 +16,9 @@ require_relative "renderer"
 module OPSd
   class PlatformValidator
     IAC_TOOLS = %w[terraform tofu].freeze
+    # DOKS supplies the Gateway CRD outside Helm. Keep its pinned schema in the CLI bundle.
+    BUNDLED_SCHEMAS = Pathname(__dir__).join("schemas").freeze
+    CRD = "apiextensions.k8s.io/v1/CustomResourceDefinition"
 
     def initialize(workspace_root:, app_root:, env: ENV, stdout: $stdout)
       @workspace_root = Pathname(workspace_root).expand_path
@@ -27,7 +30,9 @@ module OPSd
     def validate(manifest:, manifest_path:, module_resolution:, module_lock:, offline: false)
       modules_synchronizer.verify(manifest_path:)
       Dir.mktmpdir("opsd-platform-validation-") do |temporary|
-        rendered = Pathname(temporary).join("rendered")
+        # Terraform resolves relative module paths from the physical directory
+        # even when TMPDIR is a symlink (for example /var on macOS).
+        rendered = Pathname(temporary).realpath.join("rendered")
         Renderer.new(app_root: @app_root, workspace_root: module_resolution.fetch(:workspace_root)).render(
           manifest,
           rendered,
@@ -95,8 +100,9 @@ module OPSd
       custom_schema_root = @workspace_root.join(".opsd", "cache", "kubeconform", "crds")
       version = manifest.primary_kubernetes_config.fetch("kubernetes_version", "1.33.0-do.0").to_s.delete_prefix("v").sub(/-do\.\d+\z/, "")
       schema_root = builtin_schema_root(version)
-      ensure_builtin_schemas(files, schema_root, version, offline:)
-      run!("kubeconform", "-strict", "-ignore-missing-schemas", "-summary", "-kubernetes-version", version,
+      ensure_schemas(files, schema_root, custom_schema_root, version, offline:)
+      run!("kubeconform", "-strict", "-skip", CRD, "-summary", "-kubernetes-version", version,
+           "-schema-location", "file://#{BUNDLED_SCHEMAS}/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
            "-schema-location", "file://#{schema_root}/{{.ResourceKind}}{{.KindSuffix}}.json",
            "-schema-location", "file://#{custom_schema_root}/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
            *files.map(&:to_s))
@@ -113,25 +119,33 @@ module OPSd
       @workspace_root.join(".opsd", "cache", "kubeconform", "builtin", "v#{version}-standalone-strict")
     end
 
-    def ensure_builtin_schemas(files, schema_root, version, offline:)
+    def ensure_schemas(files, schema_root, custom_schema_root, version, offline:)
+      definitions = []
       files.each do |file|
         YAML.load_stream(file.read).compact.each do |resource|
           next unless resource.is_a?(Hash) && resource["kind"] && resource["apiVersion"]
-          next if resource["kind"] == "CustomResourceDefinition"
-
+          kind = resource.fetch("kind")
           api_version = resource.fetch("apiVersion")
-          group = api_version.include?("/") ? api_version.split("/", 2).first : nil
-          custom_schema = @workspace_root.join(".opsd", "cache", "kubeconform", "crds", "#{resource.fetch('kind')}-#{group}-#{api_version.split('/').last}.json") if group
-          next if custom_schema&.file?
+          if "#{api_version}/#{kind}" == CRD
+            definitions << (resource.dig("metadata", "name") || file.basename.to_s)
+            next
+          end
 
-          builtin = group.nil? || BUILTIN_API_GROUPS.include?(group)
+          group, revision = api_version.split("/", 2)
+          if revision
+            filename = custom_schema_filename(kind, group, revision)
+            next if BUNDLED_SCHEMAS.join(filename).file? || custom_schema_root.join(filename).file?
+          end
           schema_path = schema_root.join(builtin_schema_filename(resource))
           next if schema_path.file?
 
-          if !builtin
-            raise "Offline validation schema is missing for #{file} (#{api_version} #{resource.fetch('kind')}); include its CRD in the enabled Helm charts or run validation online." if offline
-
-            next
+          if revision && !BUILTIN_API_GROUPS.include?(group)
+            hint = if group == "gateway.networking.k8s.io" && kind == "Gateway"
+                     "OPSd bundles gateway.networking.k8s.io/v1 Gateway. Check the API version and CLI installation."
+                   else
+                     "Include the matching served CRD with an OpenAPI schema in an enabled Helm chart."
+                   end
+            raise "Missing custom resource schema for #{file} (#{api_version} #{kind}). #{hint}"
           end
           if offline
             raise "Offline Kubernetes schema cache is missing for #{file} (#{api_version} #{resource.fetch('kind')}); run `opsd validate manifest <manifest.yaml> --platform` once with network access."
@@ -141,13 +155,19 @@ module OPSd
           url = "https://raw.githubusercontent.com/yannh/kubernetes-json-schema/master/v#{version}-standalone-strict/#{schema_path.basename}"
           begin
             schema_path.write(URI.open(url, read_timeout: 10, open_timeout: 10, &:read))
-          rescue OpenURI::HTTPError => error
-            raise "Unable to cache Kubernetes schema for #{file} (#{api_version} #{resource.fetch('kind')}): #{error.message}" if builtin
           rescue StandardError => error
             raise "Unable to cache Kubernetes schema for #{file} (#{api_version} #{resource.fetch('kind')}): #{error.message}"
           end
         end
       end
+      unless definitions.empty?
+        @stdout.puts "Schema coverage: kubeconform skips the CRD definitions themselves (#{definitions.uniq.sort.join(', ')})."
+      end
+    end
+
+    # kubeconform normalizes ResourceKind to lowercase, including on case-sensitive filesystems.
+    def custom_schema_filename(kind, group, version)
+      "#{kind.downcase}-#{group}-#{version}.json"
     end
 
     def builtin_schema_filename(resource)
@@ -189,7 +209,7 @@ module OPSd
               "properties" => properties,
               "required" => required
             )
-            filename = "#{kind}-#{group}-#{api_version}.json"
+            filename = custom_schema_filename(kind, group, api_version)
             schema_root.mkpath
             schema_root.join(filename).write(JSON.pretty_generate(custom_schema))
           end

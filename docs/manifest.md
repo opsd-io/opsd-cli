@@ -46,17 +46,85 @@ now receives the same five default layers as the family preview. An explicit
 empty mapping stays empty. The preview has no pinned origin and its sample
 GitOps repository is never added to a provider blueprint automatically.
 
-## Why This Shape Exists
+## What you can change on DigitalOcean Kubernetes
 
-The manifest contract is centered around explicit infrastructure resources
-rather than a single abstract workload shape.
+Start with `opsd describe blueprint kubernetes-foundation --variant kubernetes`.
+The tables and YAML examples later in this reference also cover other
+infrastructure models. For DOKS, use the following operations on the
+`kubernetes` variant. These examples assume a fresh `demo.yaml` and the
+default group ID `cluster`. Use the IDs from your own manifest after renaming
+resources.
 
-Examples of changes this contract is meant to support:
+| Task | Supported operation | What to check in a fresh render |
+| --- | --- | --- |
+| Change a fixed worker count | `opsd scale compute-group demo.yaml cluster --replicas 2` | `node_count = 2` in `opsd.auto.tfvars` feeds the Kubernetes module in `main.tf`. |
+| Set autoscaling limits | With `config.node_auto_scale: true`, edit `config.node_min_nodes` and `config.node_max_nodes`. | Both bounds reach the pool. Fixed-count scaling is rejected. |
+| Resize a worker | The v0.3.0 catalog only offers `s-2vcpu-4gb` for `resize compute-group`. Selecting it again is a no-op unless it replaces a different explicit `config.node_size`. | Check `node_size`. An unsupported profile fails before saving. |
+| Add a database | `opsd add database postgres demo.yaml --id primary-db` or use `mysql`. Up to two databases are supported. | Check the database module and project reference in `main.tf`. |
+| Add a cache | `opsd add cache valkey demo.yaml --id session-cache` | Check the single `valkey` module and project reference. |
+| Resize a database or cache | `opsd resize database demo.yaml primary-db --profile db-s-2vcpu-4gb` or `opsd resize cache demo.yaml session-cache --profile db-s-2vcpu-4gb` | The default size is `db-s-1vcpu-1gb`. Only the selected module changes. |
+| Remove a database or cache | `opsd remove database demo.yaml primary-db` or `opsd remove cache demo.yaml session-cache` | The module and its references disappear. Check the plan for data loss before applying. Protected entries cannot be removed. |
 
-- add a second compute group behind a separate load balancer
-- add a singleton node such as a bastion host
-- add or remove a database or cache
-- keep evolving the manifest without hand-editing generated `.tf` files
+For a fixed pool, `config.node_count` determines the worker count and defaults
+to one when omitted. The schema also requires a positive `replicas` value.
+**CLI 0.3.0** only writes `replicas` during scaling. On that release edit both
+fields by hand. The updated command writes both together. When an older
+manifest disagrees, validation and rendering warn and preserve the effective
+worker count. Inspect the previous render and current state before choosing
+the intended value. To retain two existing workers, set both values to two.
+A repeated request for the same count leaves the effective configuration
+unchanged.
+
+### Check the first change locally
+
+Run these commands from the workspace with the updated CLI. Use unused output
+paths. On CLI 0.3.0, substitute the manual edit described above for the scale
+command.
+
+```bash
+opsd render manifest demo.yaml --output before
+opsd scale compute-group demo.yaml cluster --replicas 2
+opsd validate manifest demo.yaml
+opsd verify config demo.yaml
+opsd render manifest demo.yaml --output after
+diff -u before/opsd.auto.tfvars after/opsd.auto.tfvars
+```
+
+With the default fixed pool, the only difference in this file should be
+`node_count` changing from one to two. The system `diff` command returns 1
+when it finds a difference. A policy warning from `verify config` can still
+require attention. For an existing environment, follow the
+[review and state continuity guide](getting-started/review-changes.md) before
+running a plan.
+
+### Repair an older manifest
+
+CLI 0.3.0 could save the following entries without generating the requested
+resources. The updated CLI checks edits, hand-written YAML and older pinned
+blueprints before publishing output. Keep a copy of your manifest and check
+whether someone manages the resources separately before removing entries.
+
+| Unsupported DOKS request | How to proceed |
+| --- | --- |
+| Add a second compute group or remove the only group | Keep exactly one group of type `cluster`. Use its pool settings to change capacity. |
+| Add a VM under `spec.nodes` | Move the intended settings to `spec.layers.infrastructure.components.bastion`. For SSH access supply key references or public keys and `ssh_allow_cidrs`. Check `bastion-access.md` after enabling the component. Remove the old node entry. |
+| Add or attach a direct load balancer | Remove `spec.load_balancers` entries and associated `attach_to` references. For Kubernetes ingress, review the separate Gateway API prerequisites and costs. No Gateway is enabled automatically. |
+| Add Spaces or a CDN endpoint | Manage these resources separately. Remove unsupported `spec.cdn_endpoints`, their `spec.object_storage` origins and stale links together. |
+
+Use `opsd remove` with the original ID if the result is valid. Removing an
+old load balancer clears its attachments. Removing an object storage origin
+also removes dependent CDN entries. Removing only the endpoint leaves an
+unsupported origin, so the edit fails without saving. If multiple unsupported
+sections remain, correct them together in the YAML, retain empty arrays and
+run validation again. Review lifecycle protection before changing any entry.
+
+The [offline regression suite](../test/doks_mutations_test.rb) uses the
+[DigitalOcean v0.3.0 blueprint](https://github.com/opsd-io/modules-digitalocean/blob/43831065adb68e6a4464da1d7686e5fb89c974ae/blueprints/kubernetes-foundation.yaml).
+Run `ruby -Ilib:test test/doks_mutations_test.rb` from the CLI checkout or set
+`OPSD_TEST_DIGITALOCEAN` to a provider checkout to check another catalog.
+It checks rendered files, failed edits and cleanup. Live provisioning,
+worker replacement, connectivity and database migration require separate
+qualification.
 
 ## Lifecycle
 
@@ -549,12 +617,12 @@ compute_groups:
   - id: primary
     type: cluster
     role: cluster
-    replicas: 1
+    replicas: 3
     profile: s-2vcpu-4gb
     config:
       kubernetes_version: latest
       node_pool_name: default
-      node_size: s-4vcpu-8gb
+      node_size: s-2vcpu-4gb
       node_count: 3
       node_auto_scale: false
       ha: true
@@ -1100,7 +1168,7 @@ It helps distinguish workload purpose such as:
 
 ### `replicas`
 
-`replicas` defines how many identical instances belong to a `compute_group`.
+`replicas` defines how many identical instances belong to a `compute_group`. For DOKS workers, see [fixed pools and autoscaling](#what-you-can-change-on-digitalocean-kubernetes).
 
 Use `replicas` when:
 
@@ -1200,6 +1268,8 @@ The first phase assumes a lightweight policy model rather than a fully
 described firewall resource graph.
 
 ## Example
+
+This generic VM example illustrates the schema. For a deployable DOKS starting point, use the [Kubernetes manifest](../examples/kubernetes-environment.yaml).
 
 The following is a schema-level example showing how optional resources are
 represented. It is not the minimal `kubernetes-foundation` starter manifest;

@@ -11,6 +11,14 @@ The tool catalog is intentionally conservative:
 
 ## Tool and CLI Mapping
 
+Tool availability does not guarantee that a blueprint supports an operation.
+For [DigitalOcean Kubernetes](../manifest.md#what-you-can-change-on-digitalocean-kubernetes),
+scale the existing fixed pool using its group ID (`cluster` by default).
+The updated CLI synchronizes `replicas` and `config.node_count`. Check
+`opsd.auto.tfvars` after rendering, especially on CLI 0.3.0 where only
+`replicas` changes. Adding another group or attaching a direct load
+balancer fails on this variant even with confirmation.
+
 `*` marks a required argument. Paths and identifiers are strings. Boolean
 options default to `false`; `confirmed` defaults to refusal. Omitted optional
 values are passed through to the CLI defaults below. Unknown tool arguments
@@ -138,7 +146,7 @@ obtain explicit approval, then set `arguments.confirmed` to the JSON boolean
 `true` for that call. For example:
 
 ```json
-{"name":"scale-compute-group","arguments":{"manifest_path":"demo.yaml","resource_id":"web","replicas":3,"confirmed":true}}
+{"name":"scale-compute-group","arguments":{"manifest_path":"demo.yaml","resource_id":"cluster","replicas":3,"confirmed":true}}
 ```
 
 Missing or false confirmation returns `isError: true` before launching the CLI

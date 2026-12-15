@@ -109,13 +109,61 @@ CLI relative paths resolve from the current directory, while MCP tool paths
 resolve from the selected workspace. The absolute paths above work in either
 context.
 
-The first platform validation needs network access to populate provider and
-Kubernetes schema caches. After a successful online validation, repeat it with
-`--offline` to use only the warmed caches:
+### Check offline validation coverage
+
+The online command above caches Terraform and OpenTofu providers and versioned
+built-in Kubernetes schemas under `.opsd/cache`. OPSd rebuilds custom resource
+schemas from the served CRDs in the rendered Helm charts. Repeat the check in
+the same workspace after synchronizing the modules and warming the caches.
 
 ```bash
 OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
+
+For a separate public HTTPS check, copy `platform-demo.yaml` to
+`gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
+`service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
+Merge the following into `spec.layers.infrastructure.components` for this
+local example. No DNS token or cloud account is needed.
+
+```yaml
+gateway-api:
+  enabled: true
+  values:
+    acme:
+      email: ops@example.com
+      server: staging
+    public:
+      enabled: true
+      hostname: app.example.com
+      tls_secret_name: app-example-com-tls
+```
+
+```bash
+OPSD_PROFILE=work bin/opsd modules sync "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml"
+OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
+OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
+```
+
+Check the `Skipped` count even when the command succeeds. With Kubernetes
+schemas `1.33.0`, DigitalOcean modules `v0.3.0`, Kubernetes modules `e94e9f1`
+and kubeconform `0.7.0`, the observed results were:
+
+| Local example | Released CLI 0.3.0 | Checkout with bundled Gateway schema |
+| --- | --- | --- |
+| Basic GitOps | 68 valid, 3 skipped in both modes | 68 valid, 3 skipped in both modes |
+| Public HTTPS | 115 valid, 10 skipped online. Offline fails on Gateway. | 116 valid, 9 skipped in both modes |
+
+The three Argo CD CRD definitions and, for HTTPS, six cert-manager definitions
+supply schemas for their instances. Kubeconform skips the definitions themselves.
+CLI 0.3.0 also skips the Gateway online. Repeating the online run cannot supply
+that missing schema. Use a build with the bundled Gateway API v1.3.0 schema to
+check `gateway.networking.k8s.io/v1 Gateway` offline. This checks resource
+structure only. Cluster admission and controller behavior require a live test.
+
+If a provider or built-in schema is missing, repeat online with the same
+manifest and workspace. For other missing custom schemas, check the API version
+and kind in the error against the CRDs served by the enabled charts.
 
 ## 5. Connect Through MCP
 

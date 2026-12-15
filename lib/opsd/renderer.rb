@@ -12,6 +12,7 @@ require_relative "render_output"
 require_relative "managed_output"
 require_relative "kubernetes_layer_renderer"
 require_relative "render_provider_catalog"
+require_relative "doks_capabilities"
 
 module OPSd
   class Renderer
@@ -26,6 +27,7 @@ module OPSd
       ensure_provider_supported!(provider, manifest)
 
       scenario_id = scenario_id_for(manifest)
+      DoksCapabilities.validate!(manifest)
       protection = DestroyProtection.new(manifest)
       protection.verify!(@workspace_root, source: module_source, pin: module_lock&.fetch("provider_modules", nil))
       if module_source && !protection.requests.empty?
@@ -274,7 +276,7 @@ module OPSd
       lines << ""
       lines << %(node_pool_name  = #{hcl_scalar(config.fetch("node_pool_name", "default"))})
       lines << %(node_size       = #{hcl_scalar(config.fetch("node_size", profile_value(manifest.workload_profile)))})
-      lines << %(node_count      = #{config.fetch("node_count", 1)})
+      lines << %(node_count      = #{manifest.doks_node_count})
       lines << %(node_auto_scale = #{config.fetch("node_auto_scale", false)})
       lines << %(node_min_nodes  = #{config.fetch("node_min_nodes", 1)})
       lines << %(node_max_nodes  = #{config.fetch("node_max_nodes", 3)})

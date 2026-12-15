@@ -214,15 +214,12 @@ class McpPlatformWorkflowTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(snapshot, workspace_snapshot(workspace))
 
     async def test_optional_mutation_arguments_reach_manifest_and_unknown_arguments_fail(self):
-        from mcp_tool_execution_test import client_workspace
+        from mcp_tool_execution_test import client_workspace, vm_manifest
         async with client_workspace() as (client, workspace):
-            manifest = read_manifest(workspace / "valid.yaml")
-            manifest["spec"]["load_balancers"] = [{
-                "id": "lb", "visibility": "public", "protocol": "http", "port": 80, "target_port": 8080,
-            }]
+            manifest = vm_manifest(workspace)
             (workspace / "valid.yaml").write_text(json.dumps(manifest))
             result = await client.call_tool("add-compute-group", {
-                "manifest_path": "valid.yaml", "id": "new", "type": "cluster", "role": "cluster",
+                "manifest_path": "valid.yaml", "id": "new", "type": "vm", "role": "app",
                 "profile": "s-2vcpu-4gb", "replicas": 2, "image": "test-image", "port": 8080,
                 "links": ["primary"], "attach_to": ["lb"], "confirmed": True,
             })

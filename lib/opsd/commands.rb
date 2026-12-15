@@ -26,7 +26,7 @@ module OPSd
         [
           ["init", "Create starter manifests from blueprints"],
           ["validate", "Validate a manifest or Kubernetes module metadata"],
-          ["verify", "Verify config or plan against the OPSd contract"],
+          ["verify", "Verify a manifest, plan or lifecycle snapshot against the OPSd contract"],
           ["modules", "Synchronize provider modules and Helm charts"],
           ["diff", "Compare local files with the last managed render"],
           ["render", "Render a manifest into a runnable OpenTofu stack"],
@@ -95,6 +95,45 @@ module OPSd
         ["--port", { "name" => "port", "required" => false, "type" => "integer", "description" => "Service port" }],
         ["--attach-to", { "name" => "attach_to", "required" => false, "type" => "array", "items" => { "type" => "string" }, "description" => "Load balancer ids (--attach-to per entry)" }],
         ["--link", { "name" => "links", "required" => false, "type" => "array", "items" => { "type" => "string" }, "description" => "Linked resource ids (--link per entry)" }]
+      ],
+      "add database" => [
+        [nil, { "name" => "engine", "required" => true, "description" => "Database engine" }],
+        [nil, MANIFEST],
+        ["--id", { "name" => "id", "required" => false, "description" => "Database id" }]
+      ],
+      "add cache" => [
+        [nil, { "name" => "engine", "required" => true, "description" => "Cache engine" }],
+        [nil, MANIFEST],
+        ["--id", { "name" => "id", "required" => false, "description" => "Cache id" }]
+      ],
+      "add node" => [
+        [nil, { "name" => "type", "required" => true, "description" => "Node type" }],
+        [nil, MANIFEST],
+        ["--id", { "name" => "id", "required" => true, "description" => "Node id" }],
+        ["--role", { "name" => "role", "required" => true, "description" => "Node role" }],
+        ["--profile", { "name" => "profile", "required" => true, "description" => "Provider profile slug" }],
+        ["--image", { "name" => "image", "required" => false, "description" => "Provider image identifier" }]
+      ],
+      "add object-storage" => [
+        [nil, MANIFEST],
+        ["--id", { "name" => "id", "required" => false, "description" => "Object storage id" }],
+        ["--visibility", { "name" => "visibility", "required" => false, "description" => "Object storage visibility" }]
+      ],
+      "add load-balancer" => [
+        [nil, MANIFEST],
+        ["--id", { "name" => "id", "required" => true, "description" => "Load balancer id" }],
+        ["--visibility", { "name" => "visibility", "required" => true, "description" => "Load balancer visibility" }],
+        ["--protocol", { "name" => "protocol", "required" => false, "description" => "Listener protocol" }],
+        ["--port", { "name" => "port", "type" => "integer", "required" => true, "description" => "Listener port" }],
+        ["--target-port", { "name" => "target_port", "type" => "integer", "required" => true, "description" => "Target port" }]
+      ],
+      "add cdn-endpoint" => [
+        [nil, MANIFEST],
+        ["--origin", { "name" => "origin", "required" => true, "description" => "Origin object storage id" }],
+        ["--id", { "name" => "id", "required" => false, "description" => "CDN endpoint id" }],
+        ["--visibility", { "name" => "visibility", "required" => false, "description" => "Endpoint visibility" }],
+        ["--domain", { "name" => "domain", "required" => false, "description" => "DNS domain" }],
+        ["--record", { "name" => "record", "required" => false, "description" => "DNS record name" }]
       ],
       "resize compute-group" => [
         [nil, MANIFEST],

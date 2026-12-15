@@ -31,23 +31,41 @@ module OPSd
     def compare(source: nil)
       index = read_index
       expected = index.fetch("files")
-      actual = inventory
+      actual = inventory(expected:)
       changes = expected.filter_map do |path, hash|
         next if actual[path] == hash
 
         [actual.key?(path) ? "modified" : "missing", path]
       end
-      (actual.keys - expected.keys).each { |path| changes << ["unmanaged", path] }
+      changes.concat(extra_paths(actual, expected))
       if source
         source = Pathname(source).expand_path
         changes << ["input", "manifest"] if input_hash(source) != index["manifest"]
         changes << ["input", "lock"] if input_hash(source.dirname.join("opsd.lock.yaml")) != index["lock"]
       end
-      changed = changes.any? { |kind, _| kind != "unmanaged" || index["strict"] }
+      changed = changes.any? { |kind, _| index["strict"] || %w[modified missing input].include?(kind) }
       [changes, changed]
     end
 
     private
+
+    # Group OpenTofu and Terraform downloads at the render root only. Keep
+    # symlinks and other special files visible, even inside the working tree.
+    def extra_paths(actual, expected)
+      extras = []
+      working = false
+      (actual.keys - expected.keys).each do |path|
+        if actual[path] == :extra && path.start_with?(".terraform/")
+          working = true
+        elsif actual[path] == :extra && path == ".terraform.lock.hcl"
+          extras << ["provider-lock", path]
+        else
+          extras << ["unmanaged", path]
+        end
+      end
+      extras << ["working", ".terraform/"] if working
+      extras
+    end
 
     def fingerprint(value)
       Digest::SHA256.hexdigest(JSON.generate(canonical(value)))
@@ -91,14 +109,18 @@ module OPSd
 
     # Walk the actual tree. Never open a path supplied by the baseline or
     # follow a symlink in the output, including a replacement directory.
-    def inventory(dir = @root, files = {})
+    def inventory(dir = @root, files = {}, expected: nil)
       dir.children.sort.each do |path|
         name = path.relative_path_from(@root).to_s
         next if name == INDEX
 
         stat = path.lstat
         if stat.directory?
-          inventory(path, files)
+          inventory(path, files, expected:)
+        elsif stat.file? && expected && !expected.key?(name)
+          # Extra files have no recorded digest. Avoid opening state files,
+          # provider binaries or any other user-supplied contents.
+          files[name] = :extra
         elsif stat.file?
           digest = Digest::SHA256.new
           File.open(path, File::RDONLY | File::NOFOLLOW) do |file|

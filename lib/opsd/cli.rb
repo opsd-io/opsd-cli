@@ -179,7 +179,7 @@ module OPSd
       when "export"
         puts export_usage
       when "add"
-        puts add_usage
+        puts add_usage(@argv.first)
       when "resize"
         puts resize_usage
       when "scale"
@@ -619,9 +619,9 @@ module OPSd
           [
             "Commands",
             [
-              ["config", "Verify a manifest against the OPSd contract"],
-              ["plan", "Verify an OpenTofu plan against the OPSd contract"],
-              ["lifecycle", "Verify a version set against lifecycle compatibility data"]
+              ["config", "Check manifest YAML against the OPSd contract and report policy findings"],
+              ["plan", "Review changes in a saved OpenTofu plan exported to JSON"],
+              ["lifecycle", "Check a JSON version snapshot against lifecycle compatibility data"]
             ]
           ]
         ]
@@ -680,20 +680,29 @@ module OPSd
       )
     end
 
-    def add_usage
+    def add_usage(target = nil)
+      return add_target_usage(target) if Mutations::TARGETS.fetch("add").include?(target)
+
       help_block(
-        "Usage: opsd add <resource> <manifest.yaml> [options...]",
+        "Usage: opsd add <resource> [<type>] <manifest.yaml> [options...]",
         [
           [
             "Resources",
             [
               ["compute-group", "Add a compute group to a manifest"],
-              ["database", "Add a database to a manifest"],
-              ["cache", "Add a cache to a manifest"],
+              ["database <engine>", "Specify the database engine before the manifest (postgres or mysql)"],
+              ["cache <engine>", "Specify the cache engine before the manifest (valkey)"],
               ["object-storage", "Add object storage to a manifest"],
               ["cdn-endpoint", "Add a CDN endpoint to a manifest"],
               ["load-balancer", "Add a load balancer to a manifest"],
-              ["node", "Add a node to a manifest"]
+              ["node <type>", "Specify the node type before the manifest (vm)"]
+            ]
+          ],
+          [
+            "Examples",
+            [
+              ["opsd add database postgres demo.yaml --id primary-db", "Add PostgreSQL to a supported variant"],
+              ["opsd add object-storage demo.yaml --id assets-main", "Requires a variant that renders object storage"]
             ]
           ]
         ]

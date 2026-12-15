@@ -2,11 +2,73 @@
 
 require "minitest/autorun"
 require "tmpdir"
+require "open3"
 require "opsd/cli"
 require_relative "support/cli_workspace"
 
 class CliMutationsTest < Minitest::Test
   include CliWorkspace
+
+  def test_explicit_help_succeeds_without_touching_the_manifest
+    with_manifest do |path|
+      before = File.binread(path)
+      [%w[help add], %w[add help], %w[add -h]].each do |argv|
+        stdout, stderr, status = run_process(path, *argv)
+        assert status.success?, stderr
+        assert_empty stderr
+        assert_includes stdout, "opsd add database postgres demo.yaml --id primary-db"
+        assert_includes stdout, "cache <engine>"
+        assert_includes stdout, "node <type>"
+      end
+      [%w[help add database], %w[add database --help]].each do |argv|
+        stdout, stderr, status = run_process(path, *argv)
+        assert status.success?, stderr
+        assert_empty stderr
+        assert_includes stdout, "Usage: opsd add database <engine> <manifest.yaml> [--id <id>]"
+      end
+      assert_equal before, File.binread(path)
+    end
+  end
+
+  def test_incomplete_or_malformed_mutations_fail_before_writing
+    with_manifest do |path|
+      before = File.binread(path)
+      [
+        %w[add], %w[add database manifest.yaml], %w[add cache manifest.yaml], %w[add node manifest.yaml],
+        %w[add database manifest.yaml --id primary-db], %w[add database postgres manifest.yaml --id],
+        %w[add database postgres manifest.yaml --id --unknown], %w[add object-storage manifest.yaml --bogus],
+        %w[add database postgres manifest.yaml --id x --id y], %w[add node vm manifest.yaml --id example],
+        %w[resize database manifest.yaml], %w[scale compute-group manifest.yaml primary --replicas],
+        %w[scale compute-group manifest.yaml primary --replicas 2 --replicas 3],
+        %w[attach compute-group manifest.yaml primary --to], %w[detach compute-group manifest.yaml],
+        %w[remove compute-group manifest.yaml], %w[remove compute-group manifest.yaml primary --bogus]
+      ].each do |argv|
+        stdout, stderr, status = run_process(path, *argv)
+        assert_equal 1, status.exitstatus, argv.inspect
+        assert_empty stdout
+        assert_includes stderr, "Usage: opsd #{argv.first}"
+        assert_includes stderr, "Expected engine followed by manifest path" if argv == %w[add database manifest.yaml]
+        assert_equal before, File.binread(path)
+      end
+    end
+  end
+
+  def test_typed_and_untyped_add_commands_persist_the_expected_entries
+    with_manifest do |path|
+      [
+        %w[add database postgres manifest.yaml --id primary-db],
+        %w[add object-storage manifest.yaml --id assets-main]
+      ].each do |argv|
+        stdout, stderr, status = run_process(path, *argv)
+        assert status.success?, stderr
+        assert_empty stderr
+        assert_includes stdout, "Updated manifest: manifest.yaml"
+      end
+      spec = YAML.load_file(path).fetch("spec")
+      assert_equal %w[primary-db postgres], spec["databases"].first.values_at("id", "engine")
+      assert_equal "assets-main", spec["object_storage"].first["id"]
+    end
+  end
 
   def test_add_and_remove_preserve_unrelated_resources_and_clean_up_references
     with_manifest do |path|
@@ -91,6 +153,10 @@ class CliMutationsTest < Minitest::Test
   end
 
   private
+
+  def run_process(path, *args)
+    Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, File.expand_path("../bin/opsd", __dir__), *args, chdir: File.dirname(path))
+  end
 
   def run_command(*args)
     stdout, stderr = capture_io { OPSd::CLI.run(args) }
