@@ -1,113 +1,97 @@
-# Setup
+# Workspace setup
 
-This page is the canonical setup path for configuring OPSd locally.
+Use this guide to generate a foundation and, optionally, inspect the Argo CD
+configuration for a GitOps repository. For a shorter route that ends with a
+portable project, follow the [Quickstart](./quickstart.md).
 
-If you only need the shortest path from install to render, use
-[Quickstart](./quickstart.md). If you are packaging OPSd or using a relocatable
-bundle, use [Release Packaging](../release/packaging.md).
+## 1. Choose one launcher
 
-## 1. Install OPSd
-
-Install OPSd using one of the documented paths:
-
-- [Install](./install.md)
-- [Development Setup](./development-setup.md)
-- [Release Packaging](../release/packaging.md)
-
-For local development, activate Ruby `3.4.10` in the checkout and retain its
-absolute path when launching from other directories:
+With the [installed CLI](./install.md), run `opsd version`. The installer
+sets `OPSD_APP_ROOT` to the directory containing the launcher and examples.
+If you extracted a bundle yourself, run this once from its top-level directory
+before moving to your project.
 
 ```bash
-export RUBY_BIN="$(ruby -rrbconfig -e 'print RbConfig.ruby')"
-```
-
-Skip this command for a portable bundle: it includes and selects its own Ruby.
-
-## 2. Create Or Select A Profile
-
-OPSd stores configuration in named profiles. Select the workspace first so the
-profile is created in the same place that MCP and later CLI operations use:
-
-```bash
-export OPSD_WORKSPACE_ROOT=/absolute/path/to/workspace
-mkdir -p "$OPSD_WORKSPACE_ROOT"
 export OPSD_APP_ROOT="$PWD"
-bin/opsd config profile create work
-bin/opsd config profile use work
-bin/opsd config profile current
+export PATH="$OPSD_APP_ROOT/bin:$PATH"
+"$OPSD_APP_ROOT/bin/opsd" version
 ```
 
-Run these commands from the checkout or extracted bundle directory. The portable
-bundle selects its embedded Ruby automatically. Use the CLI's default
-DigitalOcean module selection for this walkthrough.
-For this cloud-free check, accept `digitalocean`/`fra1` and leave the API token
-blank. No cloud credentials are needed for validation or rendering.
+Both routes use `opsd` from any working directory. The bundle includes Ruby.
+For a source checkout, follow [Development Setup](./development-setup.md)
+and select Ruby 3.4.10 first.
 
-The current profile tells OPSd which provider and connection details to use for
-CLI discovery and workspace-aware flows.
+## 2. Create a workspace before the profile
 
-## 3. Point OPSd At Your Workspace
-
-When you work against a repository checkout or another workspace, set the
-workspace root explicitly:
+The workspace holds your files, profile selection in `.opsd/config`, caches
+and synchronized modules. Keep its absolute path separate from `OPSD_APP_ROOT`.
+For an existing Quickstart workspace, skip creation and return to it with
+`cd "$OPSD_WORKSPACE_ROOT"`. Otherwise start fresh with Git and network access.
+Press Enter for DigitalOcean, leave the API token blank and accept `fra1`.
 
 ```bash
-OPSD_WORKSPACE_ROOT=/path/to/workspace bin/opsd list blueprints
-OPSD_WORKSPACE_ROOT=/path/to/workspace bin/opsd config profile current
+export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
+cd "$OPSD_WORKSPACE_ROOT"
+opsd config profile create work
+opsd config profile use work
+opsd config profile current
 ```
 
-The workspace is where OPSd materializes its managed modules. Keep client-owned
-modules under `modules/custom/`.
+Expect `Current profile: work`. If the CLI reports no selected profile, restore
+the original `OPSD_WORKSPACE_ROOT` and check `opsd config profile current`.
+Relative CLI paths start at your shell's current directory. MCP resolves paths
+from the workspace. Keep your own modules in `modules/custom/`.
 
-## 4. Verify The Result
+## 3. Render the foundation
 
-After creating a profile and pointing at the workspace, verify the active
-context:
+Skip this step if you already have `demo.yaml` and `live/` from the Quickstart.
 
 ```bash
-bin/opsd config profile show work
-bin/opsd config profile current
+cd "$OPSD_WORKSPACE_ROOT"
+opsd init blueprint kubernetes-foundation demo.yaml --variant kubernetes
+opsd validate manifest demo.yaml
+opsd render manifest demo.yaml --output live
 ```
 
-Then continue with discovery and workflow commands:
+Inspect `live/main.tf` and `live/opsd.auto.tfvars`. The default manifest has a
+placeholder GitHub source. Layer directories may contain only README files.
+For a retry use a new output name such as `live-2` or `platform-2` and inspect
+that directory instead. Keep previous renders and state intact.
+
+## 4. Render the optional platform
+
+Put Git, Helm, Terraform, OpenTofu and kubeconform on your PATH. Check that
+`$OPSD_APP_ROOT/examples/kubernetes-environment.yaml` exists. If needed, set
+`OPSD_APP_ROOT` to the absolute bundle directory containing `bin/` and `examples/`.
+
+The shipped example sets the GitOps URL to `https://github.com/acme/platform.git`,
+revision `main` and path `environments/production`. These values let you inspect
+Applications locally without repository access. Use your own repository, revision
+and environment path before deploying.
+
+Replace `latest` in the copy with `1.33.0-do.0` to select Kubernetes 1.33.0
+schemas for this exercise. For deployment, choose a version currently offered
+by DigitalOcean for DOKS in your region and update
+`spec.compute_groups[0].config.kubernetes_version` before syncing again.
 
 ```bash
-OPSD_PROFILE=work bin/opsd list blueprints
-OPSD_PROFILE=work bin/opsd describe blueprint kubernetes-foundation
-OPSD_PROFILE=work bin/opsd init blueprint kubernetes-foundation "$OPSD_WORKSPACE_ROOT/demo.yaml" --variant kubernetes
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/demo.yaml"
-OPSD_PROFILE=work bin/opsd render manifest "$OPSD_WORKSPACE_ROOT/demo.yaml" --output "$OPSD_WORKSPACE_ROOT/live"
+cd "$OPSD_WORKSPACE_ROOT"
+sed 's/kubernetes_version: latest/kubernetes_version: 1.33.0-do.0/' "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" > platform-demo.yaml
+opsd modules sync platform-demo.yaml
+opsd render manifest platform-demo.yaml --output platform --include-platform
+argocd=platform/layers/00-bootstrap/argocd
+grep -E 'kind:|repoURL:|targetRevision:|path:' "$argocd/root-application.yaml"
+ls "$argocd/applications"
+opsd validate manifest platform-demo.yaml --platform
 ```
 
-To render and qualify the Kubernetes platform path, synchronize the pinned
-module sources first. The initialized blueprint contains placeholder GitOps
-input; configure its repository URL, revision and environment path before
-using Argo CD. For a reproducible cloud-free platform check, use the shipped
-example and a separate output directory.
-
-Git, Helm, Terraform, OpenTofu and kubeconform must be available in `PATH`;
-when using version managers outside the checkout, include their actual binary
-directories rather than relying on project-local shim selection:
-
-```bash
-cp "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
-```
-
-In `platform-demo.yaml`, set `spec.compute_groups[0].config.kubernetes_version`
-to a concrete version before platform validation. This walkthrough was tested
-with `1.33.0-do.0` (Kubernetes schemas `1.33.0`); the example's `latest` placeholder
-cannot select a versioned schema. For actual infrastructure, select a version
-supported by your provider.
-
-```bash
-OPSD_PROFILE=work bin/opsd modules sync "$OPSD_WORKSPACE_ROOT/platform-demo.yaml"
-OPSD_PROFILE=work bin/opsd render manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --output "$OPSD_WORKSPACE_ROOT/platform" --include-platform
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform
-```
-
-CLI relative paths resolve from the current directory, while MCP tool paths
-resolve from the selected workspace. The absolute paths above work in either
-context.
+The first sync downloads modules and pinned charts. Look for an `Application`
+in `platform/layers/00-bootstrap/argocd/root-application.yaml` pointing to
+`environments/production/layers/00-bootstrap/argocd`. Its sibling
+`applications/infrastructure.yaml` points to `environments/production/layers/10-infrastructure`.
+You should also see `bootstrap.yaml`, `monitoring.yaml`, `tools.yaml` and
+`applications.yaml`.
+No cluster has been contacted.
 
 ### Check offline validation coverage
 
@@ -117,7 +101,7 @@ schemas from the served CRDs in the rendered Helm charts. Repeat the check in
 the same workspace after synchronizing the modules and warming the caches.
 
 ```bash
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
+opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
 For a separate public HTTPS check, copy `platform-demo.yaml` to
@@ -140,9 +124,9 @@ gateway-api:
 ```
 
 ```bash
-OPSD_PROFILE=work bin/opsd modules sync "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml"
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
-OPSD_PROFILE=work bin/opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
+opsd modules sync "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml"
+opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
+opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
 ```
 
 Check the `Skipped` count even when the command succeeds. With Kubernetes
@@ -179,7 +163,7 @@ examples must not be treated as verified setup paths.
 Generate the entry from the checkout or bundle you intend to use:
 
 ```bash
-bin/opsd-mcp config --workspace-root "$OPSD_WORKSPACE_ROOT"
+opsd-mcp config --workspace-root "$OPSD_WORKSPACE_ROOT"
 ```
 
 Keep the generated absolute launcher, app/workspace roots, and `RUBY_BIN`.

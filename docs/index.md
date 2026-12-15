@@ -5,9 +5,11 @@ This repository keeps the canonical CLI documentation close to the code.
 ## Public Docs
 
 - [Install](./getting-started/install.md)
+- [Quickstart](./getting-started/quickstart.md)
+- [Compare one worker with two](./getting-started/quickstart.md#compare-one-worker-with-two)
+- [Exit Pack](./exit-pack.md)
 - [Setup](./getting-started/setup.md)
 - [MCP Setup: Checkout or Portable Bundle](./getting-started/mcp-setup.md)
-- [Quickstart](./getting-started/quickstart.md)
 - [Review a change to an existing DOKS environment](./getting-started/review-changes.md)
 - [Development Setup](./getting-started/development-setup.md)
 - [Release Packaging](./release/packaging.md)

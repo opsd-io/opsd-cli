@@ -1,7 +1,37 @@
 # opsd-cli
 
-`opsd-cli` generates and validates infrastructure starting points for OPSd
-environments.
+Generate a DigitalOcean Kubernetes project, review the infrastructure as code
+and hand the files to your team. You can try it without a cloud account,
+a running cluster or an application image.
+
+## Quick start
+
+[Install the CLI](./docs/getting-started/install.md) and open a new Bash or
+Zsh session with Git on your PATH. OPSd downloads public modules from GitHub.
+Press Enter at all three prompts to accept DigitalOcean, **leave the API token
+blank** and use `fra1`.
+
+```bash
+export OPSD_WORKSPACE_ROOT="$(mktemp -d)"
+cd "$OPSD_WORKSPACE_ROOT"
+opsd config profile create work
+opsd config profile use work
+opsd config profile current
+opsd init blueprint kubernetes-foundation demo.yaml --variant kubernetes
+opsd validate manifest demo.yaml
+opsd render manifest demo.yaml --output live
+```
+
+Stop at `Rendered stack: live`. Inspect `live/main.tf` for the project,
+`live/opsd.auto.tfvars` for the worker count and `live/opsd.lock.yaml` for
+the pinned module commit. Nothing has been provisioned.
+
+Continue in the same workspace to [compare one worker with two](./docs/getting-started/quickstart.md#compare-one-worker-with-two)
+and validate the exported project using OpenTofu without OPSd.
+See [Setup](./docs/getting-started/setup.md) for optional platform checks
+and the [manifest reference](./docs/manifest.md) for configuration.
+
+## What OPSd generates
 
 The CLI uses provider-owned blueprints together with CLI-owned composer
 templates to generate Terraform/OpenTofu projects. Provider modules are
@@ -15,20 +45,6 @@ and cert-manager Helm charts and DOKS Gateway API resources. The optional
 monitoring layer adds kube-prometheus-stack, Loki, and Alloy. Application
 workloads come from the client GitOps repository. Droplet and Spaces paths
 are available where implemented.
-
-## Quick start
-
-```bash
-opsd list blueprints
-opsd init blueprint kubernetes-foundation environment.yaml
-opsd validate manifest environment.yaml
-opsd render manifest environment.yaml --output ./generated
-```
-
-[Setup](./docs/getting-started/setup.md),
-[installation guide](./docs/getting-started/install.md),
-[quickstart](./docs/getting-started/quickstart.md), and
-[manifest reference](./docs/manifest.md) for details.
 
 For MCP, follow [Use OPSd Through MCP](./docs/getting-started/mcp-setup.md)
 with either a source checkout or portable bundle.
