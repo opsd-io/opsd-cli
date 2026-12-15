@@ -17,13 +17,25 @@ Use `opsd help <command>` for syntax in your installed version. From a source ch
 ## Workflow
 
 - `init` creates a starter manifest from a blueprint.
-- `validate` checks a manifest without rendering infrastructure. Use `validate manifest <file> --platform` to validate generated Terraform/OpenTofu, enabled pinned Helm charts, and Kubernetes resources. The first run needs network access to download provider plugins and built-in Kubernetes schemas into the workspace cache. Use `--offline` with prepared caches and the required resource schemas. See [Setup](../getting-started/setup.md) for prerequisites. In CLI 0.3.0 the online check can skip Gateway resources and a later offline check can still fail on the missing Gateway schema.
+- `validate` checks a manifest without rendering infrastructure. Use `opsd validate manifest demo.yaml --platform` after `opsd modules sync demo.yaml` to check Terraform, OpenTofu, enabled Helm charts and Kubernetes resources. See [platform prerequisites and examples](../getting-started/setup.md#4-render-the-optional-platform).
 - `diff` compares a managed render with its local baseline. Run it before OpenTofu initialization.
 - `verify` checks a manifest, plan, or lifecycle snapshot against OPSd rules.
 - `render` generates the final OpenTofu handoff from a valid manifest. For a Kubernetes manifest, `--include-platform` also renders enabled Helm charts from the local, pinned chart cache.
 - `modules sync <manifest>` explicitly materializes the pinned DigitalOcean and Kubernetes module repositories under `modules/`, records their immutable commits and chart digests in `opsd.lock.yaml`, and caches the pinned Helm archives. Use `--update` to intentionally resolve and replace pins; local edits to managed module trees must be resolved first.
 - `bootstrap` waits for the active Kubernetes context to be ready, then installs the pinned Argo CD chart described by the `modules-kubernetes` module. Pass `--manifest <path>` to configure the GitOps repository from the manifest. For private HTTPS repositories, supply `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`; for SSH repositories, supply `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Credentials are applied directly to the cluster as an Argo CD repository Secret and are not written to generated files. It requires `kubectl`, Helm and Git in `PATH`, and can be rerun. The module source defaults to `main`; set `OPSD_MODULES_KUBERNETES_REF` to use another branch, tag or commit.
 - `export` packages a rendered handoff into a portable exit pack.
+
+### Check platform coverage
+
+Run `--platform` online first to cache providers and built-in schemas.
+Use `--platform --offline` in the same workspace. Custom resources need
+a matching schema from an enabled chart or the CLI bundle. Check `Skipped`
+before accepting an exit code of 0 in CI.
+
+CLI 0.3.0 skips `gateway.networking.k8s.io/v1 Gateway` online and exits 1
+offline for public HTTPS. Repeating the online check cannot fix that gap.
+Case-sensitive workspaces can also skip Argo CD and cert-manager resources.
+See [expected counts and recovery steps](../getting-started/setup.md#check-offline-validation-coverage).
 
 ### Review a local render
 

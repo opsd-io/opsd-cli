@@ -103,18 +103,26 @@ No cluster has been contacted.
 
 ### Check offline validation coverage
 
-The online command above caches Terraform and OpenTofu providers and versioned
-built-in Kubernetes schemas under `.opsd/cache`. OPSd rebuilds custom resource
-schemas from the served CRDs in the rendered Helm charts. Repeat the check in
-the same workspace after synchronizing the modules and warming the caches.
+For a clean test, start with the empty workspace in step 2. Run step 4
+online first. `opsd modules sync` prepares modules and pinned Helm charts.
+The first `--platform` run also caches Terraform and OpenTofu providers in
+`.opsd/cache/iac` and built-in schemas for the selected Kubernetes version in
+`.opsd/cache/kubeconform/builtin`. On each run, OPSd rebuilds custom resource
+schemas from the served versions of CustomResourceDefinitions (CRDs) in
+the rendered charts.
+
+Repeat the basic GitOps check in the same workspace. Expect exit 0 and
+the same `Valid` and `Skipped` counts as online. A skipped resource has
+not passed a schema check.
 
 ```bash
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
-**Optional Gateway check.** CLI 0.3.0 is expected to fail this specific
-offline check. For a separate public HTTPS check, copy `platform-demo.yaml` to
-`gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
+**Optional Gateway check.** Public HTTPS is unsupported offline in CLI 0.3.0.
+The online command below exits 0 but skips the Gateway. The offline command
+exits 1 even with a warm cache. To reproduce this separately, copy
+`platform-demo.yaml` to `gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
 `service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
 Merge the following into `spec.layers.infrastructure.components` for this
 local example. No DNS token or cloud account is needed.
@@ -142,14 +150,12 @@ opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
 ```
 
-Check the `Skipped` count even when the command succeeds. With Kubernetes
-schemas `1.33.0`, DigitalOcean modules `v0.3.0`, Kubernetes modules `e94e9f1`
-and kubeconform `0.7.0`, the counts depend on whether the workspace
-distinguishes uppercase and lowercase filenames.
-CLI 0.3.0 writes chart schemas such as `Application-argoproj.io-v1alpha1.json`.
-Kubeconform looks for `application-argoproj.io-v1alpha1.json`. On a case-sensitive
-filesystem, the command can succeed while skipping the resources that use these
-schemas, even with a warm cache.
+#### Expected results for CLI 0.3.0
+
+These counts apply to the pinned examples above with DigitalOcean modules
+`v0.3.0`, Kubernetes modules `e94e9f1`, Kubernetes schemas `1.33.0`,
+kubeconform `0.7.0`, Helm `4.3.0`, Terraform `1.15.7` and OpenTofu `1.12.6`.
+The workspace filesystem determines which row applies.
 
 | CLI 0.3.0 workspace | Basic GitOps, online and offline | Public HTTPS, online |
 | --- | --- | --- |
@@ -157,21 +163,31 @@ schemas, even with a warm cache.
 | Case-insensitive (default macOS) | 68 valid, 3 skipped | 115 valid, 10 skipped |
 
 Both examples skip three Argo CD CRD definitions. HTTPS also skips six
-cert-manager CRD definitions and the Gateway. On a case-sensitive filesystem,
-the basic example skips 6 Applications and 5 AppProjects in addition. HTTPS
-skips 7 Applications, 5 AppProjects, a Certificate and a ClusterIssuer in addition.
+cert-manager CRD definitions and the Gateway. The CRDs supply schemas for
+instances even when kubeconform skips the definitions themselves.
 
-**Public HTTPS fails offline on CLI 0.3.0 in both cases.** Repeating the
-online run cannot supply the missing `gateway.networking.k8s.io/v1 Gateway`
-schema. Before relying on these checks, use a build with lowercase chart
-schema filenames and the bundled Gateway API v1.3.0 schema. With those fixes
-the basic example has 68 valid and 3 skipped resources, and HTTPS has 116
-valid and 9 skipped in both modes. This checks resource structure only.
-Cluster admission and controller behavior require a live test.
+CLI 0.3.0 writes `Application-argoproj.io-v1alpha1.json` while kubeconform
+looks for `application-argoproj.io-v1alpha1.json`. On a case-sensitive
+filesystem this also skips 6 Applications and 5 AppProjects for basic GitOps.
+For HTTPS the extra skips are 7 Applications, 5 AppProjects, 1 Certificate
+and 1 ClusterIssuer.
 
-If a provider or built-in schema is missing, repeat online with the same
-manifest and workspace. For other missing custom schemas, check the API version
-and kind in the error against the CRDs served by the enabled charts.
+#### Diagnose a failed or incomplete check
+
+| Message or result | What to do |
+| --- | --- |
+| `Offline validation cache is missing` or `Offline Kubernetes schema cache is missing` | Run `--platform` online with the same manifest and workspace to populate the provider or built-in schema cache. Retry offline. |
+| `Offline validation schema is missing` | Read the API version and kind in the error. For a chart resource, check that an enabled chart serves that CRD version with an OpenAPI schema. |
+| `gateway.networking.k8s.io/v1 Gateway` | DOKS provides this resource separately. Another online run cannot supply its schema in CLI 0.3.0. |
+| Exit 0 with skipped resources | Review the skipped kinds before approving a deployment. In CI, fail the check if any required resource lacks validation. |
+
+For a local check that covers Gateway, use a build containing the
+[validator fixes](https://github.com/opsd-io/opsd-cli/blob/86e04b701f27dadd769613a85a45225d2bb3051e/lib/opsd/platform_validator.rb).
+This source revision uses lowercase chart schema filenames and bundles
+the Gateway API v1.3.0 schema. With these fixes, expect 68 valid and 3 skipped
+for basic GitOps and 116 valid and 9 skipped for HTTPS in both modes. Only
+the CRD definitions remain skipped. Schema checks cannot confirm cluster
+admission or controller behavior.
 
 ## 5. Connect Through MCP
 
