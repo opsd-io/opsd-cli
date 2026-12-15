@@ -32,6 +32,28 @@ class CommandsTest < Minitest::Test
     assert_equal %w[list blueprints], OPSd::Commands::ALIASES.fetch("blueprints")
   end
 
+  def test_review_help_matches_the_reference_and_explains_local_exit_codes
+    reference = File.read(File.expand_path("../docs/reference/commands.md", __dir__))
+    {
+      "add" => ["opsd add database postgres demo.yaml --id primary-db",
+                "opsd add object-storage demo.yaml --id assets-main"],
+      "verify" => ["opsd verify config demo.yaml", "opsd verify plan review.json",
+                   "opsd verify lifecycle snapshot.json"],
+      "diff" => ["opsd diff live --manifest demo.yaml"],
+      "export" => ["opsd export exit-pack live --output handoff.tar.gz"]
+    }.each do |command, examples|
+      help, = capture_io { OPSd::CLI.run(["help", command]) }
+      examples.each do |example|
+        assert_includes help, example
+        assert_includes reference, example
+      end
+    end
+
+    help, = capture_io { OPSd::CLI.run(%w[diff --help]) }
+    assert_equal %w[0 1 2], help.scan(/^\s+([012])\s+/).flatten
+    %w[.opsd-managed.json opsd.lock.yaml .terraform.lock.hcl].each { |name| assert_includes help, name }
+  end
+
   def test_bash_nested_targets_flags_and_output_paths
     script = OPSd::ShellCompletion.new.script("bash")
     Dir.mktmpdir do |dir|
