@@ -235,6 +235,25 @@ module OPSd
       group.is_a?(Hash) && group["config"].is_a?(Hash) ? group["config"] : {}
     end
 
+    def doks?
+      provider == "digitalocean" && family == "kubernetes"
+    end
+
+    # v0.3.0 used one worker when node_count was omitted, even if a past
+    # scale command wrote a different replicas value. Preserve deployed sizes.
+    def doks_node_count
+      primary_kubernetes_config.fetch("node_count", 1)
+    end
+
+    def doks_count_warning
+      return unless doks?
+      return if primary_kubernetes_config["node_auto_scale"] || !primary_compute_group.is_a?(Hash)
+      return if workload_instances == doks_node_count
+
+      "DOKS uses config.node_count (#{doks_node_count}, default 1) instead of " \
+        "spec.compute_groups[0].replicas (#{workload_instances}). Use opsd scale to align both fields."
+    end
+
     def primary_node
       nodes.first
     end

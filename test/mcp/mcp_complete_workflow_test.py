@@ -56,6 +56,7 @@ class McpCompleteWorkflowTest(unittest.IsolatedAsyncioTestCase):
                     "manifest_path": "valid.yaml", "resource_id": "primary", "replicas": 2, "confirmed": True,
                 })
                 before["spec"]["compute_groups"][0]["replicas"] = 2
+                before["spec"]["compute_groups"][0]["config"]["node_count"] = 2
                 self.assertEqual(before, read_manifest(workspace / "valid.yaml"))
                 await call("validate-manifest", {"manifest_path": "valid.yaml"})
                 await call("render-manifest", {
@@ -63,7 +64,8 @@ class McpCompleteWorkflowTest(unittest.IsolatedAsyncioTestCase):
                 })
                 rendered = workspace / "rendered platform"
                 self.assertIn("chart-fixture", (rendered / "platform/helm/argocd.yaml").read_text())
-                self.assertTrue((rendered / "main.tf").is_file())
+                self.assertRegex((rendered / "main.tf").read_text(), r"node_count\s*=\s*var.node_count")
+                self.assertRegex((rendered / "opsd.auto.tfvars").read_text(), r"(?m)^node_count\s*=\s*2$")
                 self.assertEqual(before, read_manifest(rendered / "opsd.manifest.yaml"))
                 self.assertEqual(pinned, lock_path.read_bytes())
                 artifact = workspace_snapshot(rendered)

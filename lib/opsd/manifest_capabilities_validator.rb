@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "doks_capabilities"
+
 module OPSd
   class ManifestCapabilitiesValidator
     SECTION_KEYS = %w[compute_groups nodes databases caches load_balancers object_storage cdn_endpoints].freeze
@@ -10,6 +12,7 @@ module OPSd
     end
 
     def validate!(manifest)
+      DoksCapabilities.validate!(manifest)
       blueprint = @template_store.blueprint(provider: @provider, id: manifest.composer_blueprint)
       return if blueprint.nil?
 
@@ -117,12 +120,23 @@ module OPSd
         next [] unless entry.is_a?(Hash) && !blank?(entry["id"])
 
         baseline = baseline_by_id[entry["id"]]
-        next [] if baseline.nil?
-
-        next [] if entry["replicas"] == baseline["replicas"]
+        if @provider == "digitalocean" && entry["type"] == "cluster"
+          baseline ||= baseline_entries.first if baseline_entries.one?
+          if baseline.is_a?(Hash) && pool_scaling(entry) != pool_scaling(baseline)
+            next ["capability violation: blueprint variant does not support changing spec.compute_groups pool scaling (config.node_count or autoscaling)"]
+          end
+        end
+        next [] if baseline.nil? || entry["replicas"] == baseline["replicas"]
 
         ["capability violation: blueprint variant does not support changing replicas for compute_groups"]
       end
+    end
+
+    def pool_scaling(entry)
+      config = entry["config"].is_a?(Hash) ? entry["config"] : {}
+      return [true, config.fetch("node_min_nodes", 1), config.fetch("node_max_nodes", 3)] if config["node_auto_scale"]
+
+      [false, config.fetch("node_count", 1)]
     end
 
     def immutable_origin_error(field, expected)

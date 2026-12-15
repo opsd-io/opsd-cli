@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require "pathname"
-require_relative "blueprint_manifest"
 require "yaml"
+
+require_relative "blueprint_manifest"
+require_relative "doks_capabilities"
 
 module OPSd
   class TemplateStore
@@ -102,6 +104,17 @@ module OPSd
     def load_product_blueprint(path, provider)
       data = YAML.load_file(path)
       return nil unless data.is_a?(Hash)
+
+      if provider == "digitalocean"
+        Array(data["variants"]).each do |variant|
+          next unless variant.is_a?(Hash) && variant["family"] == "kubernetes"
+
+          next unless variant["capabilities"].is_a?(Hash)
+
+          editable = variant.dig("capabilities", "editable")
+          editable.delete_if { |key, _| DoksCapabilities::UNSUPPORTED.key?(key) } if editable.is_a?(Hash)
+        end
+      end
 
       {
         id: data["id"] || path.basename(".yaml").to_s,

@@ -16,6 +16,8 @@ class PlatformValidatorTest < Minitest::Test
       rendered.join("platform", "helm", "argocd.yaml").write(<<~YAML)
         apiVersion: apiextensions.k8s.io/v1
         kind: CustomResourceDefinition
+        metadata:
+          name: applications.argoproj.io
         spec:
           group: argoproj.io
           names:
@@ -31,12 +33,86 @@ class PlatformValidatorTest < Minitest::Test
                       type: object
       YAML
 
-      validator(workspace).send(:generate_custom_resource_schemas, rendered)
+      rendered.join("layers").mkpath
+      rendered.join("layers", "root.yaml").write("apiVersion: argoproj.io/v1alpha1\nkind: Application\nmetadata:\n  name: root\n")
+      output = StringIO.new
+      check = validator(workspace, {}, output)
+      check.send(:generate_custom_resource_schemas, rendered)
+      check.stub(:run!, ->(*) {}) do
+        check.send(:validate_kubernetes, rendered, FakeManifest.new, offline: true)
+      end
+      assert_includes output.string, "applications.argoproj.io"
 
-      schema = JSON.parse(workspace.join(".opsd", "cache", "kubeconform", "crds", "Application-argoproj.io-v1alpha1.json").read)
+      schema = JSON.parse(workspace.join(".opsd", "cache", "kubeconform", "crds", "application-argoproj.io-v1alpha1.json").read)
       assert_equal "argoproj.io/v1alpha1", schema.dig("properties", "apiVersion", "enum", 0)
       assert_equal "Application", schema.dig("properties", "kind", "enum", 0)
       assert_equal %w[apiVersion kind metadata], schema.fetch("required")
+    end
+  end
+
+  def test_gateway_uses_the_bundled_schema_without_network_or_chart_crds
+    Dir.mktmpdir("opsd-platform-validator-test-") do |root|
+      workspace = Pathname(root)
+      gateway = workspace.join("layers", "public.yaml")
+      gateway.dirname.mkpath
+      gateway.write(gateway_yaml)
+      check = validator(workspace)
+      commands = []
+      URI.stub(:open, ->(*) { flunk "Gateway validation must not fetch a schema" }) do
+        check.stub(:run!, ->(*command) { commands << command }) do
+          [false, true].each do |offline|
+            check.send(:generate_custom_resource_schemas, workspace)
+            check.send(:validate_kubernetes, workspace, FakeManifest.new, offline:)
+          end
+        end
+      end
+
+      assert_equal 2, commands.size
+      assert_equal commands.first, commands.last
+      refute_includes commands.first, "-ignore-missing-schemas"
+      assert_includes commands.first, "apiextensions.k8s.io/v1/CustomResourceDefinition"
+      schema = OPSd::PlatformValidator::BUNDLED_SCHEMAS.join("gateway-gateway.networking.k8s.io-v1.json")
+      assert_equal ["gateway.networking.k8s.io/v1"], JSON.parse(schema.read).dig("properties", "apiVersion", "enum")
+    end
+  end
+
+  def test_kubeconform_checks_the_gateway_listener_in_both_modes
+    skip "Requires kubeconform for the listener validation check" unless system("kubeconform", "-v", out: File::NULL, err: File::NULL)
+
+    Dir.mktmpdir("opsd-platform-validator-test-") do |root|
+      workspace = Pathname(root)
+      gateway = workspace.join("layers", "public.yaml")
+      gateway.dirname.mkpath
+      [false, true].each do |offline|
+        output = StringIO.new
+        check = validator(workspace, {}, output)
+        gateway.write(gateway_yaml)
+        check.send(:validate_kubernetes, workspace, FakeManifest.new, offline:)
+        assert_includes output.string, "Valid: 1, Invalid: 0, Errors: 0, Skipped: 0"
+
+        gateway.write(gateway_yaml.sub("port: 80", "port: 65536"))
+        error = assert_raises(RuntimeError) { check.send(:validate_kubernetes, workspace, FakeManifest.new, offline:) }
+        assert_includes error.message, "/spec/listeners/0/port"
+      end
+    end
+  end
+
+  def test_missing_custom_schemas_are_actionable_in_both_modes
+    Dir.mktmpdir("opsd-platform-validator-test-") do |root|
+      workspace = Pathname(root)
+      file = workspace.join("layers", "unsupported.yaml")
+      file.dirname.mkpath
+      [false, true].each do |offline|
+        file.write(gateway_yaml.sub("/v1", "/v2"))
+        error = assert_raises(RuntimeError) { validator(workspace).send(:validate_kubernetes, workspace, FakeManifest.new, offline:) }
+        assert_includes error.message, "gateway.networking.k8s.io/v2 Gateway"
+        assert_includes error.message, "gateway.networking.k8s.io/v1 Gateway"
+
+        file.write("apiVersion: example.org/v1\nkind: Widget\n")
+        error = assert_raises(RuntimeError) { validator(workspace).send(:validate_kubernetes, workspace, FakeManifest.new, offline:) }
+        assert_includes error.message, "example.org/v1 Widget"
+        assert_includes error.message, "matching served CRD"
+      end
     end
   end
 
@@ -97,8 +173,23 @@ class PlatformValidatorTest < Minitest::Test
 
   private
 
-  def validator(workspace, env = {})
-    OPSd::PlatformValidator.new(workspace_root: workspace, app_root: workspace, env: ENV.to_h.merge(env), stdout: StringIO.new)
+  def gateway_yaml
+    <<~YAML
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      metadata:
+        name: opsd-public-gateway
+      spec:
+        gatewayClassName: cilium
+        listeners:
+          - name: http
+            protocol: HTTP
+            port: 80
+    YAML
+  end
+
+  def validator(workspace, env = {}, output = StringIO.new)
+    OPSd::PlatformValidator.new(workspace_root: workspace, app_root: workspace, env: ENV.to_h.merge(env), stdout: output)
   end
 
   class FakeManifest

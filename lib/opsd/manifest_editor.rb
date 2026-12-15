@@ -16,6 +16,7 @@ module OPSd
     }.freeze
 
     def initialize(manifest)
+      @doks = manifest.doks?
       @spec = manifest.spec
       @path = manifest.source_path
     end
@@ -32,11 +33,24 @@ module OPSd
     end
 
     def resize(target, id, profile)
-      fetch(target, id)["profile"] = profile
+      entry = fetch(target, id)
+      if @doks && target == "compute-group" && entry.fetch("config", {}).key?("node_size")
+        entry["config"]["node_size"] = profile
+      end
+      entry["profile"] = profile
     end
 
     def scale(id, replicas)
-      fetch("compute-group", id)["replicas"] = replicas
+      group = fetch("compute-group", id)
+      if @doks
+        config = group["config"] ||= {}
+        if config["node_auto_scale"]
+          raise "Cannot scale an autoscaled DOKS pool. Set config.node_min_nodes and config.node_max_nodes instead."
+        end
+
+        config["node_count"] = replicas
+      end
+      group["replicas"] = replicas
     end
 
     def attach(id, balancer_id)

@@ -8,6 +8,7 @@ This repository keeps the canonical CLI documentation close to the code.
 - [Setup](./getting-started/setup.md)
 - [MCP Setup: Checkout or Portable Bundle](./getting-started/mcp-setup.md)
 - [Quickstart](./getting-started/quickstart.md)
+- [Review a change to an existing DOKS environment](./getting-started/review-changes.md)
 - [Development Setup](./getting-started/development-setup.md)
 - [Release Packaging](./release/packaging.md)
 - [Release Process](./release/process.md)

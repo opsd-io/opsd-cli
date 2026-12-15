@@ -67,10 +67,17 @@ OPSD_PROFILE=work opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yam
 ```
 
 Platform validation needs network access the first time so it can cache
-Terraform/OpenTofu providers and Kubernetes schemas. Once those caches are
-warmed, add `--offline` to validate without network access.
+Terraform/OpenTofu providers and built-in Kubernetes schemas. Repeat the same
+check with `--offline` in the same workspace. Read the `Skipped` count to see
+how many resources were left unchecked. CLI 0.3.0 can skip a public Gateway
+online and then fail offline. See [offline validation coverage](./setup.md#check-offline-validation-coverage)
+for a separate HTTPS example, version-specific results and recovery steps.
 
 ## 5. Hand Off To OpenTofu
+
+The following commands check a fresh render locally. For a cluster you
+already operate, [review changes with the original state](./review-changes.md)
+before planning or applying a change.
 
 ```bash
 cd "$OPSD_WORKSPACE_ROOT/live"

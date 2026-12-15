@@ -245,7 +245,7 @@ module OPSd
         return [] unless editable.is_a?(Hash)
 
         summary = []
-        summary << "resize compute size" if editable.dig("compute_groups", "allowed_profiles").is_a?(Array)
+        summary << "resize compute size" if Array(editable.dig("compute_groups", "allowed_profiles")).size > 1
         summary << "scale primary workload replicas" if editable.dig("compute_groups", "scale") == true
         summary << "resize database size" if editable.dig("databases", "allowed_profiles").is_a?(Array)
         summary << "resize cache size" if editable.dig("caches", "allowed_profiles").is_a?(Array)

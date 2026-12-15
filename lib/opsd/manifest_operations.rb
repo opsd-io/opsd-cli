@@ -110,6 +110,8 @@ module OPSd
 
       templates = TemplateStore.new(app_root: @app_root, workspace_root: @catalog.workspace_root_for(@provider), contract_store: @contract)
       ManifestCapabilitiesValidator.new(template_store: templates, provider: @provider).validate!(manifest)
+      warning = manifest.doks_count_warning
+      @output.puts "Warning: #{warning}" if warning
       manifest
     end
 

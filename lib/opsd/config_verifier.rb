@@ -115,6 +115,8 @@ module OPSd
 
     def validate_policy_findings(manifest)
       findings = []
+      warning = manifest.doks_count_warning
+      findings << finding("warning", "OPSD-DOKS-COUNT", warning) if warning
       findings.concat(public_exposure_warning(manifest))
       findings.concat(control_plane_firewall_warnings(manifest))
       findings.concat(reliability_warning(manifest))
@@ -122,7 +124,7 @@ module OPSd
     end
 
     def control_plane_firewall_warnings(manifest)
-      return [] unless manifest.provider == "digitalocean" && manifest.family == "kubernetes"
+      return [] unless manifest.doks?
 
       bastion_values = manifest.kubernetes_component_values(layer: "infrastructure", component: "bastion")
       control_plane_cidrs = Array(bastion_values["control_plane_cidrs"]).filter_map do |cidr|
@@ -130,6 +132,15 @@ module OPSd
       end
       bastion_enabled = manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "bastion")
       findings = []
+
+      if bastion_enabled
+        keys = Array(bastion_values["digitalocean_keys"]) + Array(bastion_values["authorized_keys"])
+        if keys.empty? || Array(bastion_values["ssh_allow_cidrs"]).empty?
+          findings << finding("warning", "OPSD-DOKS-BASTION",
+                              "For SSH access, set digitalocean_keys or authorized_keys and ssh_allow_cidrs " \
+                              "in spec.layers.infrastructure.components.bastion.values.")
+        end
+      end
 
       if !bastion_enabled && control_plane_cidrs.empty?
         findings << policy_finding(
@@ -177,6 +188,12 @@ module OPSd
     end
 
     def total_compute_replicas(manifest)
+      if manifest.doks?
+        config = manifest.primary_kubernetes_config
+        count = config["node_auto_scale"] ? config.fetch("node_min_nodes", 1) : manifest.doks_node_count
+        return count.is_a?(Integer) ? count : 0
+      end
+
       Array(manifest.compute_groups).sum do |entry|
         entry.is_a?(Hash) ? entry.fetch("replicas", 0).to_i : 0
       end
