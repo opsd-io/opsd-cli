@@ -34,6 +34,8 @@ opsd render manifest demo.yaml --output live
 Stop at `Rendered stack: live`. Inspect `live/main.tf` for the project,
 `live/opsd.auto.tfvars` for the worker count and `live/opsd.lock.yaml` for
 DigitalOcean `v0.3.0` at commit `43831065`. Nothing has been provisioned.
+The first apply can create billable resources. Keep any deployment in a
+separate, durable workspace with a reviewed plan and protected state.
 
 Continue in the same workspace to [compare one worker with two](https://opsd.io/docs/quickstart#compare-one-worker-with-two)
 and validate the exported project using OpenTofu without OPSd.

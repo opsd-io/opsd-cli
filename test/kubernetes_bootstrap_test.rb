@@ -16,9 +16,11 @@ class KubernetesBootstrapTest < Minitest::Test
     end
 
     attr_reader :commands, :stdin_payloads
+    attr_accessor :active_context, :fail_secret
 
-    def initialize(repository:, chart_content:, stdout: StringIO.new, env: {})
-      super(stdout: stdout, env: env)
+    def initialize(repository:, chart_content:, stdout: StringIO.new, stdin: StringIO.new, env: {})
+      super(stdout:, stdin:, env:)
+      @active_context = "demo-cluster"
       @repository = repository
       @chart_content = chart_content
       @commands = []
@@ -35,10 +37,14 @@ class KubernetesBootstrapTest < Minitest::Test
       @commands << command
       @stdin_payloads << stdin_data unless stdin_data.nil?
 
+      # Simulate a kubectl diagnostic that echoes the entire Secret.
+      return [stdin_data, stdin_data, Status.new(false)] if fail_secret && command.first(2) == %w[kubectl apply]
+
       case command
       when ["kubectl", "config", "current-context"]
-        ["demo-cluster\n", "", Status.new(true)]
-      when ["kubectl", "get", "nodes", "--output=name", "--request-timeout=5s"]
+        ["#{@active_context}\n", "", Status.new(true)]
+      when ["kubectl", "get", "nodes", "--output=name", "--request-timeout=5s", "--context", "demo-cluster"]
+        @active_context = "unrelated-cluster"
         ["node/demo\n", "", Status.new(true)]
       when ->(args) { args.first(2) == %w[kubectl wait] }
         ["", "", Status.new(true)]
@@ -63,13 +69,65 @@ class KubernetesBootstrapTest < Minitest::Test
     end
   end
 
+  def test_missing_or_mismatched_target_stops_before_writes
+    [nil, "", "other"].each do |target|
+      fake = FakeBootstrap.new(repository: nil, chart_content: nil, stdin: StringIO.new("demo-cluster\n"))
+      error = assert_raises(RuntimeError) { fake.run(context: target) }
+      assert_includes error.message, "--context"
+      assert_no_cluster_writes(fake)
+    end
+    fake = FakeBootstrap.new(repository: nil, chart_content: nil)
+    fake.active_context = ""
+    assert_raises(RuntimeError) { fake.run(context: "demo-cluster") }
+    assert_no_cluster_writes(fake)
+  end
+
+  def test_helm_endpoint_override_cannot_redirect_the_installation
+    fake = FakeBootstrap.new(repository: nil, chart_content: nil, env: { "HELM_KUBEAPISERVER" => "https://other.invalid" })
+    error = assert_raises(RuntimeError) { fake.run(context: "demo-cluster") }
+    assert_includes error.message, "HELM_KUBEAPISERVER"
+    refute_includes error.message, "other.invalid"
+    assert_no_cluster_writes(fake)
+  end
+
+  def test_interactive_confirmation_requires_the_exact_context
+    ["", "\n", "yes\n", "other\n"].each do |answer|
+      output = terminal
+      fake = FakeBootstrap.new(repository: nil, chart_content: nil, stdin: terminal(answer), stdout: output)
+      assert_raises(RuntimeError) { fake.run }
+      assert_includes output.string, "Kubernetes context: demo-cluster"
+      assert_no_cluster_writes(fake)
+    end
+
+    Dir.mktmpdir do |dir|
+      repo = write_module_repository(dir, chart_content: "chart")
+      fake = FakeBootstrap.new(repository: repo, chart_content: "chart", stdin: terminal("demo-cluster\n"), stdout: terminal)
+      fake.run
+      assert_equal 1, fake.commands.count { |cmd| cmd.first(2) == %w[helm upgrade] }
+    end
+  end
+
+  def test_invalid_cli_options_are_rejected_before_launch
+    [["--context", ""], ["--context"], %w[--context --manifest path],
+     %w[--context one --context two], %w[--manifest file --manifest file], %w[--yes]].each do |args|
+      _, error = capture_io do
+        status = assert_raises(SystemExit) { OPSd::CLI.run(["bootstrap", *args]) }
+        assert_equal 1, status.status
+      end
+      assert_includes error, "Usage: opsd bootstrap"
+    end
+  end
+
   def test_bootstraps_from_the_module_and_can_be_repeated
     Dir.mktmpdir("opsd-bootstrap-test-") do |directory|
       chart_content = "fake pinned chart archive"
       repository = write_module_repository(directory, chart_content: chart_content)
       bootstrap = FakeBootstrap.new(repository: repository, chart_content: chart_content)
 
-      2.times { bootstrap.run }
+      2.times do
+        bootstrap.active_context = "demo-cluster"
+        bootstrap.run(context: "demo-cluster")
+      end
 
       assert_equal 2, bootstrap.commands.count { |command| command.first(2) == %w[helm upgrade] }
       install_commands = bootstrap.commands.select { |command| command.first(2) == %w[helm upgrade] }
@@ -94,10 +152,20 @@ class KubernetesBootstrapTest < Minitest::Test
         }
       )
 
-      bootstrap.run(gitops_repository: { "repository_url" => "https://github.com/acme/platform.git" })
+      bootstrap.run(context: "demo-cluster", gitops_repository: { "repository_url" => "https://github.com/acme/platform.git" })
 
       secret_command = bootstrap.commands.find { |command| command[0..1] == %w[kubectl apply] }
-      assert_equal %w[kubectl apply --namespace argocd --filename -], secret_command
+      assert_equal %w[kubectl apply --namespace argocd --filename - --context demo-cluster], secret_command
+      assert_equal "unrelated-cluster", bootstrap.active_context
+      calls = bootstrap.commands.select do |cmd|
+        (cmd.first == "kubectl" && cmd[1] != "config") || cmd.first(2) == %w[helm upgrade]
+      end
+      assert_equal %w[get wait upgrade apply], calls.map { |cmd| cmd[1] }
+      calls.each do |cmd|
+        flag = cmd.first == "helm" ? "--kube-context" : "--context"
+        assert_equal 1, cmd.count(flag)
+        assert_equal "demo-cluster", cmd[cmd.index(flag) + 1]
+      end
       secret = YAML.safe_load(bootstrap.stdin_payloads.fetch(0))
       assert_equal "Secret", secret.fetch("kind")
       assert_equal "repository", secret.dig("metadata", "labels", "argocd.argoproj.io/secret-type")
@@ -106,6 +174,23 @@ class KubernetesBootstrapTest < Minitest::Test
       assert_equal "private-token-value", secret.dig("stringData", "password")
       refute_includes bootstrap.commands.flatten.join(" "), "private-token-value"
       refute_includes stdout.string, "private-token-value"
+    end
+  end
+
+  def test_kubectl_secret_failure_keeps_credentials_out_of_diagnostics
+    Dir.mktmpdir do |dir|
+      output = StringIO.new
+      repo = write_module_repository(dir, chart_content: "chart")
+      fake = FakeBootstrap.new(repository: repo, chart_content: "chart", stdout: output,
+                               env: { "OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY" => "synthetic-private-key" })
+      fake.fail_secret = true
+      error = assert_raises(RuntimeError) do
+        fake.run(context: "demo-cluster", gitops_repository: { "repository_url" => "ssh://git@github.com/acme/platform.git" })
+      end
+      assert_includes error.message, "kubectl apply failed"
+      refute_includes error.message, "synthetic-private-key"
+      refute_includes output.string, "synthetic-private-key"
+      refute_includes fake.commands.flatten.join(" "), "synthetic-private-key"
     end
   end
 
@@ -119,7 +204,7 @@ class KubernetesBootstrapTest < Minitest::Test
         env: { "OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY" => private_key }
       )
 
-      bootstrap.run(gitops_repository: { "repository_url" => "ssh://git@github.com/acme/platform.git" })
+      bootstrap.run(context: "demo-cluster", gitops_repository: { "repository_url" => "ssh://git@github.com/acme/platform.git" })
 
       secret = YAML.safe_load(bootstrap.stdin_payloads.fetch(0))
       assert_equal private_key, secret.dig("stringData", "sshPrivateKey")
@@ -137,7 +222,7 @@ class KubernetesBootstrapTest < Minitest::Test
       )
 
       error = assert_raises(RuntimeError) do
-        bootstrap.run(gitops_repository: { "repository_url" => "https://github.com/acme/platform.git" })
+        bootstrap.run(context: "demo-cluster", gitops_repository: { "repository_url" => "https://github.com/acme/platform.git" })
       end
 
       assert_includes error.message, "requires an ssh:// repository URL"
@@ -157,7 +242,7 @@ class KubernetesBootstrapTest < Minitest::Test
         }
       )
 
-      error = assert_raises(RuntimeError) { bootstrap.run }
+      error = assert_raises(RuntimeError) { bootstrap.run(context: "demo-cluster") }
 
       assert_includes error.message, "Pass --manifest with a GitOps repository"
       assert_empty bootstrap.commands
@@ -169,10 +254,10 @@ class KubernetesBootstrapTest < Minitest::Test
       repository = write_module_repository(directory, chart_content: "pinned content", digest_content: "different content")
       bootstrap = FakeBootstrap.new(repository: repository, chart_content: "pinned content")
 
-      error = assert_raises(RuntimeError) { bootstrap.run }
+      error = assert_raises(RuntimeError) { bootstrap.run(context: "demo-cluster") }
 
       assert_includes error.message, "Argo CD chart digest mismatch"
-      refute bootstrap.commands.any? { |command| command.first == "kubectl" }
+      assert_no_cluster_writes(bootstrap)
     end
   end
 
@@ -186,16 +271,18 @@ class KubernetesBootstrapTest < Minitest::Test
         "argocd" => { "enabled" => true, "values" => { "server" => { "service" => { "type" => "LoadBalancer" } } } }
       }
       bootstrap = FakeBootstrap.new(repository:, chart_content: "chart")
-      error = assert_raises(RuntimeError) { bootstrap.run(manifest: OPSd::Manifest.new(data)) }
+      error = assert_raises(RuntimeError) { bootstrap.run(context: "demo-cluster", manifest: OPSd::Manifest.new(data)) }
       assert_includes error.message, "Kubernetes module argocd: values.server.service.type"
-      assert bootstrap.commands.all? { |command| command.first == "git" }
+      assert_no_cluster_writes(bootstrap)
+      refute bootstrap.commands.any? { |cmd| cmd.first == "helm" }
     end
   end
 
   def test_bootstrap_help_is_available_without_cluster_dependencies
     stdout, = capture_io { OPSd::CLI.new(["bootstrap", "--help"]).run }
 
-    assert_includes stdout, "Usage: opsd bootstrap"
+    assert_includes stdout, "Usage: opsd bootstrap [--context <name>]"
+    assert_includes stdout, "Required for automation"
     assert_includes stdout, "Requires kubectl, Helm and Git"
     assert_includes stdout, "OPSD_ARGOCD_REPO_USERNAME"
     assert_includes stdout, "OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY"
@@ -206,10 +293,11 @@ class KubernetesBootstrapTest < Minitest::Test
     previous_workspace_root = ENV["OPSD_WORKSPACE_ROOT"]
     manifest_path = File.expand_path("../examples/kubernetes-environment.yaml", __dir__)
     manifest = OPSd::Manifest.new(YAML.load_file(manifest_path))
-    captured_repositories = []
+    captured_target = []
     bootstrap = Object.new
-    bootstrap.define_singleton_method(:run) do |gitops_repository:, manifest:|
-      captured_repositories << gitops_repository
+    bootstrap.define_singleton_method(:run) do |gitops_repository:, manifest:, context:|
+      captured_target << context
+      captured_target << gitops_repository
     end
 
     Dir.mktmpdir("opsd-bootstrap-workspace-") do |workspace|
@@ -223,7 +311,7 @@ class KubernetesBootstrapTest < Minitest::Test
       failure = nil
       _, stderr = capture_io do
         OPSd::KubernetesBootstrap.stub(:new, bootstrap) do
-          OPSd::CLI.new(["bootstrap", "--manifest", manifest_path]).run
+          OPSd::CLI.new(["bootstrap", "--manifest", manifest_path, "--context", "demo-cluster"]).run
         rescue SystemExit => error
           failure = error
         end
@@ -231,13 +319,25 @@ class KubernetesBootstrapTest < Minitest::Test
       assert_nil failure, "Bootstrap CLI exited unexpectedly: #{stderr}"
     end
 
-    assert_equal manifest.gitops_repository, captured_repositories.fetch(0)
+    assert_equal ["demo-cluster", manifest.gitops_repository], captured_target
   ensure
     ENV["OPSD_APP_ROOT"] = previous_app_root
     ENV["OPSD_WORKSPACE_ROOT"] = previous_workspace_root
   end
 
   private
+
+  def assert_no_cluster_writes(bootstrap)
+    assert_empty bootstrap.stdin_payloads
+    unexpected = bootstrap.commands.reject do |cmd|
+      cmd.first == "git" || cmd.first(2) == %w[helm pull] || cmd == %w[kubectl config current-context]
+    end
+    assert_empty unexpected
+  end
+
+  def terminal(text = "")
+    StringIO.new(text.dup).tap { |stream| stream.define_singleton_method(:tty?) { true } }
+  end
 
   def write_module_repository(directory, chart_content:, digest_content: chart_content)
     repository = File.join(directory, "modules-kubernetes")

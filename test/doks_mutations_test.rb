@@ -45,6 +45,34 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_local_quickstart_from_an_empty_profile_to_a_two_worker_exit_pack
+    preview_workspace do
+      create_local_profile
+      cli("init blueprint kubernetes-foundation demo.yaml --variant kubernetes")
+      original = File.binread("demo.yaml")
+      assert_equal "cluster", group.fetch("id")
+      cli("validate manifest demo.yaml")
+      output = cli("render manifest demo.yaml --output local/live")
+      assert_includes output, "No cloud resources were provisioned"
+      assert_includes output, "You can stop here"
+      assert_includes output, "billable"
+      refute_match(/tofu (init|plan|apply)|opsd bootstrap/, output)
+      %w[main.tf opsd.auto.tfvars opsd.lock.yaml].each do |file|
+        assert_includes output, "local/live/#{file}"
+        assert File.file?("local/live/#{file}")
+      end
+
+      FileUtils.cp("demo.yaml", "two-nodes.yaml")
+      cli("scale compute-group two-nodes.yaml cluster --replicas 2")
+      assert_equal original, File.binread("demo.yaml")
+      scaled = YAML.safe_load_file("two-nodes.yaml").dig("spec", "compute_groups", 0)
+      assert_equal [2, 2], [scaled["replicas"], scaled.dig("config", "node_count")]
+      refute_match(/Warning:/, cli("validate manifest two-nodes.yaml"))
+      refute_match(/Warning:/, cli("render manifest two-nodes.yaml --output two-nodes"))
+      check_worker_handoff
+    end
+  end
+
   def test_fixed_pool_scaling_and_rollback
     workspace do
       base = render
@@ -89,6 +117,7 @@ class DoksMutationsTest < Minitest::Test
       assert_equal base, render
       edit { |spec| spec["compute_groups"][0]["config"]["node_count"] = 2 }
       assert_includes cli("verify config demo.yaml"), "OPSD-DOKS-COUNT"
+      assert_includes cli("render manifest demo.yaml --output mismatch"), "Warning: DOKS uses config.node_count"
       assert_match(/^node_count\s+= 2$/, render[:vars])
       edit { |spec| spec["compute_groups"][0]["config"]["node_count"] = 0 }
       reject("validate manifest demo.yaml", "node_count")
@@ -257,6 +286,46 @@ class DoksMutationsTest < Minitest::Test
   end
 
   private
+
+  def preview_workspace
+    workspace do
+      # Keep the published module identity for the export without making a network request.
+      catalog = OPSd::ModuleCatalog.new(workspace_root: Dir.pwd)
+      pin = { provider: "digitalocean", workspace_root: Pathname.pwd, repo: "https://github.com/opsd-io/modules-digitalocean.git",
+              version: "v0.3.0", commit: PIN, resolved_at: "2026-01-01T00:00:00Z" }
+      File.delete("demo.yaml", ".opsd/config")
+      ENV.delete("OPSD_PROFILE")
+      catalog.stub(:resolve, pin) { OPSd::ModuleCatalog.stub(:new, catalog) { yield } }
+    end
+  end
+
+  def create_local_profile
+    previous = $stdin
+    $stdin = StringIO.new("\n\n\n")
+    output = cli("config profile create work")
+    assert_includes output, "leave the token blank"
+    refute_includes output, "Create it here"
+    cli("config profile use work")
+    refute YAML.safe_load_file(".opsd/config").dig("profiles", "work").key?("token")
+  ensure
+    $stdin = previous
+  end
+
+  def check_worker_handoff
+    %w[main.tf variables.tf outputs.tf].each do |file|
+      assert_equal File.binread("local/live/#{file}"), File.binread("two-nodes/#{file}"), file
+    end
+    one = File.read("local/live/opsd.auto.tfvars")
+    two = File.read("two-nodes/opsd.auto.tfvars")
+    assert_match(/^node_count\s+= 1$/, one)
+    assert_equal one.sub(/^node_count\s+= 1$/) { |line| line.sub(/1$/, "2") }, two
+
+    cli("export exit-pack two-nodes --output handoff.tar.gz")
+    Zlib::GzipReader.open("handoff.tar.gz") do |gz|
+      vars = Gem::Package::TarReader.new(gz).find { |entry| entry.full_name == "exit-pack/opsd.auto.tfvars" }
+      assert_equal two, vars.read
+    end
+  end
 
   def workspace
     source = File.expand_path(ENV.fetch("OPSD_TEST_DIGITALOCEAN", FIXTURE))

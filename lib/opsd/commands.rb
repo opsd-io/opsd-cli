@@ -30,7 +30,7 @@ module OPSd
           ["modules", "Synchronize provider modules and Helm charts"],
           ["diff", "Compare local files with the last managed render"],
           ["render", "Render a manifest into a runnable OpenTofu stack"],
-          ["bootstrap", "Wait for a Kubernetes cluster and install Argo CD"],
+          ["bootstrap", "Confirm a Kubernetes context and install Argo CD"],
           ["export", "Package a rendered handoff into a portable exit pack"]
         ]
       ],
@@ -52,6 +52,10 @@ module OPSd
 
     # Arguments are ordered. A nil flag denotes a positional argument.
     DEFINITIONS = {
+      "bootstrap" => [
+        ["--context", { "name" => "context", "required" => false, "description" => "Expected active Kubernetes context (required for automation)" }],
+        ["--manifest", { "name" => "manifest_path", "required" => false, "description" => "Argo CD values and GitOps repository" }]
+      ],
       "list blueprints" => [],
       "describe blueprint" => [
         [nil, { "name" => "blueprint", "required" => true, "description" => "Blueprint id to inspect" }],

@@ -314,6 +314,8 @@ manifest. Every declared layer requires an explicit boolean `enabled` flag.
 Omitted layers use the defaults from the layer contract: `bootstrap` and
 `infrastructure` are enabled; the remaining layers are disabled.
 
+#### Bastion access
+
 The infrastructure layer may include an optional `bastion` component. When it
 is enabled, the DigitalOcean renderer provisions a bastion in the cluster VPC,
 assigns a Reserved IP, and allows both its Reserved IP and primary public IPv4
@@ -407,8 +409,14 @@ For HTTPS with a GitHub App, use an
 | `https://github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`. Use a repository-scoped read token as the password and the username required by its credential type. For a GitHub App installation token, use `x-access-token`. |
 | `ssh://git@github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Add the matching public key to the repository as a read-only deploy key and ensure Argo CD trusts the Git server's SSH host key. |
 
+For CLI 0.4.0, set `EXPECTED_CONTEXT` independently from your deployment
+record. The active context must match. In a terminal you can omit
+`--context` and type the displayed name to confirm. See
+[bootstrap target selection](./reference/commands.md#choose-the-bootstrap-target)
+before migrating CI from 0.3.0.
+
 ```sh
-opsd bootstrap --manifest environment.yaml
+opsd bootstrap --context "${EXPECTED_CONTEXT:?Set the reviewed Kubernetes context}" --manifest environment.yaml
 ```
 
 OPSd waits for the cluster and applies the credential as the Argo CD

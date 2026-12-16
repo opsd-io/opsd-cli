@@ -294,14 +294,13 @@ module OPSd
       puts "Module release: #{resolution.fetch(:version)}"
       puts "Module commit: #{resolution.fetch(:commit)}"
       puts "Lock file: #{lock_path}"
+      rendered = Pathname(output)
+      puts "Local preview complete. No cloud resources were provisioned."
+      puts "Review #{rendered.join('main.tf')} and #{rendered.join('opsd.auto.tfvars')}."
+      puts "Check the rendered module versions in #{rendered.join('opsd.lock.yaml')}. You can stop here."
       puts
-      puts "Next steps:"
-      puts "  cd #{output}"
-      puts "  tofu init -backend=false -input=false"
-      puts "  umask 077"
-      puts "  tofu plan -out=review.tfplan && tofu show -json review.tfplan > review.json && opsd verify plan review.json"
-      puts "  # Apply only the verified and approved review.tfplan. Keep both plan files private."
-      puts "  opsd bootstrap --manifest #{Shellwords.escape(File.expand_path(manifest_path))}  # install Argo CD and configure Git repository access"
+      puts "Deployment is separate. The first apply can create billable resources."
+      puts "Use durable state and credentials, review costs and confirm the target cluster before installing Argo CD."
     end
 
     def run_modules
@@ -330,14 +329,15 @@ module OPSd
     def run_bootstrap
       return puts(bootstrap_usage) if help_requested?
 
-      manifest_path = if @argv.empty?
-                        nil
-                      elsif @argv.length == 2 && @argv.first == "--manifest" && !@argv.last.to_s.empty?
-                        @argv.last
-                      else
-                        raise "Usage: opsd bootstrap [--manifest <path>]"
-                      end
-
+      options = {}
+      @argv.each_slice(2) do |flag, value|
+        unless Commands.flags("bootstrap").include?(flag) && !options.key?(flag) &&
+               !value.to_s.strip.empty? && !value.start_with?("-")
+          raise bootstrap_usage.lines.first.chomp
+        end
+        options[flag] = value
+      end
+      manifest_path = options["--manifest"]
       gitops_repository = nil
       if manifest_path
         manifest = load_manifest(manifest_path)
@@ -345,7 +345,7 @@ module OPSd
         gitops_repository = manifest.gitops_repository
       end
 
-      KubernetesBootstrap.new.run(gitops_repository:, manifest:)
+      KubernetesBootstrap.new.run(gitops_repository:, manifest:, context: options["--context"])
     end
 
     def run_export
@@ -679,16 +679,17 @@ module OPSd
 
     def bootstrap_usage
       help_block(
-        "Usage: opsd bootstrap [--manifest <path>]",
+        "Usage: opsd bootstrap [--context <name>] [--manifest <path>]",
         [
           [
             "Description",
             [
-              ["Behavior", "Wait for nodes in the active kubectl context to become Ready, install Argo CD, and optionally configure the manifest GitOps repository."],
+              ["Target", "Pass --context with the exact active kubectl context name. Required for automation. In a terminal, omit it to confirm by typing the name."],
+              ["Behavior", "Wait for Ready nodes in the confirmed context, install or update Argo CD, and optionally configure GitOps repository access from --manifest."],
               ["Requirements", "Requires kubectl, Helm and Git to be available in PATH."],
               ["Repository credentials", "For HTTPS use OPSD_ARGOCD_REPO_USERNAME and OPSD_ARGOCD_REPO_PASSWORD; for SSH use OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY. Secrets are sent directly to Kubernetes and are never written to generated files."],
               ["Module source", "Reads the Argo CD module from modules-kubernetes at main by default; override with OPSD_MODULES_KUBERNETES_REF."],
-              ["Repeat runs", "Safe to rerun on a bootstrapped cluster."]
+              ["Repeat runs", "Confirm the target on every run. Bootstrap can update the chart and repository Secret."]
             ]
           ]
         ]

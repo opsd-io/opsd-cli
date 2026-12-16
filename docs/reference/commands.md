@@ -22,8 +22,31 @@ Use `opsd help <command>` for syntax in your installed version. From a source ch
 - `verify` checks a manifest, plan, or lifecycle snapshot against OPSd rules.
 - `render` generates the final OpenTofu handoff from a valid manifest. For a Kubernetes manifest, `--include-platform` also renders enabled Helm charts from the local, pinned chart cache.
 - `modules sync <manifest>` explicitly materializes the pinned DigitalOcean and Kubernetes module repositories under `modules/`, records their immutable commits and chart digests in `opsd.lock.yaml`, and caches the pinned Helm archives. Use `--update` to intentionally resolve and replace pins; local edits to managed module trees must be resolved first.
-- `bootstrap` waits for the active Kubernetes context to be ready, then installs the pinned Argo CD chart described by the `modules-kubernetes` module. Pass `--manifest <path>` to configure the GitOps repository from the manifest. For private HTTPS repositories, supply `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`; for SSH repositories, supply `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Credentials are applied directly to the cluster as an Argo CD repository Secret and are not written to generated files. It requires `kubectl`, Helm and Git in `PATH`, and can be rerun. The module source defaults to `main`; set `OPSD_MODULES_KUBERNETES_REF` to use another branch, tag or commit.
+- `bootstrap` [confirms the target context](#choose-the-bootstrap-target), waits for Ready nodes and installs the pinned Argo CD chart described by the `modules-kubernetes` module. Pass `--manifest <path>` to configure the GitOps repository from the manifest. For private HTTPS repositories, supply `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`; for SSH repositories, supply `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Credentials are applied directly to the cluster as an Argo CD repository Secret and are not written to generated files. It requires `kubectl`, Helm and Git in `PATH`, and can be rerun. The module source defaults to `main`; set `OPSD_MODULES_KUBERNETES_REF` to use another branch, tag or commit.
 - `export` packages a rendered handoff into a portable exit pack.
+
+### Choose the bootstrap target
+
+Bootstrap changes a live cluster. Stop after rendering for the local preview.
+For a deployment, use an isolated kubeconfig and check the cluster and account
+against the deployment record. Remove any `HELM_KUBEAPISERVER` override.
+
+With CLI 0.4.0, run `opsd bootstrap --manifest demo.yaml` in a terminal.
+Read the context name and type it exactly to proceed. Enter cancels. To
+upgrade scripts from 0.3.0, pass a reviewed context name explicitly.
+Set `EXPECTED_CONTEXT` from deployment configuration, never by accepting
+whatever `kubectl config current-context` prints.
+
+```bash
+opsd bootstrap --context "${EXPECTED_CONTEXT:?Set the reviewed Kubernetes context}" --manifest demo.yaml
+```
+
+An explicit match authorizes the operation without a prompt. A missing
+noninteractive target or a mismatch stops before any cluster writes.
+The CLI pins that name for readiness checks, Helm and the repository Secret.
+Keep the kubeconfig and its context definitions stable during deployment.
+The `--manifest` option selects repository settings and chart values.
+It does not select a cluster.
 
 ### Check platform coverage
 
