@@ -39,7 +39,9 @@ module OPSd
         summary.puts "### Release qualification", "", "- CLI `#{cli}`", "- DigitalOcean modules `#{tag}` at `#{pin['modules']}`",
                      "- Integration tests `#{tests}`", "- OpenTofu `#{pin['tofu_version']}`", "- Managed policies `#{pin['policy_version']}`"
       end
-      if ENV.fetch("GITHUB_RUN_ATTEMPT") != "1"
+      initial = first_execution?(cli)
+      unless initial
+        command("gh", "run", "download", ENV.fetch("GITHUB_RUN_ID"), "--name", "release-pair", "--dir", record.dirname.to_s)
         unless record.file? && JSON.parse(record.read) == pin
           raise "Release pair changed or unavailable. Start a new qualification run on the release PR."
         end
@@ -47,13 +49,27 @@ module OPSd
 
       verify_lifecycle(pin)
       verify_default(pin)
-      record.write(JSON.pretty_generate(pin))
+      record.write(JSON.pretty_generate(pin)) if initial
       File.open(ENV.fetch("GITHUB_OUTPUT"), "a") do |output|
-        output.puts "modules-sha=#{pin.fetch('modules')}", "tests-sha=#{tests}"
+        output.puts "record-pair=#{initial}", "modules-sha=#{pin.fetch('modules')}", "tests-sha=#{tests}"
       end
     end
 
     private
+
+    # Approving a bot PR can advance the attempt counter before any job has run.
+    # A missing artifact alone is never evidence that this is the first execution.
+    def first_execution?(cli)
+      attempt = ENV.fetch("GITHUB_RUN_ATTEMPT")
+      return true if attempt == "1"
+      return false unless attempt == "2"
+
+      path = "repos/#{ENV.fetch('GITHUB_REPOSITORY')}/actions/runs/#{ENV.fetch('GITHUB_RUN_ID')}/attempts/1"
+      previous = JSON.parse(command("gh", "api", path))
+      return false unless previous.fetch("conclusion") == "action_required" && previous.fetch("head_sha") == cli
+
+      JSON.parse(command("gh", "api", "#{path}/jobs")).fetch("total_count") == 0
+    end
 
     def resolve_tag(ref, listing)
       refs = listing.lines.to_h do |line|
