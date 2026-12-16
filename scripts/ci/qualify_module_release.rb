@@ -23,18 +23,21 @@ module OPSd
       cli = ENV.fetch("HEAD_SHA")
       raise "Checkout does not match the release PR head" unless SHA.match?(cli) && command("git", "rev-parse", "HEAD") == cli
 
+      tests = command("gh", "api", "repos/opsd-io/integration-tests/commits/main", "--jq", ".sha")
+      raise "Cannot resolve the integration test revision" unless SHA.match?(tests)
+
       tag = command("gh", "api", "repos/#{REPOSITORY}/releases/latest", "--jq", ".tag_name")
       raise "Expected a published stable DigitalOcean modules release, got #{tag.inspect}" unless /\Av\d+\.\d+\.\d+\z/.match?(tag)
 
       ref = "refs/tags/#{tag}"
       refs = command("git", "ls-remote", "--tags", URL, ref, "#{ref}^{}")
-      pin = { "cli" => cli, "tag" => tag, "modules" => resolve_tag(ref, refs),
+      pin = { "cli" => cli, "tests" => tests, "tag" => tag, "modules" => resolve_tag(ref, refs),
               "tofu_version" => JSON.parse(command("tofu", "version", "-json")).fetch("terraform_version"),
               "policy_version" => POLICY_VERSION }
       record = Pathname(ENV.fetch("RUNNER_TEMP")).join("release-pair.json")
       File.open(ENV.fetch("GITHUB_STEP_SUMMARY"), "a") do |summary|
         summary.puts "### Release qualification", "", "- CLI `#{cli}`", "- DigitalOcean modules `#{tag}` at `#{pin['modules']}`",
-                     "- OpenTofu `#{pin['tofu_version']}`", "- Managed policies `#{pin['policy_version']}`"
+                     "- Integration tests `#{tests}`", "- OpenTofu `#{pin['tofu_version']}`", "- Managed policies `#{pin['policy_version']}`"
       end
       if ENV.fetch("GITHUB_RUN_ATTEMPT") != "1"
         unless record.file? && JSON.parse(record.read) == pin
@@ -45,7 +48,9 @@ module OPSd
       verify_lifecycle(pin)
       verify_default(pin)
       record.write(JSON.pretty_generate(pin))
-      File.open(ENV.fetch("GITHUB_OUTPUT"), "a") { |output| output.puts "modules-sha=#{pin.fetch('modules')}" }
+      File.open(ENV.fetch("GITHUB_OUTPUT"), "a") do |output|
+        output.puts "modules-sha=#{pin.fetch('modules')}", "tests-sha=#{tests}"
+      end
     end
 
     private

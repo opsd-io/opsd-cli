@@ -6,6 +6,7 @@ require_relative "../scripts/ci/qualify_module_release"
 class ModuleReleaseQualificationTest < Minitest::Test
   CLI = "a" * 40
   COMMIT = "b" * 40
+  TESTS = "f" * 40
   REF = "refs/tags/v0.3.0"
 
   def setup
@@ -27,10 +28,10 @@ class ModuleReleaseQualificationTest < Minitest::Test
 
   def test_annotated_tag_and_retry_preserve_the_pair
     run_check(listing: "#{'c' * 40} #{REF}\n#{COMMIT} #{REF}^{}")
-    assert_equal({ "cli" => CLI, "tag" => "v0.3.0", "modules" => COMMIT,
+    assert_equal({ "cli" => CLI, "tests" => TESTS, "tag" => "v0.3.0", "modules" => COMMIT,
                    "tofu_version" => "1.12.6", "policy_version" => "2" }, JSON.parse(@record.read))
-    [CLI, COMMIT, "v0.3.0", "1.12.6", "Managed policies `2`"].each { |value| assert_includes @summary.read, value }
-    assert_equal "modules-sha=#{COMMIT}\n", @outputs.read
+    [CLI, COMMIT, TESTS, "v0.3.0", "1.12.6", "Managed policies `2`"].each { |value| assert_includes @summary.read, value }
+    assert_equal "modules-sha=#{COMMIT}\ntests-sha=#{TESTS}\n", @outputs.read
     ENV["GITHUB_RUN_ATTEMPT"] = "2"
     run_check
     @outputs.unlink
@@ -83,6 +84,16 @@ class ModuleReleaseQualificationTest < Minitest::Test
     refute @record.exist?
   end
 
+  def test_unresolved_or_changed_test_revision_blocks_dispatch
+    assert_match(/test revision/, assert_raises(RuntimeError) { run_check(tests: "main") }.message)
+    refute @record.exist?
+    run_check
+    ENV["GITHUB_RUN_ATTEMPT"] = "2"
+    @outputs.unlink
+    assert_match(/new qualification/, assert_raises(RuntimeError) { run_check(tests: "e" * 40) }.message)
+    refute @outputs.exist?
+  end
+
   def test_retry_rejects_a_changed_tool_version
     run_check
     ENV["GITHUB_RUN_ATTEMPT"] = "2"
@@ -93,7 +104,7 @@ class ModuleReleaseQualificationTest < Minitest::Test
 
   private
 
-  def run_check(tag: "v0.3.0", listing: "#{COMMIT} #{REF}", rendered: COMMIT, tofu: "1.12.6")
+  def run_check(tests: TESTS, tag: "v0.3.0", listing: "#{COMMIT} #{REF}", rendered: COMMIT, tofu: "1.12.6")
     fake = lambda do |*args, **options|
       case args.first
       when "git"
@@ -102,7 +113,7 @@ class ModuleReleaseQualificationTest < Minitest::Test
         assert_equal %w[tofu version -json], args
         JSON.generate("terraform_version" => tofu)
       when "gh"
-        tag
+        args[2] == "repos/opsd-io/integration-tests/commits/main" ? tests : tag
       else
         assert options.fetch(:unsetenv_others)
         refute args.first.keys.any? { |key| key.start_with?("OPSD_MODULES_") }

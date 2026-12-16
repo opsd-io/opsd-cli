@@ -38,6 +38,47 @@ Use this sequence for a normal versioned release:
 9. [Review the published developer journey](#review-the-published-developer-journey).
 10. Mirror any important release note on the website if public-facing messaging needs to stay aligned.
 
+## Recover a stale release PR
+
+The release maintainer checks the current PR head before approving any cloud
+run. Release Please runs on pushes to `main` after MCP qualification. A
+successful run can leave the PR unchanged when the release notes and version
+are unchanged. Inspect the Release Please job and compare commits directly.
+
+```bash
+pr=267
+repo=opsd-io/opsd-cli
+head=$(gh pr view "$pr" -R "$repo" --json headRefOid --jq .headRefOid)
+gh api "repos/$repo/compare/main...$head" --jq '{base: .base_commit.sha, behind: .behind_by}'
+gh run list -R "$repo" --commit "$head" --event pull_request --json name,headSha,status,conclusion,url
+gh pr checks "$pr" -R "$repo" --required
+```
+
+Use the active release PR number. If it is behind, finish the planned fixes
+on `main` and let Release Please refresh the PR. If it still omits commits,
+use GitHub's **Update branch** on the release PR after reviewing the diff.
+Resolve conflicts through the release maintainer. Check that the version
+and changelog still match the release, then repeat the comparison on the new
+head. Reopening an old head only repeats qualification of that old commit.
+
+For `action_required` with zero jobs, inspect the merge box on the PR
+and open the matching Actions run. [GitHub requires approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
+for pull request workflows triggered by a bot creating or updating the PR
+with `GITHUB_TOKEN`. A maintainer with write access reviews the actor, code,
+workflow and target SHA before selecting **Approve workflows to run** for
+the refreshed candidate. If no approval is available, check the Actions
+policy and run notice with the repository administrator. Never substitute
+an exemption, skipped job or successful `main` run for release evidence.
+
+Before tagging, link the exact PR head, main comparison, required checks and
+the website's `verify:release-rehearsal` job for that head. Check the
+`release-pair` artifact against the integration run summary. Record the test
+commit, compatibility file, engine versions, first failing phase, normal
+destroy, recovery destroy and inventory audit for each engine. A smoke run
+with only OpenTofu cannot resolve a failed Terraform lifecycle. If an audit
+is missing, verify the run-owned inventory before authorizing a repeat.
+Keep the PR open until a separate release decision.
+
 ## Qualify the CLI and DigitalOcean modules together
 
 The release and ordinary PR checks use the same GitHub App. Set the
@@ -53,7 +94,7 @@ module override or cloud credentials. The initialized manifest, workspace
 lock and rendered lock must agree with the published repository, tag and
 commit before private integration can start.
 
-Review the CLI SHA, module tag and module SHA, installed OpenTofu version
+Review the CLI SHA, integration test SHA, module tag and module SHA, installed OpenTofu version
 and managed policy version in the run summary. The candidate lifecycle
 contract must list all three component versions as supported. A deprecated
 component can produce a warning during local review but blocks a new release.
@@ -61,7 +102,7 @@ If a new module tag or tool version is unlisted, verify it with the DOKS
 workflow and review the exact entry in `docs/contract.yaml` before retrying.
 Keep the OpenTofu pin aligned with `.tool-versions`. The
 `release-pair` artifact records those inputs. A retry of the full workflow
-checks that the pair still matches. Retrying only a failed dispatch reuses
+checks that the pair and test revision still match. Retrying only a failed dispatch reuses
 the successful verification job's outputs. If the artifact is missing or
 the pair has changed, start a new qualification by reopening the release PR
 or updating its head and approve the new run. Never substitute a branch
@@ -71,8 +112,9 @@ for a missing release. Requalify after publishing newer modules.
 
 Before tagging, check the candidate with the release qualification above.
 Run the following checks on guide changes and again after publishing the
-bundle and rebuilding the website. The smoke test downloads the release
-named in the examples. It cannot certify an unpublished candidate.
+bundle and rebuilding the website. The smoke test checks the source examples for `GUIDE_VERSION`, then
+downloads and exercises the published `VERSION`. The two versions may differ
+before tagging. This test cannot certify an unpublished candidate.
 
 ### Check the commands
 
@@ -88,7 +130,7 @@ ruby scripts/ci/quickstart_smoke.rb --platform
 1. Check the printed CLI version, module tag and commit against the release
    under review. When moving the examples forward, review the installer
    checksum, both module pins, expected file changes and validation counts
-   together. Keep the existing examples until their replacement is downloadable.
+   together. Keep the runtime smoke pinned until the replacement is downloadable.
 2. Check that the README, Setup and Quickstart produce the same starter.
    Compare `main.tf`, `variables.tf`, `outputs.tf` and `opsd.auto.tfvars`.
    The worker change should affect only `node_count` in the variables file.
@@ -97,7 +139,7 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    configuration and replace module tags with commit hashes in `main.tf`.
    Validate the extracted project without OPSd. The plan checks use synthetic
    creation and deletion records. Never supply a customer plan.
-3. Check the [expected counts for the workspace filesystem](../getting-started/setup.md#check-offline-validation-coverage).
+3. Check the [published 0.3.0 counts for the workspace filesystem](https://opsd.io/docs/releases/0.3.0/setup#check-offline-validation-coverage).
    The smoke test checks the published CLI result and independently revalidates
    the rendered files with lowercase chart schema names outside the CLI cache.
    On CLI 0.3.0, offline Gateway

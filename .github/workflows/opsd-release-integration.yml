@@ -28,6 +28,7 @@ jobs:
       actions: read
     outputs:
       modules-sha: ${{ steps.verify.outputs.modules-sha }}
+      tests-sha: ${{ steps.verify.outputs.tests-sha }}
     steps:
       # Run the candidate on a separate runner without the dispatcher's App credentials.
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -82,13 +83,28 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       REQUEST_ID: ${{ github.repository }}-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.event.pull_request.head.sha }}
     steps:
-      - name: Require a verified module commit
+      - name: Require verified module and test commits
         env:
           PAIR_STATUS: ${{ needs.release-pair.result }}
           MODULES_SHA: ${{ needs.release-pair.outputs.modules-sha }}
+          TESTS_SHA: ${{ needs.release-pair.outputs.tests-sha }}
         run: |
-          if [[ "$PAIR_STATUS" != success || ! "$MODULES_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Published DigitalOcean module verification failed. No qualification was dispatched."
+          if [[ "$PAIR_STATUS" != success || ! "$MODULES_SHA" =~ ^[0-9a-f]{40}$ || ! "$TESTS_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Module or test revision verification failed. No qualification was dispatched."
+            exit 1
+          fi
+
+      # This also runs when a maintainer retries just the failed dispatch job.
+      - name: Check that the release head includes main before private integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          comparison="repos/$GITHUB_REPOSITORY/compare/main...$HEAD_SHA"
+          result="$(gh api "$comparison" --jq '[.base_commit.sha, .behind_by] | @tsv')"
+          read -r base behind <<< "$result"
+          echo "CLI $HEAD_SHA compared with main $base (behind: $behind)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ || "$behind" != 0 ]]; then
+            echo "::error::Release head must include main. Refresh the release PR before qualification."
             exit 1
           fi
 
@@ -129,6 +145,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           CHECK_ID: ${{ steps.release-check.outputs.id }}
           MODULES_SHA: ${{ needs.release-pair.outputs.modules-sha }}
+          TESTS_SHA: ${{ needs.release-pair.outputs.tests-sha }}
           RELEASE_TITLE: ${{ github.event.pull_request.title }}
         run: |
           request_id="$REQUEST_ID"
@@ -146,7 +163,7 @@ jobs:
             -f "inputs[cli-ref]=${{ github.event.pull_request.head.sha }}" \
             -f "inputs[modules-ref]=$MODULES_SHA" \
             -f "inputs[integration-tests-repository]=opsd-io/integration-tests" \
-            -f "inputs[integration-tests-ref]=main" \
+            -f "inputs[integration-tests-ref]=$TESTS_SHA" \
             -f "inputs[release-integration]=true" \
             -f "inputs[release-component]=cli" \
             --jq ".workflow_run_id")"
