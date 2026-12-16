@@ -101,8 +101,13 @@ component can produce a warning during local review but blocks a new release.
 If a new module tag or tool version is unlisted, verify it with the DOKS
 workflow and review the exact entry in `docs/contract.yaml` before retrying.
 Keep the OpenTofu pin aligned with `.tool-versions`. The
-`release-pair` artifact records those inputs. A retry of the full workflow
-checks that the pair and test revision still match. Retrying only a failed dispatch reuses
+`release-pair` artifact records those inputs on the first execution.
+GitHub can label the first approved execution as attempt 2. It creates the
+artifact only if attempt 1 reported `action_required` for the same PR head
+and ran zero jobs. If the attempt history cannot be read, qualification stops.
+
+A full retry after execution must recover the original artifact and verify
+that the pair and test revision still match. Retrying only a failed dispatch reuses
 the successful verification job's outputs. If the artifact is missing or
 the pair has changed, start a new qualification by reopening the release PR
 or updating its head and approve the new run. Never substitute a branch

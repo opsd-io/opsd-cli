@@ -15,7 +15,9 @@ class ModuleReleaseQualificationTest < Minitest::Test
     @outputs = @dir.join("outputs")
     @record = @dir.join("release-pair.json")
     @summary = @dir.join("summary")
-    @vars = { "HEAD_SHA" => CLI, "GITHUB_RUN_ATTEMPT" => "1", "RUNNER_TEMP" => @dir.to_s,
+    @downloads = 0
+    @vars = { "GITHUB_REPOSITORY" => "opsd-io/opsd-cli", "GITHUB_RUN_ID" => "123",
+              "HEAD_SHA" => CLI, "GITHUB_RUN_ATTEMPT" => "1", "RUNNER_TEMP" => @dir.to_s,
               "GITHUB_OUTPUT" => @outputs.to_s, "GITHUB_STEP_SUMMARY" => @summary.to_s }
     @previous = @vars.keys.to_h { |key| [key, ENV[key]] }
     ENV.update(@vars)
@@ -31,12 +33,43 @@ class ModuleReleaseQualificationTest < Minitest::Test
     assert_equal({ "cli" => CLI, "tests" => TESTS, "tag" => "v0.3.0", "modules" => COMMIT,
                    "tofu_version" => "1.12.6", "policy_version" => "2" }, JSON.parse(@record.read))
     [CLI, COMMIT, TESTS, "v0.3.0", "1.12.6", "Managed policies `2`"].each { |value| assert_includes @summary.read, value }
-    assert_equal "modules-sha=#{COMMIT}\ntests-sha=#{TESTS}\n", @outputs.read
+    assert_equal "record-pair=true\nmodules-sha=#{COMMIT}\ntests-sha=#{TESTS}\n", @outputs.read
     ENV["GITHUB_RUN_ATTEMPT"] = "2"
     run_check
     @outputs.unlink
     assert_match(/new qualification/, assert_raises(RuntimeError) { run_check(listing: "#{'e' * 40} #{REF}") }.message)
     refute @outputs.exist?
+  end
+
+  def test_approval_after_zero_jobs_creates_the_first_pair_and_subsequent_retries_reuse_it
+    ENV["GITHUB_RUN_ATTEMPT"] = "2"
+    run_check(previous: "action_required")
+    assert_equal 0, @downloads
+    assert_equal CLI, JSON.parse(@record.read).fetch("cli")
+    assert_includes @outputs.read, "record-pair=true"
+    @outputs.unlink
+    ENV["GITHUB_RUN_ATTEMPT"] = "3"
+    run_check(previous: "action_required")
+    assert_equal 1, @downloads
+    assert_includes @outputs.read, "record-pair=false"
+    @outputs.unlink
+    assert_raises(RuntimeError) { run_check(tests: "d" * 40) }
+    refute @outputs.exist?
+  end
+
+  def test_approval_with_a_prior_job_or_another_head_cannot_create_a_new_pair
+    ENV["GITHUB_RUN_ATTEMPT"] = "2"
+    assert_raises(RuntimeError) { run_check(previous: "action_required", jobs: 1) }
+    assert_raises(RuntimeError) { run_check(previous: "action_required", head: "e" * 40) }
+    refute @outputs.exist?
+    refute @record.exist?
+  end
+
+  def test_unavailable_attempt_history_does_not_authorize_a_new_pair
+    ENV["GITHUB_RUN_ATTEMPT"] = "2"
+    assert_raises(RuntimeError) { run_check(previous: :unavailable) }
+    refute @outputs.exist?
+    refute @record.exist?
   end
 
   def test_never_falls_back_to_main_or_an_unpublished_tag
@@ -104,7 +137,8 @@ class ModuleReleaseQualificationTest < Minitest::Test
 
   private
 
-  def run_check(tests: TESTS, tag: "v0.3.0", listing: "#{COMMIT} #{REF}", rendered: COMMIT, tofu: "1.12.6")
+  def run_check(tests: TESTS, tag: "v0.3.0", listing: "#{COMMIT} #{REF}", rendered: COMMIT, tofu: "1.12.6",
+                previous: "success", jobs: 0, head: CLI)
     fake = lambda do |*args, **options|
       case args.first
       when "git"
@@ -113,7 +147,20 @@ class ModuleReleaseQualificationTest < Minitest::Test
         assert_equal %w[tofu version -json], args
         JSON.generate("terraform_version" => tofu)
       when "gh"
-        args[2] == "repos/opsd-io/integration-tests/commits/main" ? tests : tag
+        case args[2]
+        when "repos/opsd-io/integration-tests/commits/main" then tests
+        when "repos/opsd-io/modules-digitalocean/releases/latest" then tag
+        when "repos/opsd-io/opsd-cli/actions/runs/123/attempts/1"
+          raise "Attempt history unavailable" if previous == :unavailable
+          JSON.generate("conclusion" => previous, "head_sha" => head)
+        when "repos/opsd-io/opsd-cli/actions/runs/123/attempts/1/jobs"
+          JSON.generate("total_count" => jobs)
+        when "download"
+          assert_equal ["gh", "run", "download", "123", "--name", "release-pair", "--dir", @dir.to_s], args
+          @downloads += 1
+        else
+          flunk "Unexpected gh command: #{args.inspect}"
+        end
       else
         assert options.fetch(:unsetenv_others)
         refute args.first.keys.any? { |key| key.start_with?("OPSD_MODULES_") }
