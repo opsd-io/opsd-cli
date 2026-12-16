@@ -14,6 +14,23 @@
 
 - None yet.
 
+## [0.4.0](https://github.com/opsd-io/opsd-cli/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* **cli:** validate Kubernetes module values before Helm ([#269](https://github.com/opsd-io/opsd-cli/issues/269)) ([41f69fe](https://github.com/opsd-io/opsd-cli/commit/41f69fefa92fb2decd44026684fc37b9ec1af51d))
+
+
+### Bug Fixes
+
+* **ci:** handle approval before the first release qualification job ([#293](https://github.com/opsd-io/opsd-cli/issues/293)) ([401d471](https://github.com/opsd-io/opsd-cli/commit/401d471885993ccca6745a93763bf47edff8bf35))
+* **cli:** align lifecycle verification with qualified DOKS versions ([#275](https://github.com/opsd-io/opsd-cli/issues/275)) ([f89e517](https://github.com/opsd-io/opsd-cli/commit/f89e517e7d14d2ee5f0a54a7fa3a2477af18deb1))
+* **cli:** confirm the bootstrap target and clarify the local DOKS preview ([#292](https://github.com/opsd-io/opsd-cli/issues/292)) ([380d2e2](https://github.com/opsd-io/opsd-cli/commit/380d2e2027bf9cdb25c430b149ba6009188b87ca))
+* **cli:** enforce DOKS capabilities and render worker scaling ([#266](https://github.com/opsd-io/opsd-cli/issues/266)) ([fd80170](https://github.com/opsd-io/opsd-cli/commit/fd80170fb35ee3b56edcd1ced6106c9762ee125e))
+* **release:** check candidate freshness and align the 0.4.0 guides ([#291](https://github.com/opsd-io/opsd-cli/issues/291)) ([a3fd909](https://github.com/opsd-io/opsd-cli/commit/a3fd909cdd0367f1841f2d8910871c59ceb3d68a))
+* **release:** pin DigitalOcean modules for CLI qualification ([#268](https://github.com/opsd-io/opsd-cli/issues/268)) ([a01cf01](https://github.com/opsd-io/opsd-cli/commit/a01cf0127d5af4dcccb07af85d9b94bf4a181b6d))
+
 ## [0.3.0](https://github.com/opsd-io/opsd-cli/compare/v0.2.1...v0.3.0) (2026-12-14)
 
 
