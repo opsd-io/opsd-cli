@@ -5,12 +5,15 @@ and hand the files to your team. You can try it without a cloud account,
 a running cluster or an application image.
 
 [Check DOKS capabilities](https://opsd.io/supported-paths#capabilities)
-and [estimate the cost of the example](https://opsd.io/docs/releases/0.3.0/doks-evaluation#worker-costs)
+and [estimate the cost of the example](https://opsd.io/docs/doks-evaluation#worker-costs)
 before you grant cloud access.
 
 ## Quick start
 
-[Install the CLI](./docs/getting-started/install.md) and open a new Bash or
+The [Setup](./docs/getting-started/setup.md) and [Quickstart](./docs/getting-started/quickstart.md)
+in this checkout target CLI 0.4.0. For a released bundle, follow the version shown on the website.
+
+[Install the latest published CLI](https://opsd.io/docs/installation) and open a new Bash or
 Zsh session with Git on your PATH. This example pins the public DigitalOcean
 modules for the session. Close the terminal when you finish the example.
 Press Enter at all three prompts to accept DigitalOcean, **leave the API token
@@ -30,11 +33,11 @@ opsd render manifest demo.yaml --output live
 
 Stop at `Rendered stack: live`. Inspect `live/main.tf` for the project,
 `live/opsd.auto.tfvars` for the worker count and `live/opsd.lock.yaml` for
-the pinned module commit. Nothing has been provisioned.
+DigitalOcean `v0.3.0` at commit `43831065`. Nothing has been provisioned.
 
-Continue in the same workspace to [compare one worker with two](./docs/getting-started/quickstart.md#compare-one-worker-with-two)
+Continue in the same workspace to [compare one worker with two](https://opsd.io/docs/quickstart#compare-one-worker-with-two)
 and validate the exported project using OpenTofu without OPSd.
-See [Setup](./docs/getting-started/setup.md) for optional platform checks
+Use the [published Setup guide](https://opsd.io/docs/setup) for optional platform checks
 and the [manifest reference](./docs/manifest.md) for configuration.
 
 ## What OPSd generates

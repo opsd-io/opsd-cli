@@ -1,8 +1,10 @@
 # Install OPSd
 
 Use the portable bundle for **macOS on Apple silicon** or **Linux x86-64**.
-The Linux bundle for 0.3.0 needs **glibc 2.38 or newer**. Check with
-`getconf GNU_LIBC_VERSION`. The bundle includes Ruby. You need Git and
+Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
+0.4.0 and the checksum for your platform before starting. If the bundle is
+not yet available, use the [published installation guide](https://opsd.io/docs/installation)
+and its matching Quickstart instead. The bundle includes Ruby. You need Git and
 access to public GitHub repositories for the first preview.
 
 ## Install the release
@@ -12,7 +14,7 @@ Run this in a writable directory with curl, tar and a SHA-256 tool
 installs under `~/opsd` and configures your shell's PATH and completion.
 
 ```bash
-version=0.3.0
+version=0.4.0
 curl -fsSL "https://raw.githubusercontent.com/opsd-io/opsd-cli/v$version/scripts/install.sh" -o install-opsd.sh &&
   sh install-opsd.sh --version "$version"
 ```
@@ -25,7 +27,7 @@ Use Bash or Zsh for the examples below.
 opsd version
 ```
 
-Expect `0.3.0`. If another version appears, check `command -v opsd` and
+Expect `0.4.0`. If another version appears, check `command -v opsd` and
 activate the intended installation again. An extracted bundle also works
 directly via its absolute `bin/opsd` path. See [Setup](./setup.md).
 

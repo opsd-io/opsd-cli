@@ -12,7 +12,9 @@ require "yaml"
 # Match the examples before running these fixed commands. Never execute Markdown.
 class PublishedJourney
   ROOT = Pathname(__dir__).join("../..").realpath
+  # Published assets and candidate documentation advance independently.
   VERSION = "0.3.0"
+  GUIDE_VERSION = "0.4.0"
   INSTALLER_SHA = "09631a0cac99422103a0656d01e198776971ffaeb63b3f975b9918a9718c8f61"
   MODULE_TAG = "v0.3.0"
   MODULE_SHA = "43831065adb68e6a4464da1d7686e5fb89c974ae"
@@ -38,6 +40,11 @@ class PublishedJourney
     opsd validate manifest demo.yaml
     opsd render manifest demo.yaml --output live
   BASH
+  PUBLISHED_CHANGE = "sed 's/^      node_count: 1$/      node_count: 2/' demo.yaml > two-nodes.yaml"
+  GUIDE_CHANGE = <<~BASH.chomp
+    cp demo.yaml two-nodes.yaml
+    opsd scale compute-group two-nodes.yaml cluster --replicas 2
+  BASH
   PREVIEW = <<~BASH
     #{PROFILE.chomp}
     opsd list blueprints
@@ -46,7 +53,7 @@ class PublishedJourney
     grep -E 'node_(count|size|auto_scale)' live/opsd.auto.tfvars
     cat live/opsd.lock.yaml
     cd "$OPSD_WORKSPACE_ROOT"
-    sed 's/^      node_count: 1$/      node_count: 2/' demo.yaml > two-nodes.yaml
+    #{PUBLISHED_CHANGE}
     opsd validate manifest two-nodes.yaml
     opsd render manifest two-nodes.yaml --output two-nodes
     diff -u live/opsd.auto.tfvars two-nodes/opsd.auto.tfvars || test "$?" -eq 1
@@ -102,16 +109,17 @@ class PublishedJourney
 
   def check_examples
     @step = "Installation / download"
-    compare(INSTALL, examples("docs/getting-started/install.md").first.to_s)
+    compare(INSTALL.sub("version=#{VERSION}", "version=#{GUIDE_VERSION}"), examples("docs/getting-started/install.md").first.to_s)
     activation = 'source "$HOME/opsd/shell/bash/init.sh"'
     raise "missing #{activation}" unless ROOT.join("docs/getting-started/install.md").read.include?(activation)
 
     @step = "README / local preview"
     compare(PROFILE + FOUNDATION, examples("README.md").first.to_s)
     @step = "Quickstart / comparison and Exit Pack"
-    compare(PREVIEW + HANDOFF, examples("docs/getting-started/quickstart.md").join)
+    candidate = PREVIEW.sub(PUBLISHED_CHANGE, GUIDE_CHANGE)
+    compare(candidate + HANDOFF, examples("docs/getting-started/quickstart.md").join)
     guide = ROOT.join("docs/getting-started/quickstart.md").read
-    ["Install CLI #{VERSION}", "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`'].each do |text|
+    ["Install CLI #{GUIDE_VERSION}", "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`'].each do |text|
       raise "missing #{text}" unless guide.include?(text)
     end
     @step = "Setup / profile and render"

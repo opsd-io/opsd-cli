@@ -27,7 +27,7 @@ The workspace holds your files, profile selection in `.opsd/config`, caches
 and synchronized modules. Keep its absolute path separate from `OPSD_APP_ROOT`.
 For an existing Quickstart workspace, skip creation and return to it with
 `cd "$OPSD_WORKSPACE_ROOT"`. Otherwise start fresh with Git and network access.
-Use a fresh shell with CLI 0.3.0. The examples pin the public modules
+Use a fresh shell with CLI 0.4.0. The examples pin the public modules
 for this session. Close the shell when finished. At the prompts, accept
 DigitalOcean, leave the API token blank and accept `fra1`.
 
@@ -56,6 +56,8 @@ opsd validate manifest demo.yaml
 opsd render manifest demo.yaml --output live
 ```
 
+Check `live/opsd.lock.yaml` for CLI `0.4.0` and DigitalOcean modules
+`v0.3.0` at commit `43831065adb68e6a4464da1d7686e5fb89c974ae`.
 Inspect `live/main.tf` and `live/opsd.auto.tfvars`. The default manifest has a
 placeholder GitHub source. Layer directories may contain only README files.
 For a retry use a new output name such as `live-2` or `platform-2` and inspect
@@ -119,9 +121,8 @@ not passed a schema check.
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
-**Optional Gateway check.** Public HTTPS is unsupported offline in CLI 0.3.0.
-The online command below exits 0 but skips the Gateway. The offline command
-exits 1 even with a warm cache. To reproduce this separately, copy
+**Optional Gateway check.** CLI 0.4.0 includes the Gateway API v1.3.0
+schema. Validate online first, then repeat offline. Copy
 `platform-demo.yaml` to `gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
 `service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
 Merge the following into `spec.layers.infrastructure.components` for this
@@ -150,27 +151,20 @@ opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
 ```
 
-#### Expected results for CLI 0.3.0
+#### Expected results for CLI 0.4.0
 
-These counts apply to the pinned examples above with DigitalOcean modules
-`v0.3.0`, Kubernetes modules `e94e9f1`, Kubernetes schemas `1.33.0`,
-kubeconform `0.7.0`, Helm `4.3.0`, Terraform `1.15.7` and OpenTofu `1.12.6`.
-The workspace filesystem determines which row applies.
+For the pinned DigitalOcean v0.3.0 and Kubernetes `e94e9f1` examples with
+Kubernetes schemas 1.33.0, kubeconform 0.7.0, Helm 4.3.0, Terraform 1.15.7
+and OpenTofu 1.12.6, compare the online and warmed offline results.
 
-| CLI 0.3.0 workspace | Basic GitOps, online and offline | Public HTTPS, online |
+| Example | Expected in both modes | Skipped |
 | --- | --- | --- |
-| Case-sensitive (typical Linux) | 57 valid, 14 skipped | 101 valid, 24 skipped |
-| Case-insensitive (default macOS) | 68 valid, 3 skipped | 115 valid, 10 skipped |
+| Basic GitOps | 68 valid and 3 skipped | Argo CD CRD definitions |
+| Public HTTPS | 116 valid and 9 skipped | Argo CD and cert-manager CRD definitions |
 
-Both examples skip three Argo CD CRD definitions. HTTPS also skips six
-cert-manager CRD definitions and the Gateway. The CRDs supply schemas for
-instances even when kubeconform skips the definitions themselves.
-
-CLI 0.3.0 writes `Application-argoproj.io-v1alpha1.json` while kubeconform
-looks for `application-argoproj.io-v1alpha1.json`. On a case-sensitive
-filesystem this also skips 6 Applications and 5 AppProjects for basic GitOps.
-For HTTPS the extra skips are 7 Applications, 5 AppProjects, 1 Certificate
-and 1 ClusterIssuer.
+The skipped definitions still supply schemas for their instances. An
+unexpected skipped kind needs investigation. Confirm admission and controller
+behavior separately on the target cluster.
 
 #### Diagnose a failed or incomplete check
 
@@ -178,16 +172,8 @@ and 1 ClusterIssuer.
 | --- | --- |
 | `Offline validation cache is missing` or `Offline Kubernetes schema cache is missing` | Run `--platform` online with the same manifest and workspace to populate the provider or built-in schema cache. Retry offline. |
 | `Offline validation schema is missing` | Read the API version and kind in the error. For a chart resource, check that an enabled chart serves that CRD version with an OpenAPI schema. |
-| `gateway.networking.k8s.io/v1 Gateway` | DOKS provides this resource separately. Another online run cannot supply its schema in CLI 0.3.0. |
+| `gateway.networking.k8s.io/v1 Gateway` | Check the API version and the CLI installation. CLI 0.4.0 bundles this schema. |
 | Exit 0 with skipped resources | Review the skipped kinds before approving a deployment. In CI, fail the check if any required resource lacks validation. |
-
-For a local check that covers Gateway, use a build containing the
-[validator fixes](https://github.com/opsd-io/opsd-cli/blob/86e04b701f27dadd769613a85a45225d2bb3051e/lib/opsd/platform_validator.rb).
-This source revision uses lowercase chart schema filenames and bundles
-the Gateway API v1.3.0 schema. With these fixes, expect 68 valid and 3 skipped
-for basic GitOps and 116 valid and 9 skipped for HTTPS in both modes. Only
-the CRD definitions remain skipped. Schema checks cannot confirm cluster
-admission or controller behavior.
 
 ## 5. Connect Through MCP
 
@@ -216,7 +202,8 @@ and troubleshooting.
 
 The published CLI check runs the local preview and Exit Pack handoff in a
 fresh workspace. It checks the platform with empty caches, then repeats the
-validation offline. It also checks the documented Gateway failure on 0.3.0.
+validation offline. While 0.3.0 is the published test target, that run checks the
+[0.3.0 Gateway limitation](https://opsd.io/docs/releases/0.3.0/setup#check-offline-validation-coverage).
 
 When changing the setup guide, keep these checks in sync.
 
