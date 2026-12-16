@@ -16,7 +16,7 @@ module OPSd
     private
 
     COMPLETION_COMMANDS = Commands::ROOTS
-    FILE_COMMANDS = %w[validate render modules export diff].freeze
+    FILE_COMMANDS = %w[validate render modules export diff bootstrap].freeze
     COMPLETION_VALUES = {
       completion: %w[install bash zsh fish],
       config: %w[profile],
@@ -56,7 +56,7 @@ module OPSd
     end
 
     def file_command_subjects
-      (FILE_COMMANDS - ["diff"]).map do |root|
+      (FILE_COMMANDS - %w[diff bootstrap]).map do |root|
         "#{root}) _values 'subject' #{Commands.subjects(root).join(' ')} ;;"
       end.join("\n")
     end
@@ -81,6 +81,7 @@ module OPSd
             next unless flag
 
             value = arg["type"] == "boolean" ? "" : " -r -F"
+            value = " -r -f" if flag == "--context"
             lines << "complete -c #{command} -n '#{condition}' -l #{flag.delete_prefix('--')}#{value}"
           end
         end
@@ -169,7 +170,10 @@ module OPSd
               case "$command_name" in
                 #{file_command_cases}
               esac
-              if [[ "$prev" == --output || "$prev" == --manifest || ( $command_name == diff && $cword -eq 2 ) ]]; then
+              if [[ $command_name == bootstrap && "$prev" != --manifest ]]; then
+                COMPREPLY=()
+                if [[ "$prev" != --context ]]; then COMPREPLY=( $(compgen -W "$flags" -- "$cur") ); fi
+              elif [[ "$prev" == --output || "$prev" == --manifest || ( $command_name == diff && $cword -eq 2 ) ]]; then
                 local kind=file
                 if [[ $command_name == render || ( $command_name == diff && $prev != --manifest ) ]]; then kind=directory; fi
                 COMPREPLY=()
@@ -320,6 +324,7 @@ module OPSd
                 init) _values 'init subject' blueprint ;;
                 #{file_command_subjects}
                 diff) _files -/ ;;
+                bootstrap) compadd -- #{Commands.flags("bootstrap").join(" ")} ;;
                 verify) _values 'verify target' #{completion_values(:verify)} ;;
 
                 add) _values 'add target' #{completion_values(:add)} ;;
@@ -347,6 +352,13 @@ module OPSd
                   if (( CURRENT == 4 )); then
                     compadd -- $(_opsd_without_current "$line[CURRENT]" $(_opsd_profiles))
                   fi
+                  ;;
+                "bootstrap "*)
+                  case "$words[CURRENT-1]" in
+                    --manifest) _files ;;
+                    --context) _message 'Expected Kubernetes context' ;;
+                    *) compadd -- #{Commands.flags("bootstrap").join(" ")} ;;
+                  esac
                   ;;
                 "diff "*)
                   if [[ "$words[CURRENT-1]" == --manifest ]]; then _files; else compadd -- #{Commands.flags("diff").join(" ")}; fi

@@ -24,26 +24,30 @@ module OPSd
       OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY
     ].freeze
 
-    def initialize(stdout: $stdout, env: ENV)
+    def initialize(stdout: $stdout, stdin: $stdin, env: ENV)
+      @stdin = stdin
       @stdout = stdout
       @env = env
     end
 
-    def run(gitops_repository: nil, manifest: nil)
+    def run(gitops_repository: nil, manifest: nil, context: nil)
       repository_secret = build_gitops_repository_secret(gitops_repository)
+      if context.nil? && !(@stdin.tty? && @stdout.tty?)
+        raise "Noninteractive bootstrap requires --context <name> matching the active Kubernetes context."
+      end
+
       ensure_dependencies!
+      context = confirm_context(context)
       Dir.mktmpdir("opsd-bootstrap-") do |directory|
         @stdout.puts "Resolving the Argo CD module from modules-kubernetes..."
         archive, defaults_path = prepare_argocd(directory, manifest)
 
-        context = current_context
-        @stdout.puts "Using Kubernetes context: #{context}"
         @stdout.puts "Waiting for Kubernetes nodes to become Ready..."
         wait_for_cluster(context)
 
         @stdout.puts "Installing Argo CD chart..."
-        install_chart(archive, defaults_path)
-        apply_gitops_repository_secret(repository_secret) if repository_secret
+        install_chart(archive, defaults_path, context)
+        apply_gitops_repository_secret(repository_secret, context) if repository_secret
         @stdout.puts "Argo CD is ready in namespace #{ARGOCD_NAMESPACE}."
       end
     end
@@ -62,12 +66,32 @@ module OPSd
       raise "opsd bootstrap requires #{missing.join(', ')} to be installed and available in PATH."
     end
 
+    def confirm_context(expected)
+      if !@env["HELM_KUBEAPISERVER"].to_s.empty?
+        raise "Unset HELM_KUBEAPISERVER so Helm and kubectl use the same Kubernetes target."
+      end
+
+      active = current_context
+      @stdout.puts "Kubernetes context: #{active} (Argo CD namespace: #{ARGOCD_NAMESPACE})"
+      if expected
+        raise "Active Kubernetes context does not match --context. Bootstrap cancelled." unless expected == active
+      else
+        @stdout.print "Type the context name to install or update Argo CD, or press Enter to cancel: "
+        @stdout.flush
+        raise "Bootstrap cancelled. Context was not confirmed." unless @stdin.gets&.chomp == active
+      end
+
+      # A switch of current-context during readiness must not redirect later writes.
+      active
+    end
+
     def current_context
       stdout, stderr, status = capture("kubectl", "config", "current-context")
       raise command_error("Unable to read the current Kubernetes context", stdout, stderr) unless status.success?
 
-      context = stdout.strip
-      raise "No Kubernetes context is selected. Configure kubectl before running opsd bootstrap." if context.empty?
+      context = stdout.chomp
+      raise "No Kubernetes context is selected. Configure kubectl before running opsd bootstrap." if context.strip.empty?
+      raise "Invalid Kubernetes context name." if context.match?(/[[:cntrl:]]/) || context.start_with?("-")
 
       context
     end
@@ -78,7 +102,7 @@ module OPSd
 
       loop do
         stdout, stderr, status = capture(
-          "kubectl", "get", "nodes", "--output=name", "--request-timeout=5s"
+          "kubectl", "get", "nodes", "--output=name", "--request-timeout=5s", "--context", context
         )
 
         if status.success? && !stdout.strip.empty?
@@ -86,7 +110,7 @@ module OPSd
           raise timeout_error(last_error) unless remaining.positive?
 
           wait_stdout, wait_stderr, wait_status = capture(
-            "kubectl", "wait", "--for=condition=Ready", "--all", "nodes", "--timeout=#{remaining}s"
+            "kubectl", "wait", "--for=condition=Ready", "--all", "nodes", "--timeout=#{remaining}s", "--context", context
           )
           raise command_error("Kubernetes nodes did not become Ready", wait_stdout, wait_stderr) unless wait_status.success?
 
@@ -182,10 +206,10 @@ module OPSd
       raise "Argo CD chart digest mismatch: expected #{expected}, got #{actual}."
     end
 
-    def install_chart(archive, defaults_path)
+    def install_chart(archive, defaults_path, context)
       command = [
         "helm", "upgrade", "--install", ARGOCD_MODULE_ID, archive,
-        "--namespace", ARGOCD_NAMESPACE,
+        "--kube-context", context, "--namespace", ARGOCD_NAMESPACE,
         "--create-namespace",
         "--wait",
         "--timeout", "10m",
@@ -252,9 +276,9 @@ module OPSd
       }
     end
 
-    def apply_gitops_repository_secret(secret)
+    def apply_gitops_repository_secret(secret, context)
       _stdout, _stderr, status = capture(
-        "kubectl", "apply", "--namespace", ARGOCD_NAMESPACE, "--filename", "-",
+        "kubectl", "apply", "--namespace", ARGOCD_NAMESPACE, "--filename", "-", "--context", context,
         stdin_data: YAML.dump(secret)
       )
       unless status.success?

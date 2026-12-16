@@ -17,7 +17,7 @@ class CommandsTest < Minitest::Test
       assert_equal OPSd::Commands::DEFINITIONS.fetch(path).map(&:last), args
     end
     scripts = %w[bash zsh fish].to_h { |name| [name, OPSd::ShellCompletion.new.script(name)] }
-    %w[validate render modules diff].each do |root|
+    %w[validate render modules diff bootstrap].each do |root|
       help, = capture_io { OPSd::CLI.run(["help", root]) }
       path = [root, OPSd::Commands.subjects(root).first].compact.join(" ")
       OPSd::Commands.flags(path).each do |flag|
@@ -59,6 +59,8 @@ class CommandsTest < Minitest::Test
     Dir.mktmpdir do |dir|
       Dir.mkdir(File.join(dir, "test dir"))
       out, err, status = Open3.capture3("bash", chdir: dir, stdin_data: script + <<~'BASH')
+        COMP_WORDS=(opsd bootstrap --con); COMP_CWORD=2; _opsd
+        printf '%s\n' "${COMPREPLY[@]}"
         COMP_WORDS=(opsd validate mo); COMP_CWORD=2; _opsd
         printf '%s\n' "${COMPREPLY[@]}"
         COMP_WORDS=(opsd render manifest demo.yaml --in); COMP_CWORD=4; _opsd
@@ -67,7 +69,7 @@ class CommandsTest < Minitest::Test
         printf '%s\n' "${COMPREPLY[@]}"
       BASH
       assert status.success?, err
-      assert_equal ["module", "--include-platform", "test dir"], out.lines.map(&:chomp)
+      assert_equal ["--context", "module", "--include-platform", "test dir"], out.lines.map(&:chomp)
     end
   end
 end

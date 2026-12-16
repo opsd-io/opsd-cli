@@ -14,8 +14,8 @@ for the assumptions behind this configuration.
 
 ## 1. Choose a workspace and profile
 
-Run these blocks in one Bash or Zsh session. The CLI may offer to create
-a token or suggest a cloud plan. Skip those steps throughout the preview.
+Run these blocks in one Bash or Zsh session. Local validation, rendering
+and export work without a DigitalOcean API token or Kubernetes access.
 The temporary directory keeps this exercise separate from your projects.
 At the three prompts press
 Enter to accept `digitalocean`, **leave the API token blank** and accept `fra1`.
@@ -58,8 +58,13 @@ cat live/opsd.lock.yaml
 ```
 
 **The preview is complete.** Stop here if you only want to inspect the files.
-Nothing has been provisioned. Skip the plan, apply and bootstrap suggestions
-printed by the CLI. Under `$OPSD_WORKSPACE_ROOT`, `demo.yaml` is your input,
+Look for `Local preview complete`. Nothing has been provisioned.
+The first apply can create billable resources. For a real deployment, use
+a durable workspace, protect state, supply credentials and review the plan
+and costs. Confirm the target Kubernetes context before installing Argo CD.
+See the [deployment walkthrough](https://opsd.io/docs/releases/0.4.0/kubernetes-deployment).
+
+Under `$OPSD_WORKSPACE_ROOT`, `demo.yaml` is your input,
 `live/main.tf` describes the infrastructure and `live/opsd.lock.yaml` records
 the module release and full commit under `provider_modules`. Keep the adjacent
 `opsd.lock.yaml` with the source manifest. Check these values for the 0.4.0 example.
@@ -93,6 +98,9 @@ opsd render manifest two-nodes.yaml --output two-nodes
 diff -u live/opsd.auto.tfvars two-nodes/opsd.auto.tfvars || test "$?" -eq 1
 ```
 
+The original `demo.yaml` still describes one worker. On the copy, both
+`replicas` and `config.node_count` should be 2. If validation reports a
+count mismatch, stop and check the CLI version, group ID and both fields.
 Expect one changed line in the variables file.
 
 ```diff

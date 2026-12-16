@@ -141,10 +141,15 @@ module OPSd
           hint: nil
         )
 
+        token_hint = if profile["token"].to_s.empty?
+                       "Press Enter to leave the token blank for local validation and rendering."
+                     else
+                       "Press Enter to keep the existing token."
+                     end
         answers["token"] = prompt_profile_field(
           "API token",
           default: nil,
-          hint: "Create it here: https://cloud.digitalocean.com/account/api/tokens"
+          hint: token_hint
         )
 
         answers["region"] = prompt_profile_field(

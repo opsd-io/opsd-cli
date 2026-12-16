@@ -10,7 +10,7 @@ applications and are not installed by this foundation stack yet.
 
 ## Required variables
 
-- `digitalocean_token` (required)
+- `digitalocean_token` (required for deployment only)
 
 ## VPC modes
 
@@ -35,7 +35,14 @@ Enable either profile in the manifest to generate its Gateway under
 external Network Load Balancer; the private Gateway requests an internal load
 balancer. No Gateway or Load Balancer is created when both profiles are off.
 
-## Review a local plan
+## Stop after the local preview
+
+Inspect `main.tf`, `opsd.auto.tfvars` and `opsd.lock.yaml`. Rendering these
+files creates no cloud resources. For deployment, use a durable workspace
+and protect the state. Applying a plan can create billable resources.
+Verify the target Kubernetes context before installing anything on the cluster.
+
+## Review a deployment plan
 
 Supply the DigitalOcean token through `TF_VAR_digitalocean_token`. Keep the
 plan and its JSON representation private. Both may contain sensitive data.
