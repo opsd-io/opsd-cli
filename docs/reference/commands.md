@@ -2,6 +2,12 @@
 
 Use `opsd help <command>` for syntax in your installed version. From a source checkout, use `bin/opsd` instead of `opsd`.
 
+In scripts, pass a nonempty file path to `verify config`, `verify plan`,
+`verify lifecycle`, `validate manifest`, `render manifest` and `export exit-pack`.
+A missing path or missing `--output` value returns a nonzero exit code and
+writes a diagnostic to stderr. Prefix a path starting with a dash with `./`.
+Use `--help` or `-h` to print usage without running the command.
+
 ## Basics
 
 - `help` shows command-specific help and examples.
