@@ -8,6 +8,7 @@ require "tmpdir"
 require "yaml"
 
 require_relative "kubernetes_module"
+require_relative "manifest_yaml"
 require_relative "module_catalog"
 
 module OPSd
@@ -30,7 +31,7 @@ module OPSd
         raise "Refusing to update module pins while synchronized module directories have local changes." unless synchronized_trees_intact?(previous_lock)
       end
 
-      provider = YAML.load_file(manifest_path).dig("spec", "provider").to_s
+      provider = ManifestYaml.load_file(manifest_path).dig("spec", "provider").to_s
       provider_lock = resolve_provider_pin(provider, previous_lock, update)
       kubernetes_lock = resolve_kubernetes_pin(previous_lock, update)
       kubernetes_root = repository_source_root("kubernetes", kubernetes_lock)

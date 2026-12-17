@@ -5,6 +5,8 @@ require "json"
 require "pathname"
 require "yaml"
 
+require_relative "manifest_yaml"
+
 module OPSd
   class ManagedOutput
     INDEX = ".opsd-managed.json"
@@ -40,7 +42,7 @@ module OPSd
       changes.concat(extra_paths(actual, expected))
       if source
         source = Pathname(source).expand_path
-        changes << ["input", "manifest"] if input_hash(source) != index["manifest"]
+        changes << ["input", "manifest"] if input_hash(source, manifest: true) != index["manifest"]
         changes << ["input", "lock"] if input_hash(source.dirname.join("opsd.lock.yaml")) != index["lock"]
       end
       changed = changes.any? { |kind, _| index["strict"] || %w[modified missing input].include?(kind) }
@@ -79,11 +81,11 @@ module OPSd
       end
     end
 
-    def input_hash(path)
+    def input_hash(path, manifest: false)
       return nil unless path.exist? || path.symlink?
       raise "Input must be a regular file" if path.symlink? || !path.file?
 
-      fingerprint(YAML.safe_load_file(path))
+      fingerprint(manifest ? ManifestYaml.load_file(path) : YAML.safe_load_file(path))
     rescue Psych::Exception
       raise "Cannot parse the supplied manifest or module lock"
     end

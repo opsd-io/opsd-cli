@@ -73,6 +73,42 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_rejects_multiple_quickstart_documents_before_any_operation
+    preview_workspace do
+      create_local_profile
+      cli("init blueprint kubernetes-foundation demo.yaml --variant kubernetes")
+      FileUtils.cp("demo.yaml", "two-nodes.yaml")
+      cli("scale compute-group two-nodes.yaml cluster --replicas 2")
+      first = File.binread("demo.yaml")
+      File.binwrite("demo.yaml", first + File.binread("two-nodes.yaml"))
+      assert_ambiguous_manifest_rejected("second document at line #{first.lines.count + 1}")
+    end
+  end
+
+  def test_rejects_duplicate_keys_in_nested_mappings
+    workspace do
+      original = File.read("demo.yaml")
+      duplicate = original.sub(/^( +)node_count: 1$/) { |line| "#{line}\n#{$1}\"node_count\": 2" }
+      refute_equal original, duplicate
+      File.write("demo.yaml", duplicate)
+      assert_ambiguous_manifest_rejected("duplicate key at line")
+    end
+  end
+
+  def test_rejects_ambiguous_input_in_diff_and_export
+    preview_workspace do
+      create_local_profile
+      cli("init blueprint kubernetes-foundation demo.yaml --variant kubernetes")
+      cli("render manifest demo.yaml --output live")
+      cli("diff live --manifest demo.yaml")
+      File.open("demo.yaml", "a") { |f| f.puts "---", "other: document" }
+      reject("diff live --manifest demo.yaml", "second document")
+      File.open("live/opsd.manifest.yaml", "a") { |f| f.puts "extra: {a: 1, a: 2}" }
+      reject("export exit-pack live --output rejected.tar.gz", "duplicate key")
+      refute File.exist?("rejected.tar.gz")
+    end
+  end
+
   def test_fixed_pool_scaling_and_rollback
     workspace do
       base = render
@@ -370,6 +406,20 @@ class DoksMutationsTest < Minitest::Test
     assert_includes cli(command, success: false), message, context(command)
     assert_equal source, File.binread("demo.yaml"), context(command)
     assert_equal lock, File.binread("opsd.lock.yaml") if lock
+  end
+
+  def assert_ambiguous_manifest_rejected(message)
+    [
+      "validate manifest demo.yaml",
+      "verify config demo.yaml",
+      "render manifest demo.yaml --output rejected",
+      "scale compute-group demo.yaml cluster --replicas 4",
+      "add database postgres demo.yaml --id primary",
+      "remove database demo.yaml primary",
+      "modules sync demo.yaml"
+    ].each { |command| reject(command, message) }
+    refute File.exist?("rejected")
+    refute File.exist?("opsd.lock.yaml")
   end
 
   def reject_yaml(section)
