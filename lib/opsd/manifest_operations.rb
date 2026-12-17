@@ -6,6 +6,7 @@ require "yaml"
 
 require_relative "contract_store"
 require_relative "manifest"
+require_relative "manifest_yaml"
 require_relative "manifest_capabilities_validator"
 require_relative "module_catalog"
 require_relative "modules_synchronizer"
@@ -29,7 +30,7 @@ module OPSd
     end
 
     def load_manifest(path)
-      data = YAML.load_file(path)
+      data = ManifestYaml.load_file(path)
       provider = data["spec"]["provider"] if data.is_a?(Hash) && data["spec"].is_a?(Hash)
       providers = @contract.active_provider_names
       profiles = profile_catalog(provider) if providers.include?(provider)

@@ -44,6 +44,11 @@ opsd describe blueprint kubernetes-foundation
 
 ## 3. Create the manifest
 
+Keep one YAML document per manifest file and use each key only once within
+its mapping. To compare variants, save them in separate files. If validation
+reports a second document or a duplicate key, split the documents or resolve
+the duplicate before editing the manifest with the CLI.
+
 ```bash
 opsd init blueprint kubernetes-foundation demo.yaml --variant kubernetes
 ```
