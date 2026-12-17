@@ -177,6 +177,57 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_autoscaling_compares_effective_limits_before_writing
+    workspace do
+      edit do |spec|
+        config = spec["compute_groups"].first["config"]
+        config.merge!("node_auto_scale" => true, "node_min_nodes" => 5, "node_max_nodes" => 1)
+      end
+      reject_yaml("compute_groups[0].config.node_min_nodes")
+      edit { |spec| spec["compute_groups"].first["config"].delete("node_max_nodes") }
+      reject_yaml("compute_groups[0].config.node_max_nodes")
+      refute File.exist?("opsd.lock.yaml")
+
+      edit { |spec| spec["compute_groups"].first["config"]["node_min_nodes"] = 3 }
+      cli("verify config demo.yaml")
+      equal = render
+      assert_match(/^node_min_nodes\s+= 3$/, equal[:vars])
+      assert_match(/^node_max_nodes\s+= 3$/, equal[:vars])
+      reject("scale compute-group demo.yaml cluster --replicas 4", "node_min_nodes")
+      edit { |spec| spec["compute_groups"].first["config"].delete("node_min_nodes") }
+      assert_match(/^node_min_nodes\s+= 1$/, render[:vars])
+      edit { |spec| spec["compute_groups"].first["config"]["node_min_nodes"] = "five" }
+      reject_yaml("compute_groups[0].config.node_min_nodes")
+    end
+  end
+
+  def test_reusing_a_vpc_requires_a_uuid_before_render
+    workspace do
+      edit { |spec| spec["compute_groups"].first["config"]["create_vpc"] = false }
+      reject_yaml("compute_groups[0].config.vpc_uuid")
+      [nil, "", "   ", "vpc-uuid", 42].each do |value|
+        edit { |spec| spec["compute_groups"].first["config"]["vpc_uuid"] = value }
+        reject_yaml("compute_groups[0].config.vpc_uuid")
+      end
+      refute File.exist?("opsd.lock.yaml")
+
+      uuid = "e26a6c58-314c-4a56-b575-8b2f48dcc85f"
+      edit { |spec| spec["compute_groups"].first["config"]["vpc_uuid"] = uuid }
+      cli("verify config demo.yaml")
+      existing = render
+      assert_match(/^create_vpc\s+= false$/, existing[:vars])
+      assert_match(/^vpc_uuid\s+= "#{uuid}"$/, existing[:vars])
+      edit do |spec|
+        config = spec["compute_groups"].first["config"]
+        config.delete("create_vpc")
+        config.delete("vpc_uuid")
+      end
+      managed = render
+      assert_match(/^create_vpc\s+= true$/, managed[:vars])
+      assert_match(/^vpc_uuid\s+= null$/, managed[:vars])
+    end
+  end
+
   def test_a_variant_with_scaling_disabled_rejects_direct_pool_edits
     workspace do
       path = "modules/digitalocean/blueprints/kubernetes-foundation.yaml"

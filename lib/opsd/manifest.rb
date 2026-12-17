@@ -20,6 +20,7 @@ module OPSd
     KUBERNETES_COMPONENT_KEYS = %w[enabled values provider_overrides].freeze
     KUBERNETES_COMPONENT_ID_PATTERN = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
     GIT_COMMIT_PATTERN = /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/i
+    VPC_UUID_PATTERN = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
     KUBERNETES_LAYERS = [
       {
         "id" => "bootstrap",
@@ -87,6 +88,7 @@ module OPSd
 
       if data["spec"].is_a?(Hash)
         errors.concat(validate_v2_manifest)
+        errors.concat(validate_doks_config) if doks?
         errors.concat(validate_provider_v2_scope)
         errors.concat(DestroyProtection.new(self).unsupported_fields)
       end
@@ -243,6 +245,10 @@ module OPSd
     # scale command wrote a different replicas value. Preserve deployed sizes.
     def doks_node_count
       primary_kubernetes_config.fetch("node_count", 1)
+    end
+
+    def self.doks_node_bounds(config)
+      [config.fetch("node_min_nodes", 1), config.fetch("node_max_nodes", 3)]
     end
 
     def doks_count_warning
@@ -666,6 +672,24 @@ module OPSd
         end
       end
 
+      errors
+    end
+
+    def validate_doks_config
+      config = primary_kubernetes_config
+      prefix = "spec.compute_groups[0].config"
+      errors = []
+      if config["node_auto_scale"] == true
+        minimum, maximum = Manifest.doks_node_bounds(config)
+        # The schema reports invalid types separately.
+        if minimum.is_a?(Integer) && maximum.is_a?(Integer) && minimum > maximum
+          errors << "#{prefix}.node_min_nodes (#{minimum}) must not exceed #{prefix}.node_max_nodes (#{maximum})"
+        end
+      end
+
+      if config["create_vpc"] == false && !VPC_UUID_PATTERN.match?(config["vpc_uuid"].to_s)
+        errors << "#{prefix}.vpc_uuid must be an existing VPC UUID when #{prefix}.create_vpc is false"
+      end
       errors
     end
 

@@ -190,7 +190,7 @@ module OPSd
     def total_compute_replicas(manifest)
       if manifest.doks?
         config = manifest.primary_kubernetes_config
-        count = config["node_auto_scale"] ? config.fetch("node_min_nodes", 1) : manifest.doks_node_count
+        count = config["node_auto_scale"] ? Manifest.doks_node_bounds(config).first : manifest.doks_node_count
         return count.is_a?(Integer) ? count : 0
       end
 

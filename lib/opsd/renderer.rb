@@ -257,6 +257,7 @@ module OPSd
 
     def render_kubernetes_tfvars(manifest)
       config = manifest.primary_kubernetes_config
+      minimum, maximum = Manifest.doks_node_bounds(config)
       lines = []
       lines << %(cluster_name        = "#{manifest.metadata_name}")
       lines << %(region              = "#{manifest.region}")
@@ -278,8 +279,8 @@ module OPSd
       lines << %(node_size       = #{hcl_scalar(config.fetch("node_size", profile_value(manifest.workload_profile)))})
       lines << %(node_count      = #{manifest.doks_node_count})
       lines << %(node_auto_scale = #{config.fetch("node_auto_scale", false)})
-      lines << %(node_min_nodes  = #{config.fetch("node_min_nodes", 1)})
-      lines << %(node_max_nodes  = #{config.fetch("node_max_nodes", 3)})
+      lines << %(node_min_nodes  = #{minimum})
+      lines << %(node_max_nodes  = #{maximum})
       lines << %(node_tags       = #{hcl_list(config.fetch("node_tags", manifest.dig("metadata", "tags") || []))})
       lines << %(node_labels     = #{hcl_map(config.fetch("node_labels", manifest.dig("metadata", "labels") || {}))})
       lines << ""

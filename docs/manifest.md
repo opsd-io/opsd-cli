@@ -73,6 +73,16 @@ resources.
 | Resize a database or cache | `opsd resize database demo.yaml primary-db --profile db-s-2vcpu-4gb` or `opsd resize cache demo.yaml session-cache --profile db-s-2vcpu-4gb` | The default size is `db-s-1vcpu-1gb`. Only the selected module changes. |
 | Remove a database or cache | `opsd remove database demo.yaml primary-db` or `opsd remove cache demo.yaml session-cache` | The module and its references disappear. Check the plan for data loss before applying. Protected entries cannot be removed. |
 
+For an autoscaled pool, the minimum defaults to 1 and the maximum to 3.
+Both must be positive integers. The minimum may equal the maximum but cannot
+exceed it. When setting a minimum above 3, also set an appropriate maximum.
+
+By default, OPSd creates a VPC. To reuse a network, set `create_vpc: false`
+and `vpc_uuid` in the same compute group’s `config`. Use the full UUID, such as
+`e26a6c58-314c-4a56-b575-8b2f48dcc85f`, in place of a network name.
+Local validation checks the UUID format. Confirm the network belongs to the
+intended account and region before deploying.
+
 For a fixed pool, `config.node_count` determines the worker count and defaults
 to one when omitted. The schema also requires a positive `replicas` value.
 **CLI 0.3.0** only writes `replicas` during scaling. On that release edit both
