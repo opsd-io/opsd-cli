@@ -298,9 +298,14 @@ module OPSd
       return "{}" if hash.empty?
 
       body = hash.map do |key, value|
-        %(  #{key} = #{hcl_scalar(value)})
+        %(  #{hcl_map_string(key)} = #{hcl_map_string(value)})
       end.join("\n")
       "{\n#{body}\n}"
+    end
+
+    def hcl_map_string(value)
+      # Quoted HCL strings still interpret template sequences.
+      JSON.generate(value.to_s).gsub(/[$%](?=\{)/) { |marker| marker * 2 }
     end
 
     def hcl_list(items)
