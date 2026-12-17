@@ -7,6 +7,46 @@ require "minitest/autorun"
 require "opsd/config_store"
 
 class ConfigStoreTest < Minitest::Test
+  def test_private_modes_on_create_and_on_repair_of_existing_profiles
+    Dir.mktmpdir do |workspace|
+      store = OPSd::ConfigStore.new(workspace_root: workspace)
+      previous = File.umask(0o022)
+      begin
+        store.set_profile_value("work", "token", "synthetic")
+      ensure
+        File.umask(previous)
+      end
+      assert_equal 0o700, store.path.dirname.stat.mode & 0o777
+      assert_equal 0o600, store.path.stat.mode & 0o777
+      store.path.dirname.chmod(0o755)
+      store.path.chmod(0o644)
+      assert_equal "synthetic", store.profile_value("work", "token")
+      assert_equal 0o700, store.path.dirname.stat.mode & 0o777
+      assert_equal 0o600, store.path.stat.mode & 0o777
+      store.set_current_profile("work")
+      assert_equal 0o600, store.path.stat.mode & 0o777
+    end
+  end
+
+  def test_does_not_follow_links_when_securing_profiles
+    Dir.mktmpdir do |workspace|
+      store = OPSd::ConfigStore.new(workspace_root: workspace)
+      target = Pathname(workspace).join("other")
+      target.mkdir
+      file = target.join("config")
+      file.write("profiles: {}\n")
+      file.chmod(0o644)
+      File.symlink(target, store.path.dirname)
+      assert_raises(RuntimeError) { store.ensure_profile("work") }
+      store.path.dirname.unlink
+      store.path.dirname.mkdir
+      File.symlink(file, store.path)
+      assert_raises(RuntimeError) { store.ensure_profile("work") }
+      assert_equal 0o644, file.stat.mode & 0o777
+      assert_equal "profiles: {}\n", file.read
+    end
+  end
+
   def test_stores_config_inside_workspace_opsd_directory
     Dir.mktmpdir("opsd-config") do |workspace|
       store = OPSd::ConfigStore.new(workspace_root: workspace)

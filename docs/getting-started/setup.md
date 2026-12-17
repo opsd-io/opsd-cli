@@ -45,6 +45,19 @@ the original `OPSD_WORKSPACE_ROOT` and check `opsd config profile current`.
 Relative CLI paths start at your shell's current directory. MCP resolves paths
 from the workspace. Keep your own modules in `modules/custom/`.
 
+### Protect local profiles
+
+Keep the token blank for local work. A saved token is stored in plain text
+in the workspace. Exclude `.opsd/` from Git, shared archives and CI logs.
+The CLI hides interactive token input and redacts the value in profile
+output. Press Enter when editing to keep the current token.
+
+On Linux and macOS, the CLI restricts the workspace `.opsd` directory to
+its owner (0700) and the config file to owner read/write (0600). Reading an
+existing profile repairs those modes. Use a private workspace with a regular
+config file. If an earlier copy or terminal log may have exposed a token,
+revoke it with the provider and replace it using `opsd config profile edit work`.
+
 ## 3. Render the foundation
 
 Skip this step if you already have `demo.yaml` and `live/` from the Quickstart.
