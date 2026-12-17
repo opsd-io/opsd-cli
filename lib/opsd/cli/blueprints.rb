@@ -89,7 +89,10 @@ module OPSd
         confirm_overwrite_file!(output_path) if output_path.exist?
 
         output_path.dirname.mkpath
-        manifest_data = BlueprintManifest.new.build(blueprint, variant, provider: effective_provider, resolution: catalog_resolution)
+        manifest_data = BlueprintManifest.new.build(
+          blueprint, variant, provider: effective_provider, resolution: catalog_resolution,
+          region: config_store.profile_value(selected_profile_name, "region")
+        )
         manifest_data = BlueprintWizard.new.run(manifest_data, variant) if options["wizard"]
         output_path.write(YAML.dump(manifest_data))
 

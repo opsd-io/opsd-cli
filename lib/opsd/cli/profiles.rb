@@ -49,6 +49,8 @@ module OPSd
 
       def run_config_profile_list
         profiles = config_store.profile_names
+        current = selected_profile_name
+        saved = config_store.current_profile_name
 
         if profiles.empty?
           puts "No profiles configured"
@@ -57,7 +59,11 @@ module OPSd
 
         puts "Profiles:"
         profiles.each do |name|
-          marker = name == selected_profile_name ? " (current)" : ""
+          marker = case name
+                   when current then " (current)"
+                   when saved then " (saved)"
+                   else ""
+                   end
           puts "  #{name}#{marker}"
         end
       end
@@ -74,8 +80,13 @@ module OPSd
         profile = config_store.profile(name)
         raise "Profile not found: #{name}" if profile.nil?
 
+        status = case name
+                 when selected_profile_name then "current"
+                 when config_store.current_profile_name then "saved"
+                 else "available"
+                 end
         puts "Profile: #{name}"
-        puts "Status: #{name == selected_profile_name ? 'current' : 'available'}"
+        puts "Status: #{status}"
         profile.each do |key, value|
           display = %w[provider region].include?(key) ? value : "[redacted]"
           puts "  #{key}: #{display}"
@@ -131,9 +142,11 @@ module OPSd
       end
 
       def write_profile_values(name, create_default:, legacy_configure: false)
+        require_relative "../wizard_catalog"
+
         profile = config_store.profile(name) || {}
         provider_default = profile["provider"] || "digitalocean"
-        region_default = profile["region"] || "fra1"
+        region_default = profile["region"] || WizardCatalog.field("region").fetch(:default)
 
         answers = {}
         answers["provider"] = prompt_profile_field(
@@ -157,7 +170,7 @@ module OPSd
         answers["region"] = prompt_profile_field(
           "Region",
           default: region_default,
-          hint: "Available regions: nyc1, nyc2, nyc3, ams3, sfo2, sfo3, sgp1, lon1, fra1, tor1, blr1, syd1, atl1, ric1"
+          hint: "Available regions: #{WizardCatalog.field('region').fetch(:choices).join(', ')}"
         )
 
         answers.each do |key, value|
@@ -185,27 +198,30 @@ module OPSd
           raise "Profile not found: #{name}#{suffix}"
         end
 
+        # Resolve the override before persisting a selection so a failed use is read-only.
+        current = selected_profile_name(saved: name)
         config_store.set_current_profile(name)
-        puts "Current profile: #{name}"
-        puts "Config file: #{display_path(config_store.path)}"
+        print_current_profile(current)
       end
 
       def run_config_profile_current
+        return puts(config_profile_current_usage) if help_requested?
+
         name = selected_profile_name
+        return puts("No current profile selected") unless name
 
-        if help_flag?(@argv.first) || help_requested?
-          puts config_profile_current_usage
-          return
-        end
+        print_current_profile(name)
+      end
 
-        if name.nil?
-          puts "No current profile selected"
-          return
-        end
-
+      def print_current_profile(name)
+        profile = config_store.profile(name)
         puts "Current profile: #{name}"
-        provider = selected_profile_provider
-        puts "Provider: #{provider}" unless provider.nil?
+        if profile_override
+          puts "Source: OPSD_PROFILE"
+          puts "Saved profile: #{config_store.current_profile_name || '(none)'}"
+        end
+        puts "Provider: #{profile['provider']}" if profile["provider"]
+        puts "Region: #{profile['region']}" if profile["region"]
         puts "Config file: #{display_path(config_store.path)}"
       end
 
@@ -271,11 +287,21 @@ module OPSd
         end
       end
 
-      def selected_profile_name
-        value = ENV["OPSD_PROFILE"]
-        return value.strip unless value.nil? || value.strip.empty?
+      def profile_override
+        value = ENV["OPSD_PROFILE"].to_s.strip
+        value unless value.empty?
+      end
 
-        config_store.current_profile_name
+      def selected_profile_name(saved: config_store.current_profile_name)
+        override = profile_override
+        name = override || saved
+        return name if name.nil? || config_store.profile(name)
+
+        if override
+          raise "Profile not found: #{name}. Set OPSD_PROFILE to an existing profile or unset OPSD_PROFILE."
+        end
+
+        raise "Saved profile not found: #{name}. Select an existing profile with `opsd config profile use <profile>`."
       end
 
       def selected_profile_provider
