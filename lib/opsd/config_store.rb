@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
+require "fileutils"
 require "pathname"
+require "tempfile"
 require "yaml"
 
 module OPSd
@@ -20,7 +22,13 @@ module OPSd
     end
 
     def profile(profile_name)
-      profiles[profile_name.to_s]
+      entry = profiles[profile_name.to_s]
+      return nil if entry.nil?
+      unless entry.is_a?(Hash) && %w[region provider token].all? { |key| entry[key].nil? || entry[key].is_a?(String) }
+        raise "Invalid profile fields in #{@config_path}. Check the profile configuration."
+      end
+
+      entry
     end
 
     def profile_value(profile_name, key)
@@ -102,21 +110,44 @@ module OPSd
     private
 
     def values
-      return {} unless @config_path.file?
+      return {} unless @config_dir.exist? || @config_dir.symlink?
 
-      data = YAML.load_file(@config_path)
+      secure_directory!
+      return {} unless @config_path.exist? || @config_path.symlink?
+      raise "Expected a regular profile configuration file" if @config_path.symlink? || !@config_path.file?
+
+      text = File.open(@config_path, File::RDONLY | File::NOFOLLOW) do |file|
+        stat = file.stat
+        raise "Expected a private profile configuration file" unless stat.file? && stat.nlink == 1
+
+        file.chmod(0o600) unless (stat.mode & 0o777) == 0o600
+        file.read
+      end
+      data = YAML.safe_load(text)
       return {} if data.nil?
       return data if data.is_a?(Hash)
 
-      parse_legacy_values(@config_path.read)
+      parse_legacy_values(text)
+    rescue Psych::Exception
+      raise "Invalid profile configuration in #{@config_path}. Check the YAML syntax."
+    end
 
-    rescue Psych::SyntaxError => e
-      raise "YAML syntax error in #{@config_path}: #{e.message}"
+    def secure_directory!
+      stat = @config_dir.lstat
+      raise "Expected a private .opsd directory" unless stat.directory?
+
+      @config_dir.chmod(0o700) unless (stat.mode & 0o777) == 0o700
     end
 
     def write_values(persisted)
-      @config_dir.mkpath
-      @config_path.write(YAML.dump(sorted_hash(persisted)))
+      FileUtils.mkdir_p(@config_dir, mode: 0o700) unless @config_dir.exist? || @config_dir.symlink?
+      secure_directory!
+      Tempfile.create("config", @config_dir) do |file|
+        file.chmod(0o600)
+        file.write(YAML.dump(sorted_hash(persisted)))
+        file.close
+        File.rename(file.path, @config_path)
+      end
     end
 
     def profiles

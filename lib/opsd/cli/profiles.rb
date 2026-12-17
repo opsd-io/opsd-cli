@@ -77,7 +77,8 @@ module OPSd
         puts "Profile: #{name}"
         puts "Status: #{name == selected_profile_name ? 'current' : 'available'}"
         profile.each do |key, value|
-          puts "  #{key}: #{value}"
+          display = %w[provider region].include?(key) ? value : "[redacted]"
+          puts "  #{key}: #{display}"
         end
       end
 
@@ -149,7 +150,8 @@ module OPSd
         answers["token"] = prompt_profile_field(
           "API token",
           default: nil,
-          hint: token_hint
+          hint: token_hint,
+          sensitive: true
         )
 
         answers["region"] = prompt_profile_field(
@@ -227,17 +229,33 @@ module OPSd
         %w[name profile-name].include?(value)
       end
 
-      def prompt_profile_field(label, default:, hint:)
+      def prompt_profile_field(label, default:, hint:, sensitive: false)
         puts hint if hint
         prompt = default.nil? ? "#{label}: " : "#{label} [#{default}]: "
-        print prompt
-        response = $stdin.gets
+        response = if sensitive && $stdin.tty?
+                     read_hidden_input(prompt)
+                   else
+                     print prompt
+                     $stdin.gets
+                   end
         return default if response.nil?
 
         value = response.strip
         return default if value.empty? && !default.nil?
 
         value
+      end
+
+      def read_hidden_input(prompt)
+        require "io/console"
+
+        $stdin.noecho do
+          print prompt
+          $stdout.flush
+          $stdin.gets
+        end
+      ensure
+        puts
       end
 
       def show_available_profiles
