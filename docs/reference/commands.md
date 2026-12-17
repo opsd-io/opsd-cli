@@ -238,8 +238,17 @@ Use `config profile` when you need a named local CLI profile.
 - `config profile show` prints one profile.
 - `config profile create` adds a new profile.
 - `config profile edit` changes an existing profile.
-- `config profile use` switches the active profile.
-- `config profile current` prints the active profile.
+- `config profile use` saves the workspace selection.
+- `config profile current` prints the effective profile, provider and configured region.
+
+A nonempty `OPSD_PROFILE` takes precedence over the saved selection. While it
+is set, both `use` and `current` show the effective and saved names separately.
+Run `unset OPSD_PROFILE` to return to the saved selection. If the override
+names a missing profile, correct it or unset it before selecting a profile.
+
+For a new blueprint, an explicit region chosen in the wizard takes precedence
+over the effective profile region. A profile without a region uses the default
+`fra1`. Existing manifests keep their own `metadata.region` when you switch profiles.
 
 ## Completion Installation
 

@@ -17,7 +17,7 @@ module OPSd
         type: :enum,
         required: true,
         default: "fra1",
-        choices: %w[fra1 ams3 nyc1 sfo3],
+        choices: %w[nyc1 nyc2 nyc3 ams3 sfo2 sfo3 sgp1 lon1 fra1 tor1 blr1 syd1 atl1 ric1],
         targets: [%w[metadata region]]
       },
       "source_mode" => {

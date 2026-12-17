@@ -206,9 +206,9 @@ module OPSd
     end
 
     def assign_path!(container, keys, value)
-      key = keys.shift
+      key, *remaining = keys
 
-      if keys.empty?
+      if remaining.empty?
         if container.is_a?(Array)
           container[key.to_i] = value
         else
@@ -217,15 +217,15 @@ module OPSd
         return
       end
 
-      next_key = keys.first
+      next_key = remaining.first
 
       if container.is_a?(Array)
         index = key.to_i
         container[index] ||= container_key_container(next_key)
-        assign_path!(container[index], keys, value)
+        assign_path!(container[index], remaining, value)
       else
         container[key] ||= container_key_container(next_key)
-        assign_path!(container[key], keys, value)
+        assign_path!(container[key], remaining, value)
       end
     end
 

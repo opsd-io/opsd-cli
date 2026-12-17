@@ -45,6 +45,13 @@ the original `OPSD_WORKSPACE_ROOT` and check `opsd config profile current`.
 Relative CLI paths start at your shell's current directory. MCP resolves paths
 from the workspace. Keep your own modules in `modules/custom/`.
 
+Check the region before running `opsd init blueprint`. The new manifest uses
+the current profile region unless you choose another in the wizard. For a
+profile without a region the default is `fra1`. If `OPSD_PROFILE` is set,
+`config profile use` updates the saved selection but the override stays active.
+Use `unset OPSD_PROFILE` and check `opsd config profile current` again to use
+the saved profile. Rendering an existing manifest uses its `metadata.region`.
+
 ### Protect local profiles
 
 Keep the token blank for local work. A saved token is stored in plain text
