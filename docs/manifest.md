@@ -16,6 +16,14 @@ It is intended to support:
 - repeated validate -> render -> apply workflows
 - managed OpenTofu output generated from structured manifest sections
 
+## YAML input
+
+Use a single YAML document per environment file. Keys must be unique within
+each mapping, including mappings inside lists. Write fields explicitly instead
+of using YAML merge keys or aliases. If a file contains multiple documents,
+split them into separate files before running a mutation. Duplicate-key errors
+identify the lines of both definitions so you can choose the intended value.
+
 ## Offline structural validation
 
 The [Environment schema](../lib/opsd/manifest/environment-v2alpha1.json)

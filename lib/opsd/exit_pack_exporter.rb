@@ -9,6 +9,7 @@ require "yaml"
 require "uri"
 
 require_relative "manifest"
+require_relative "manifest_yaml"
 require_relative "platform_renderer"
 require_relative "version"
 
@@ -65,7 +66,7 @@ module OPSd
       end
 
       artifacts = read_artifacts(rendered_root)
-      manifest = YAML.safe_load(artifacts.fetch("opsd.manifest.yaml"))
+      manifest = ManifestYaml.load(artifacts.fetch("opsd.manifest.yaml"), "opsd.manifest.yaml")
       lock = YAML.safe_load(artifacts.fetch("opsd.lock.yaml"))
       provider_modules = lock.fetch("provider_modules", {})
       artifacts["main.tf"] = portable_main_tf(artifacts.fetch("main.tf"), provider_modules, manifest)

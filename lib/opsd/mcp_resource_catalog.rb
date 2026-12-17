@@ -2,9 +2,9 @@
 
 require "json"
 require "pathname"
-require "yaml"
 
 require_relative "contract_store"
+require_relative "manifest_yaml"
 require_relative "template_store"
 
 module OPSd
@@ -148,7 +148,7 @@ module OPSd
 
     def example_manifests_payload
       example_paths.map do |path|
-        data = YAML.load_file(path)
+        data = ManifestYaml.load_file(path)
         next nil unless data.is_a?(Hash)
 
         {
