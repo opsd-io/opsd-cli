@@ -45,6 +45,38 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_profile_region_only_defaults_new_manifests
+    preview_workspace do
+      config = {
+        "current_profile" => "east",
+        "profiles" => {
+          "east" => { "provider" => "digitalocean", "region" => "nyc1" },
+          "west" => { "provider" => "digitalocean", "region" => "sfo3" },
+          "legacy" => { "provider" => "digitalocean" }
+        }
+      }
+      File.write(".opsd/config", YAML.dump(config))
+      init = "init blueprint kubernetes-foundation"
+      cli("#{init} east.yaml --variant kubernetes")
+      assert_equal "nyc1", YAML.safe_load_file("east.yaml").dig("metadata", "region")
+      ENV["OPSD_PROFILE"] = "west"
+      cli("#{init} west.yaml --variant kubernetes")
+      assert_equal "sfo3", YAML.safe_load_file("west.yaml").dig("metadata", "region")
+
+      # An override must not move existing infrastructure on the next render.
+      original = File.binread("east.yaml")
+      cli("render manifest east.yaml --output east")
+      assert_match(/^region\s+= "nyc1"$/, File.read("east/opsd.auto.tfvars"))
+      assert_equal original, File.binread("east.yaml")
+      ENV.delete("OPSD_PROFILE")
+      cli("render manifest west.yaml --output west")
+      assert_match(/^region\s+= "sfo3"$/, File.read("west/opsd.auto.tfvars"))
+      cli("config profile use legacy")
+      cli("#{init} fallback.yaml --variant kubernetes")
+      assert_equal "fra1", YAML.safe_load_file("fallback.yaml").dig("metadata", "region")
+    end
+  end
+
   def test_local_quickstart_from_an_empty_profile_to_a_two_worker_exit_pack
     preview_workspace do
       create_local_profile

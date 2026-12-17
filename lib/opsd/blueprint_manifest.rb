@@ -2,7 +2,7 @@
 
 module OPSd
   class BlueprintManifest
-    def build(blueprint, variant, provider:, resolution:)
+    def build(blueprint, variant, provider:, resolution:, region: nil)
       manifest = variant.fetch("manifest", nil)
       unless manifest.is_a?(Hash)
         raise "Blueprint #{blueprint[:id]} variant #{variant.fetch('id')} must define variant.manifest as a v2 bootstrap mapping"
@@ -15,6 +15,7 @@ module OPSd
                        "commit" => resolution.fetch(:commit) }
       }
       metadata = default_metadata("#{blueprint[:id]}-#{variant.fetch('id')}")
+      metadata["region"] = region.strip unless region.to_s.strip.empty?
       assemble(provider, metadata, origin, manifest)
     end
 

@@ -36,6 +36,42 @@ class CliProfilesTest < Minitest::Test
     assert_equal "#{MARKER}-new", YAML.safe_load_file(@config).dig("profiles", "work", "token")
   end
 
+  def test_override_and_workspace_selection_are_reported_separately
+    command("create", "\n\nnyc1\n")
+    command("create", "\n\nsfo3\n", name: "secondary")
+    @env["OPSD_PROFILE"] = " work "
+    [command("use", name: "secondary"), command("current")].each do |out|
+      assert_includes out, "Current profile: work"
+      assert_includes out, "OPSD_PROFILE"
+      assert_includes out, "Saved profile: secondary"
+      assert_includes out, "Region: nyc1"
+    end
+    assert_includes command("list"), "work (current)"
+    assert_includes command("show", name: "secondary"), "Status: saved"
+    @env["OPSD_PROFILE"] = "  "
+    current = command("current")
+    assert_includes current, "Current profile: secondary"
+    assert_includes current, "Region: sfo3"
+    refute_includes current, "OPSD_PROFILE"
+  end
+
+  def test_missing_override_fails_before_changes_and_help_still_works
+    command("create", "\n\nnyc1\n")
+    original = File.binread(@config)
+    @env["OPSD_PROFILE"] = "missing"
+    [%w[config profile current], %w[config profile use work],
+     %w[init blueprint kubernetes-foundation demo.yaml --variant kubernetes]].each do |args|
+      out, err, status = Open3.capture3(@env, CLI, *args, chdir: @root)
+      refute status.success?
+      assert_empty out
+      assert_includes err, "missing"
+      assert_includes err, "unset OPSD_PROFILE"
+      assert_equal original, File.binread(@config)
+      refute File.exist?(File.join(@root, "demo.yaml"))
+    end
+    assert_includes command("current", name: "--help"), "Usage:"
+  end
+
   def test_profile_errors_do_not_dump_invalid_configuration
     command("create", "\n\n\n")
     refute_includes command("show"), "token:"
@@ -71,8 +107,8 @@ class CliProfilesTest < Minitest::Test
 
   private
 
-  def command(action, input = "")
-    args = %w[current list].include?(action) ? [] : ["work"]
+  def command(action, input = "", name: %w[current list].include?(action) ? nil : "work")
+    args = Array(name)
     out, err, status = Open3.capture3(@env, CLI, "config", "profile", action, *args, stdin_data: input)
     refute_includes out + err, MARKER
     assert status.success?, err
