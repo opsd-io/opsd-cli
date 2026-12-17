@@ -210,7 +210,8 @@ module OPSd
         manifest_path = subject
       end
 
-      return puts(validate_usage) if manifest_path.nil? || help_flag?(manifest_path) || help_requested?
+      return puts(validate_usage) if help_requested?(manifest_path)
+      raise validate_usage if missing_path?(manifest_path)
 
       platform = !!@argv.delete("--platform")
       offline = !!@argv.delete("--offline")
@@ -277,10 +278,10 @@ module OPSd
         manifest_path = subject
       end
 
-      return puts(render_usage) if manifest_path.nil? || help_flag?(manifest_path) || help_requested?
+      return puts(render_usage) if help_requested?(manifest_path)
+      raise render_usage if missing_path?(manifest_path)
 
       output = parse_output_flag
-      raise "Missing required flag: --output <directory>" if output.nil?
       include_platform = @argv.delete("--include-platform")
       raise "Usage: opsd render manifest <manifest.yaml> --output <directory>" unless @argv.empty?
 
@@ -357,7 +358,9 @@ module OPSd
         return
       when "exit-pack"
         rendered_path = @argv.shift
-        return puts(export_usage) if rendered_path.nil? || help_flag?(rendered_path) || help_requested?
+        return puts(export_usage) if help_requested?(rendered_path)
+        raise export_usage if missing_path?(rendered_path)
+
         run_export_exit_pack(rendered_path)
       else
         raise "Unsupported export target: #{subject}"
@@ -365,19 +368,8 @@ module OPSd
     end
 
     def run_export_exit_pack(rendered_path)
-      output_path = nil
-      until @argv.empty?
-        token = @argv.shift
-        case token
-        when "--output"
-          output_path = @argv.shift
-          raise "Missing value for --output" if output_path.nil? || output_path.empty?
-        else
-          raise "Unknown export exit-pack option: #{token}"
-        end
-      end
-
-      raise "Usage: opsd export exit-pack <rendered-directory> --output <archive.tar.gz>" if output_path.nil?
+      output_path = parse_output_flag
+      raise export_usage unless @argv.empty?
 
       metadata = exit_pack_exporter.export(rendered_path, output_path)
 
@@ -388,10 +380,16 @@ module OPSd
     end
 
     def parse_output_flag
-      flag = @argv.shift
-      return nil unless flag == "--output"
+      raise "Missing required flag: --output <path>" unless @argv.shift == "--output"
 
-      @argv.shift
+      path = @argv.shift
+      raise "Missing value for --output" if missing_path?(path)
+
+      path
+    end
+
+    def missing_path?(path)
+      path.to_s.strip.empty? || path.start_with?("-")
     end
 
     def manifest_operations

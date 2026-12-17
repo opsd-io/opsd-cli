@@ -86,8 +86,8 @@ module OPSd
       end
 
       def run_verify_config(manifest_path)
-        return puts(verify_usage) if manifest_path.nil? || help_flag?(manifest_path) || help_requested?
-        raise "Usage: opsd verify config <manifest.yaml>" unless @argv.empty?
+        return puts(verify_usage) if help_requested?(manifest_path)
+        raise "Usage: opsd verify config <manifest.yaml>" if missing_path?(manifest_path) || !@argv.empty?
 
         manifest = load_manifest(manifest_path)
         findings = config_verifier.verify(manifest)
@@ -101,8 +101,8 @@ module OPSd
       end
 
       def run_verify_plan(plan_path)
-        return puts(verify_usage) if plan_path.nil? || help_flag?(plan_path) || help_requested?
-        raise "Usage: opsd verify plan <plan-json>" unless @argv.empty?
+        return puts(verify_usage) if help_requested?(plan_path)
+        raise "Usage: opsd verify plan <plan-json>" if missing_path?(plan_path) || !@argv.empty?
 
         plan = load_json_file(plan_path, label: "Plan")
         findings = plan_verifier.verify(plan)
@@ -115,8 +115,8 @@ module OPSd
       end
 
       def run_verify_lifecycle(lifecycle_path)
-        return puts(verify_usage) if lifecycle_path.nil? || help_flag?(lifecycle_path) || help_requested?
-        raise "Usage: opsd verify lifecycle <snapshot-json>" unless @argv.empty?
+        return puts(verify_usage) if help_requested?(lifecycle_path)
+        raise "Usage: opsd verify lifecycle <snapshot-json>" if missing_path?(lifecycle_path) || !@argv.empty?
 
         snapshot = load_json_file(lifecycle_path)
         findings = lifecycle_verifier.verify(snapshot)
