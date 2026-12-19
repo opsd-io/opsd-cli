@@ -46,12 +46,13 @@ module OPSd
       names.sort
     end
 
-    def resolve(provider, lockfile_path: nil)
+    def resolve(provider, lockfile_path: nil, origin: nil)
       raise "Provider #{provider} is not supported yet." unless provider_supported?(provider)
 
-      locked = load_lock(lockfile_path, provider)
+      lock = ModuleLock.read(Pathname(lockfile_path)) if lockfile_path
+      locked = ModuleLock.provider_pin!(lock, provider:, origin:, allow_preview: true) if lock
       unless locked.nil?
-        if locked["tree_sha256"]
+        if locked.key?("tree_sha256")
           return resolve_synced_workspace(provider, locked)
         end
 
@@ -84,7 +85,7 @@ module OPSd
       resolve_cached_release(provider, requested_ref: requested_ref) || raise("Provider #{provider} is not supported yet.")
     rescue StandardError => e
       # A cache fallback must never bypass a failed lock or synchronized tree check.
-      raise e if offline? || (lockfile_path && File.file?(lockfile_path))
+      raise e if offline? || (lockfile_path && (File.file?(lockfile_path) || File.symlink?(lockfile_path)))
 
       cached = resolve_cached_release(provider, requested_ref: requested_ref)
       return cached unless cached.nil?
@@ -195,7 +196,7 @@ module OPSd
         raise "Synchronized modules changed for provider=#{provider}; restore the pinned tree or explicitly run `opsd modules sync --update`."
       end
 
-      unless Manifest::GIT_COMMIT_PATTERN.match?(pin["commit"].to_s) && pin["repo"] != "local-workspace"
+      if pin["repo"] == "local-workspace"
         raise "Invalid synchronized provider revision in opsd.lock.yaml. Restore the original lock or run `opsd modules sync --update`."
       end
 
@@ -307,31 +308,6 @@ module OPSd
       "main"
     rescue StandardError
       "main"
-    end
-
-    def load_lock(lockfile_path, provider)
-      return nil if lockfile_path.nil?
-
-      path = Pathname(lockfile_path)
-      return nil unless path.file?
-
-      data = YAML.load_file(path)
-      raise "Invalid module lock file: #{path}" unless data.is_a?(Hash)
-
-      provider_modules = data["provider_modules"]
-      raise "Invalid module lock file: #{path}" unless provider_modules.is_a?(Hash)
-      if provider_modules["provider"] != provider
-        raise "Invalid module lock file: expected provider_modules.provider=#{provider} in #{path}"
-      end
-
-      %w[repo version commit].each do |key|
-        value = provider_modules[key]
-        raise "Invalid module lock file: missing provider_modules.#{key} in #{path}" if value.nil? || value.to_s.empty?
-      end
-
-      provider_modules
-    rescue Psych::SyntaxError => e
-      raise "YAML syntax error in #{path}: #{e.message}"
     end
 
     def local_workspace_lock?(provider_modules)

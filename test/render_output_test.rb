@@ -39,6 +39,23 @@ class RenderOutputTest < Minitest::Test
     end
   end
 
+  def test_one_inconsistent_generated_module_blocks_publication
+    Dir.mktmpdir do |dir|
+      output = Pathname(dir).join("rendered")
+      pin = @manifest.origin.fetch("modules").merge("provider" => @manifest.provider)
+      source = pin.transform_keys(&:to_sym)
+      error = assert_raises(RuntimeError) do
+        @renderer.render(@manifest, output, module_lock: { "provider_modules" => pin }, module_source: source) do |stage|
+          main = stage.join("main.tf")
+          assert_operator main.read.scan(pin.fetch("repo")).length, :>, 1
+          main.write(main.read.sub(pin.fetch("repo"), "https://example.invalid/other.git"))
+        end
+      end
+      assert_includes error.message, "main.tf"
+      assert_empty Dir.children(dir)
+    end
+  end
+
   def test_never_replaces_an_existing_or_concurrently_created_destination
     Dir.mktmpdir do |dir|
       output = Pathname(dir).join("rendered")

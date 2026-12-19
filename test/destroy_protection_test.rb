@@ -122,6 +122,7 @@ class DestroyProtectionTest < Minitest::Test
   def test_validate_and_render_check_the_locked_tree_and_pin_the_verified_commit
     @cluster["lifecycle"] = PROTECTED
     @spec["databases"] = []
+    @spec["origin"]["modules"] = { "repo" => "https://example.invalid/modules.git", "version" => "main", "commit" => COMMIT }
     Dir.mktmpdir do |workspace|
       with_opsd_env(workspace) do
         provider = File.join(workspace, "modules/digitalocean")

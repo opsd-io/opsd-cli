@@ -60,6 +60,13 @@ adjacent lock, OPSd uses the synchronized lock at `OPSD_WORKSPACE_ROOT`.
 Standard renders of synchronized modules use the full commit in Git sources.
 Platform renders continue to reference the verified local trees.
 
+For a pinned render, the provider, repository, version and full commit in the
+lock must match `spec.provider` and `spec.origin.modules`. When upgrading,
+verify the new provider release and update the manifest's module fields
+together. A mismatch stops the render before it publishes the directory or
+rewrites the workspace lock. Local previews without a Git revision cannot be
+exported as an Exit Pack.
+
 Initialization preserves explicit blueprint resources, layers, GitOps
 settings and policy overrides. A Kubernetes fragment with no layer mapping
 now receives the same five default layers as the family preview. An explicit

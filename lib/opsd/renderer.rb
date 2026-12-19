@@ -10,6 +10,7 @@ require_relative "composer_store"
 require_relative "manifest"
 require_relative "render_output"
 require_relative "managed_output"
+require_relative "module_sources"
 require_relative "kubernetes_layer_renderer"
 require_relative "render_provider_catalog"
 require_relative "doks_capabilities"
@@ -53,12 +54,27 @@ module OPSd
         end
 
         yield output_path if block_given?
+        if module_lock && module_source
+          verify_module_sources!(output_path.join("main.tf").read, module_lock.fetch("provider_modules"), module_source, output_dir)
+        end
         ManagedOutput.new(output_path).record(manifest, source_lock)
       end
       scenario_id
     end
 
     private
+
+    def verify_module_sources!(content, pin, source, output_dir)
+      local = source[:synced] || source["synced"]
+      root = @workspace_root.join("modules", pin.fetch("provider")).relative_path_from(Pathname(output_dir).expand_path) if local
+      sources = ModuleSources.new(pin)
+      sources.transform(content) do |value, path|
+        expected = local ? "#{root}/#{path}" : "git::#{sources.repo}//#{path}?ref=#{source[:version] || source['version']}"
+        raise "Unexpected module source in main.tf for opsd.lock.yaml" unless value == expected
+
+        value
+      end
+    end
 
     def ensure_provider_supported!(provider, manifest)
       return if provider

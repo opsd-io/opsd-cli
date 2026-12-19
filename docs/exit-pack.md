@@ -70,6 +70,12 @@ use synchronized modules. The source render is left intact. Module downloads
 require Git and access to the locked repository. OpenTofu also needs access to its
 provider registry or an existing provider mirror.
 
+Before creating an archive, OPSd compares the provider, repository, version
+and full commit in the rendered manifest and lock. Each module in `main.tf`
+must use a matching Git source or a local path to the locked provider.
+If any check fails, review the original manifest and lock, restore the intended
+revision and render into a fresh directory. Export leaves the render intact.
+
 To check the demo archive on a machine with tar, Git and OpenTofu 1.11 or
 newer, start in the directory containing `handoff.tar.gz`. Adjust the archive
 name if you exported a different project.

@@ -51,14 +51,14 @@ module OPSd
         require_relative "platform_validator"
         verify_modules(manifest_path)
         path = lock_path(manifest_path)
-        resolution = @catalog.resolve(manifest.provider, lockfile_path: path)
+        resolution = @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"])
         PlatformValidator.new(workspace_root: @workspace, app_root: @app_root, env: @env, stdout: @output).validate(
           manifest:, manifest_path:, module_resolution: resolution, offline:,
-          module_lock: render_lock(YAML.load_file(path), @catalog.lock_data_for(resolution))
+          module_lock: render_lock(ModuleLock.read(path), @catalog.lock_data_for(resolution))
         )
       else
         path = lock_path(manifest_path)
-        @catalog.resolve(manifest.provider, lockfile_path: path) if ModuleLock.synchronized?(path)
+        @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"]) if ModuleLock.synchronized?(path)
         verify_destroy_protection!(manifest, manifest_path)
       end
       manifest
@@ -83,9 +83,10 @@ module OPSd
         verify_modules(manifest_path)
       end
 
-      resolution = @catalog.resolve(manifest.provider, lockfile_path: path)
+      resolution = @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"])
       generated = @catalog.lock_data_for(resolution)
-      existing = YAML.load_file(path) if path.file?
+      existing = ModuleLock.read(path)
+      ModuleLock.provider_pin!(generated, provider: manifest.provider, origin: manifest.origin["modules"], allow_preview: true)
       module_lock = render_lock(existing, generated)
       workspace_lock = include_platform ? existing : updated_lock(existing, generated, resolution)
       renderer = Renderer.new(app_root: @app_root, workspace_root: resolution.fetch(:workspace_root))
@@ -149,6 +150,10 @@ module OPSd
     def render_lock(existing, generated)
       return generated unless existing
 
+      fields = ["provider", *ModuleLock::REVISION_FIELDS]
+      unless existing.fetch("provider_modules").slice(*fields) == generated.fetch("provider_modules").slice(*fields)
+        raise "Resolved provider modules disagree with opsd.lock.yaml"
+      end
       existing.merge(generated) { |key, old, current| key == "provider_modules" ? old : current }
     end
 

@@ -57,6 +57,9 @@ async def platform_workspace():
         shutil.move(str(workspace / "modules/digitalocean"), provider)
         provider_commit = commit_repo(provider)
         provider_url = "https://example.invalid/modules-digitalocean.git"
+        manifest = read_manifest(workspace / "valid.yaml")
+        manifest["spec"]["origin"]["modules"] = {"repo": provider_url, "version": "main", "commit": provider_commit}
+        (workspace / "valid.yaml").write_text(json.dumps(manifest))
         kube = root / "kubernetes-repo"
         module = kube / "modules/bootstrap/argocd"
         module.mkdir(parents=True)
