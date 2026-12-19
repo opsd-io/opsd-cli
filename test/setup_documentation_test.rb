@@ -7,10 +7,10 @@ class SetupDocumentationTest < Minitest::Test
     install, quickstart, setup = %w[install quickstart setup].map do |name|
       File.read(path("docs/getting-started/#{name}.md"))
     end
-    assert_includes install, "version=0.4.0"
-    assert_includes quickstart, "Install CLI 0.4.0"
-    assert_includes quickstart, "/docs/releases/0.4.0/doks-evaluation"
-    assert_includes setup, "fresh shell with CLI 0.4.0"
+    assert_includes install, "version=0.4.1"
+    assert_includes quickstart, "Install CLI 0.4.1"
+    assert_includes quickstart, "/docs/releases/0.4.1/doks-evaluation"
+    assert_includes setup, "fresh shell with CLI 0.4.1"
     assert_includes quickstart, "cp demo.yaml two-nodes.yaml\nopsd scale compute-group two-nodes.yaml cluster --replicas 2"
     [File.read(path("README.md")), quickstart, setup].each do |guide|
       assert_includes guide, "export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0"
@@ -67,7 +67,7 @@ class SetupDocumentationTest < Minitest::Test
     end
     assert_includes setup, "gateway.networking.k8s.io/v1 Gateway"
     assert_includes setup, "116 valid and 9 skipped"
-    assert_includes setup, "CLI 0.4.0 bundles this schema"
+    assert_includes setup, "CLI 0.4.1 bundles this schema"
     refute_includes setup, "Public HTTPS is unsupported offline in CLI 0.3.0"
   end
 

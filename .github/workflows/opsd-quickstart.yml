@@ -10,6 +10,7 @@ on:
       - docs/exit-pack.md
       - docs/reference/commands.md
       - docs/release/process.md
+      - docs/release/packaging.md
       - scripts/install.sh
       - scripts/ci/quickstart_smoke.rb
       - .github/workflows/opsd-quickstart.yml

@@ -9,10 +9,9 @@ Do not confuse the release bundle with an `exit-pack`.
 
 ## Release Bundle
 
-These examples target CLI 0.4.0. Until the bundle and checksum are published,
-use the [current installation instructions](https://opsd.io/docs/installation).
+These examples target [CLI 0.4.1](https://github.com/opsd-io/opsd-cli/releases/tag/v0.4.1).
 
-The Linux x86-64 archive for 0.4.0 requires glibc 2.38 or newer.
+The Linux x86-64 archive for 0.4.1 requires glibc 2.38 or newer.
 Check with `getconf GNU_LIBC_VERSION`. On older glibc or musl, use
 a compatible Linux host or VM. Switching to asdf uses the same archive.
 
@@ -20,7 +19,7 @@ The portable installer selects the archive for your OS/architecture, verifies
 the published SHA-256 checksum and checks the embedded runtime before installing:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/v0.4.0/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh --version 0.4.0
+curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/v0.4.1/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh --version 0.4.1
 ```
 
 Open a new terminal or run the printed activation command to use OPSd and its
@@ -32,7 +31,7 @@ settings. Reinstallation refreshes its setup without duplicate hooks. Use
 `--shell` to select a shell explicitly or `--no-shell-setup` to skip these changes.
 
 From a checkout, `sh scripts/install.sh --local` installs a local archive.
-Use `sh scripts/install.sh --version 0.4.0` to select a specific version.
+Use `sh scripts/install.sh --version 0.4.1` to select a specific version.
 Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
 the archive and its matching `.sha256` file for your platform.
 Use `--prefix` to choose another installation parent directory and `--help`
@@ -46,8 +45,8 @@ Add the OPSd plugin and choose a release with assets for your platform:
 
 ```bash
 asdf plugin add opsd https://github.com/opsd-io/opsd-asdf.git
-asdf install opsd 0.4.0
-asdf set --home opsd 0.4.0
+asdf install opsd 0.4.1
+asdf set --home opsd 0.4.1
 opsd version
 ```
 

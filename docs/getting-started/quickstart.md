@@ -5,11 +5,11 @@ a worker and take the files with you. The preview requires Bash or Zsh, Git, sta
 Unix tools and access to public GitHub repositories and release downloads. No DigitalOcean
 account, application image or cluster is needed.
 
-[Install CLI 0.4.0](./install.md) and check that `opsd version` prints
-`0.4.0`. Use a fresh terminal for the example. The first block pins the
+[Install CLI 0.4.1](./install.md) and check that `opsd version` prints
+`0.4.1`. Use a fresh terminal for the example. The first block pins the
 DigitalOcean modules to v0.3.0 for this session. Close the terminal when
 done to avoid overriding module selection in another project.
-See [DOKS fit and costs](https://opsd.io/docs/releases/0.4.0/doks-evaluation)
+See [DOKS fit and costs](https://opsd.io/docs/releases/0.4.1/doks-evaluation)
 for the assumptions behind this configuration.
 
 ## 1. Choose a workspace and profile
@@ -67,24 +67,24 @@ Look for `Local preview complete`. Nothing has been provisioned.
 The first apply can create billable resources. For a real deployment, use
 a durable workspace, protect state, supply credentials and review the plan
 and costs. Confirm the target Kubernetes context before installing Argo CD.
-See the [deployment walkthrough](https://opsd.io/docs/releases/0.4.0/kubernetes-deployment).
+See the [deployment walkthrough](https://opsd.io/docs/releases/0.4.1/kubernetes-deployment).
 
 Under `$OPSD_WORKSPACE_ROOT`, `demo.yaml` is your input,
 `live/main.tf` describes the infrastructure and `live/opsd.lock.yaml` records
 the module release and full commit under `provider_modules`. Keep the adjacent
-`opsd.lock.yaml` with the source manifest. Check these values for the 0.4.0 example.
+`opsd.lock.yaml` with the source manifest. Check these values for the 0.4.1 example.
 
 | File | What to check |
 | --- | --- |
 | `demo.yaml` | Region `fra1`, group `cluster`, one fixed worker |
-| `live/opsd.lock.yaml` | CLI `0.4.0`, provider modules `v0.3.0`, commit starting with `43831065` |
+| `live/opsd.lock.yaml` | CLI `0.4.1`, provider modules `v0.3.0`, commit starting with `43831065` |
 | `live/main.tf` | Project, VPC and Kubernetes module blocks |
 | `live/opsd.auto.tfvars` | `node_count = 1` and `node_size = "s-2vcpu-4gb"` |
 
 This checks the manifest and renders the foundation. For GitOps or public
 HTTPS, follow the [platform checks in Setup](./setup.md#4-render-the-optional-platform).
 Check `Skipped` even on exit 0. Run online validation before
-`--platform --offline`. CLI 0.4.0 bundles the Gateway schema. A schema
+`--platform --offline`. CLI 0.4.1 bundles the Gateway schema. A schema
 check cannot confirm that a live controller will serve the route.
 
 ## Compare one worker with two

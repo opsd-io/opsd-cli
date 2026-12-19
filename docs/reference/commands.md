@@ -37,7 +37,7 @@ Bootstrap changes a live cluster. Stop after rendering for the local preview.
 For a deployment, use an isolated kubeconfig and check the cluster and account
 against the deployment record. Remove any `HELM_KUBEAPISERVER` override.
 
-With CLI 0.4.0, run `opsd bootstrap --manifest demo.yaml` in a terminal.
+With CLI 0.4.1, run `opsd bootstrap --manifest demo.yaml` in a terminal.
 Read the context name and type it exactly to proceed. Enter cancels. To
 upgrade scripts from 0.3.0, pass a reviewed context name explicitly.
 Set `EXPECTED_CONTEXT` from deployment configuration, never by accepting
@@ -105,7 +105,7 @@ records this setting in its index. Run the CI check in a fresh render directory
 before initializing it. OpenTofu initialization alone can cause exit
 code 1 by adding `.terraform/` and the provider lock file `.terraform.lock.hcl`.
 The current CLI groups downloaded files under `working` and labels the provider
-lock as `provider-lock`. CLI 0.4.0 still reports symlinks individually as
+lock as `provider-lock`. CLI 0.4.1 still reports symlinks individually as
 `unmanaged`, including the links in `modules/protected-v1` from the pinned
 DigitalOcean checkout. Inspect unexpected entries before continuing.
 CLI 0.3.0 lists downloaded files individually as

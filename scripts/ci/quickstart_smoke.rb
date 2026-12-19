@@ -13,8 +13,8 @@ require "yaml"
 class PublishedJourney
   ROOT = Pathname(__dir__).join("../..").realpath
   # The commands checked in the guides must run on this exact published CLI.
-  VERSION = "0.4.0"
-  INSTALLER_SHA = "09631a0cac99422103a0656d01e198776971ffaeb63b3f975b9918a9718c8f61"
+  VERSION = "0.4.1"
+  INSTALLER_SHA = "2ce7811acba2aaf6332b17b74abfc4df886d70556b55e22be0186a1c187c2aac"
   MODULE_TAG = "v0.3.0"
   MODULE_SHA = "43831065adb68e6a4464da1d7686e5fb89c974ae"
   KUBERNETES_SHA = "e94e9f14df0ad14528006ba17ee2af06bc778e5d"
@@ -76,7 +76,7 @@ class PublishedJourney
     check_examples
     install
     preview
-    check_examples(@bundle)
+    check_examples(@bundle, bundled: true)
     verify_policy
     check_diff
     check_lifecycle
@@ -99,25 +99,35 @@ class PublishedJourney
     raise "line #{i + 1} expected #{left[i].inspect}, got #{right[i].inspect}"
   end
 
-  def check_examples(root = ROOT)
-    source = root == ROOT ? "checkout" : "published bundle"
+  def check_examples(root = ROOT, bundled: false)
+    source = bundled ? "published bundle" : "checkout"
+    # Only the immutable 0.4.1 archives contain the preceding patch's guide text.
+    # This exception never selects the executable, installer digest or lock version.
+    guide_version = bundled && VERSION == "0.4.1" ? "0.4.0" : VERSION
     examples = ->(file) { root.join(file).read.scan(/^```(?:bash|sh)\n(.*?)^```/m).flatten }
-    @step = "#{source} / Installation / download"
-    compare(INSTALL, examples.call("docs/getting-started/install.md").first.to_s)
-    activation = 'source "$HOME/opsd/shell/bash/init.sh"'
-    raise "missing #{activation}" unless root.join("docs/getting-started/install.md").read.include?(activation)
-
-    @step = "#{source} / README / local preview"
-    raise "unexpected README target" unless root.join("README.md").read.include?("target CLI #{VERSION}")
-    compare(PROFILE + FOUNDATION, examples.call("README.md").first.to_s)
-    @step = "#{source} / Quickstart / comparison and Exit Pack"
-    compare(PREVIEW + HANDOFF, examples.call("docs/getting-started/quickstart.md").join)
-    guide = root.join("docs/getting-started/quickstart.md").read
-    ["Install CLI #{VERSION}", "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`'].each do |text|
-      raise "missing #{text}" unless guide.include?(text)
+    verify = lambda do |file, *markers|
+      @step = "#{source} / #{file}"
+      text = root.join(file).read
+      markers.each do |marker|
+        raise "#{file}: missing #{marker.inspect}" unless text.include?(marker)
+      end
     end
-    @step = "#{source} / Setup / profile and render"
-    raise "unexpected Setup target" unless root.join("docs/getting-started/setup.md").read.include?("fresh shell with CLI #{VERSION}")
+
+    verify.call("docs/getting-started/install.md", "version=#{guide_version}\n", "Expect `#{guide_version}`",
+                'source "$HOME/opsd/shell/bash/init.sh"')
+    compare(INSTALL.sub("version=#{VERSION}", "version=#{guide_version}"),
+            examples.call("docs/getting-started/install.md").first.to_s)
+    verify.call("docs/release/packaging.md", "/v#{guide_version}/scripts/install.sh",
+                "sh install-opsd.sh --version #{guide_version}", "asdf install opsd #{guide_version}")
+    verify.call("README.md", "target CLI #{guide_version}")
+    compare(PROFILE + FOUNDATION, examples.call("README.md").first.to_s)
+    verify.call("docs/getting-started/quickstart.md", "Install CLI #{guide_version}",
+                "CLI `#{guide_version}`, provider modules `#{MODULE_TAG}`",
+                "/docs/releases/#{guide_version}/doks-evaluation", "/docs/releases/#{guide_version}/kubernetes-deployment",
+                "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`')
+    compare(PREVIEW + HANDOFF, examples.call("docs/getting-started/quickstart.md").join)
+    verify.call("docs/getting-started/setup.md", "fresh shell with CLI #{guide_version}",
+                "for CLI `#{guide_version}`", "Expected results for CLI #{guide_version}")
     setup = examples.call("docs/getting-started/setup.md")
     compare(PROFILE + "cd \"$OPSD_WORKSPACE_ROOT\"\n" + FOUNDATION, setup[1, 2].join)
     compare("export OPSD_MODULES_KUBERNETES_REF=#{KUBERNETES_SHA}\n", setup.fetch(3).lines.first)
@@ -237,6 +247,8 @@ class PublishedJourney
     check_scaled_manifest(spec, YAML.safe_load_file(@workspace.join("two-nodes.yaml")))
     compare(MODULE_SHA, spec.dig("spec", "origin", "modules", "commit").to_s)
     lock = YAML.safe_load_file(@workspace.join("opsd.lock.yaml"))
+    compare(VERSION, lock.dig("opsd_cli", "version").to_s)
+    compare(MODULE_TAG, lock.dig("provider_modules", "version").to_s)
     compare(MODULE_SHA, lock.dig("provider_modules", "commit").to_s)
     original = check_render(@workspace.join("live"), 1)
     proposed = check_render(@workspace.join("two-nodes"), 2)
@@ -296,7 +308,7 @@ class PublishedJourney
 
   def check_initialized_diff(render, changes)
     # The pinned DigitalOcean checkout includes protected-v1 symlinks. CLI
-    # 0.4.0 groups regular files but deliberately reports each link separately.
+    # 0.4.1 groups regular files but deliberately reports each link separately.
     links = render.glob(".terraform/modules/*/modules/protected-v1/*/*.tf").select(&:symlink?)
     expected = ['provider-lock ".terraform.lock.hcl"', 'working ".terraform/"']
     expected.concat(links.map { |path| "unmanaged #{path.relative_path_from(render).to_s.dump}" })

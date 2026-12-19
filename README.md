@@ -15,9 +15,9 @@ before you grant cloud access.
 ## Quick start
 
 The [Setup](./docs/getting-started/setup.md) and [Quickstart](./docs/getting-started/quickstart.md)
-in this checkout target CLI 0.4.0. For a released bundle, follow the version shown on the website.
+in this checkout target CLI 0.4.1. The archived 0.4.1 guides still mention the previous patch.
 
-[Install the latest published CLI](https://opsd.io/docs/installation) and open a new Bash or
+[Install CLI 0.4.1](./docs/getting-started/install.md) and open a new Bash or
 Zsh session with Git on your PATH. This example pins the public DigitalOcean
 modules for the session. Close the terminal when you finish the example.
 Press Enter at all three prompts to accept DigitalOcean, **leave the API token
