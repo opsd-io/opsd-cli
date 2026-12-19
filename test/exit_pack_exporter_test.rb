@@ -109,8 +109,6 @@ class ExitPackExporterTest < Minitest::Test
       end.join
       path = File.join(rendered_dir, "main.tf")
       File.write(path, main_tf)
-      lock = File.join(rendered_dir, "opsd.lock.yaml")
-      File.write(lock, File.read(lock).sub("commit: abc123", "commit: #{commit}"))
       archive = File.join(root, "platform.tar.gz")
 
       metadata = OPSd::ExitPackExporter.new.export(rendered_dir, archive)
@@ -122,10 +120,47 @@ class ExitPackExporterTest < Minitest::Test
     end
   end
 
+  def test_export_rejects_one_inconsistent_source_among_valid_modules
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      rendered = File.join(root, "rendered")
+      write_rendered_project(rendered)
+      main = File.join(rendered, "main.tf")
+      archive = File.join(root, "new", "handoff.tar.gz")
+      repo = "https://github.com/opsd-io/modules-digitalocean.git"
+      valid = %Q(source = "git::#{repo}//modules/vpc?ref=#{"a" * 40}")
+      [
+        valid.sub(repo, "https://example.invalid/other.git"),
+        valid.sub("a" * 40, "b" * 40),
+        valid.sub("a" * 40, "a" * 8),
+        valid.sub(/\?ref=[a-f0-9]+/, ""),
+        'source = "../modules/other/modules/vpc"',
+        'source = var.repository',
+        "#{valid}\n  #{valid}",
+        ""
+      ].each do |bad|
+        content = <<~HCL
+          module "first" {
+            #{valid}
+          }
+          module "second" {
+            #{bad}
+          }
+        HCL
+        File.write(main, content)
+        error = assert_raises(RuntimeError) { OPSd::ExitPackExporter.new.export(rendered, archive) }
+        assert_includes error.message, "main.tf"
+        assert_equal content, File.read(main)
+        refute File.exist?(File.dirname(archive))
+      end
+    end
+  end
+
   def test_export_rejects_an_unpinned_local_module_source_before_creating_an_archive
     Dir.mktmpdir("opsd-exit-pack") do |root|
       rendered_dir = File.join(root, "rendered")
       write_rendered_project(rendered_dir)
+      lock = File.join(rendered_dir, "opsd.lock.yaml")
+      File.write(lock, File.read(lock).sub("a" * 40, "abc123"))
       File.write(File.join(rendered_dir, "main.tf"), <<~HCL)
         module "vpc" {
           source = "../modules/digitalocean/modules/vpc"
@@ -199,6 +234,10 @@ class ExitPackExporterTest < Minitest::Test
         origin:
           blueprint: demo-blueprint
           variant: vm
+          modules:
+            repo: https://github.com/opsd-io/modules-digitalocean.git
+            version: v1.0.0
+            commit: #{"a" * 40}
         defaults: {}
         compute_groups: []
         nodes: []
@@ -215,7 +254,7 @@ class ExitPackExporterTest < Minitest::Test
         provider: digitalocean
         repo: https://github.com/opsd-io/modules-digitalocean.git
         version: v1.0.0
-        commit: abc123
+        commit: #{"a" * 40}
         resolved_at: "2026-07-28T00:00:00Z"
       opsd_cli:
         version: 0.0.0-test

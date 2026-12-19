@@ -14,6 +14,7 @@ import tempfile
 import unittest
 
 from real_workflow import APP_ROOT, PIN, run, tool_environment
+from mcp_tool_execution_test import read_manifest
 from mcp import Client, StdioServerParameters
 
 
@@ -66,6 +67,10 @@ class DocumentedSetupTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("kubernetes_version: latest", example)
             Path(platform_manifest).write_text(example.replace("kubernetes_version: latest",
                                                              "kubernetes_version: 1.33.0-do.0"))
+            # This qualification overrides the example release with an explicit provider SHA.
+            platform = read_manifest(platform_manifest)
+            platform["spec"]["origin"]["modules"] = read_manifest(manifest)["spec"]["origin"]["modules"]
+            Path(platform_manifest).write_text(json.dumps(platform))
             cli("modules", "sync", platform_manifest)
             cli("render", "manifest", platform_manifest, "--output", str(workspace / "cli-platform"), "--include-platform")
             self.assertTrue((workspace / "cli-platform/platform/helm/argocd.yaml").is_file())

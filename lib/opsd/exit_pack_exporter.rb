@@ -10,6 +10,8 @@ require "uri"
 
 require_relative "manifest"
 require_relative "manifest_yaml"
+require_relative "module_lock"
+require_relative "module_sources"
 require_relative "platform_renderer"
 require_relative "version"
 
@@ -67,9 +69,12 @@ module OPSd
 
       artifacts = read_artifacts(rendered_root)
       manifest = ManifestYaml.load(artifacts.fetch("opsd.manifest.yaml"), "opsd.manifest.yaml")
-      lock = YAML.safe_load(artifacts.fetch("opsd.lock.yaml"))
-      provider_modules = lock.fetch("provider_modules", {})
-      artifacts["main.tf"] = portable_main_tf(artifacts.fetch("main.tf"), provider_modules, manifest)
+      lock = ManifestYaml.load(artifacts.fetch("opsd.lock.yaml"), "opsd.lock.yaml")
+      origin = manifest.dig("spec", "origin", "modules")
+      raise "Missing spec.origin.modules in opsd.manifest.yaml" unless origin.is_a?(Hash)
+
+      provider_modules = ModuleLock.provider_pin!(lock, provider: manifest.dig("spec", "provider"), origin:)
+      artifacts["main.tf"] = portable_main_tf(artifacts.fetch("main.tf"), provider_modules)
       artifacts["opsd.auto.tfvars"] = without_provider_token(artifacts.fetch("opsd.auto.tfvars"))
       metadata = metadata_for(manifest, provider_modules)
       artifacts["HANDOFF.md"] = handoff_notes_for(metadata)
@@ -100,22 +105,10 @@ module OPSd
       artifacts
     end
 
-    def portable_main_tf(content, pin, manifest)
-      provider = Regexp.escape(pin["provider"] || manifest.dig("spec", "provider").to_s)
-      module_path = %r{modules/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*}
-      local_module = %r{\A(?:\.\.?/|/)(?:.*/)?modules/#{provider}//?(#{module_path})\z}
-      repo = pin["repo"].to_s.sub(/\Agit@gitlab\.com:/, "https://gitlab.com/")
-      remote_module = %r{\Agit::#{Regexp.escape(repo)}//(#{module_path})(?:\?ref=[^"]+)?\z}
-
-      content.gsub(/^([ \t]*source[ \t]*=[ \t]*")([^"\r\n]+)(?=")/) do |assignment|
-        prefix, source = Regexp.last_match.captures
-        if (match = local_module.match(source) || remote_module.match(source))
-          "#{prefix}#{pinned_module_source(repo, match[1], pin['commit'])}"
-        elsif source.start_with?("./", "../", "/")
-          raise "Exit pack cannot make a local module source portable. Render with a remotely accessible provider module repository."
-        else
-          assignment
-        end
+    def portable_main_tf(content, pin)
+      sources = ModuleSources.new(pin)
+      sources.transform(content) do |_source, path|
+        pinned_module_source(sources.repo, path, pin.fetch("commit"))
       end
     end
 

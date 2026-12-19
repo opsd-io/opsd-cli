@@ -78,6 +78,9 @@ class RealMcpWorkflowTest(unittest.IsolatedAsyncioTestCase):
             shutil.rmtree(workspace / "modules")
             manifest = read_manifest(workspace / "valid.yaml")
             manifest["spec"]["compute_groups"][0]["config"]["kubernetes_version"] = "1.33.0-do.0"
+            manifest["spec"]["origin"]["modules"] = {
+                "repo": PIN["provider_repository"], "version": PIN["provider_commit"], "commit": PIN["provider_commit"],
+            }
             (workspace / "valid.yaml").write_text(json.dumps(manifest))
             provider = root / "provider-source"
             run("git", "init", "-q", str(provider))

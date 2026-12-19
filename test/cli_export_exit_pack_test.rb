@@ -40,6 +40,10 @@ class CliExportExitPackTest < Minitest::Test
         origin:
           blueprint: demo-blueprint
           variant: vm
+          modules:
+            repo: https://github.com/opsd-io/modules-digitalocean.git
+            version: v1.0.0
+            commit: #{"a" * 40}
         defaults: {}
         compute_groups: []
         nodes: []
@@ -56,7 +60,7 @@ class CliExportExitPackTest < Minitest::Test
         provider: digitalocean
         repo: https://github.com/opsd-io/modules-digitalocean.git
         version: v1.0.0
-        commit: abc123
+        commit: #{"a" * 40}
         resolved_at: "2026-07-28T00:00:00Z"
       opsd_cli:
         version: 0.0.0-test

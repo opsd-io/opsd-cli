@@ -200,8 +200,8 @@ class McpWorkspaceTest(unittest.IsolatedAsyncioTestCase):
             workspace = Path(root)
             write_workspace(workspace)
             (workspace / "opsd.lock.yaml").write_text(json.dumps({"provider_modules": {
-                "provider": "digitalocean", "repo": "local-workspace", "version": "local-workspace",
-                "commit": "unknown", "tree_sha256": "incorrect-tree-digest",
+                "provider": "digitalocean", **read_manifest(workspace / "valid.yaml")["spec"]["origin"]["modules"],
+                "tree_sha256": "incorrect-tree-digest",
             }}))
             original = workspace_snapshot(workspace)
             async with workspace_client(workspace, workspace) as client:
