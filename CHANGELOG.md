@@ -14,6 +14,25 @@
 
 - None yet.
 
+## [0.4.1](https://github.com/opsd-io/opsd-cli/compare/v0.4.0...v0.4.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **cli:** check Linux glibc before installation (2.38 for 0.4.0 amd64) ([#321](https://github.com/opsd-io/opsd-cli/issues/321)) ([755f78c](https://github.com/opsd-io/opsd-cli/commit/755f78ccaad03cb8a31acc302c4e5057b50fb34b))
+* **cli:** fail incomplete verification and output arguments ([#311](https://github.com/opsd-io/opsd-cli/issues/311)) ([f3d7248](https://github.com/opsd-io/opsd-cli/commit/f3d724850e309adf4cf732c4af92c3b446a35a2b))
+* **cli:** handle wizard EOF and numeric defaults and measure subprocess coverage ([#316](https://github.com/opsd-io/opsd-cli/issues/316)) ([2de6a76](https://github.com/opsd-io/opsd-cli/commit/2de6a76a3eef5614f5d812c9aa58e37303b5c9b1))
+* **cli:** preserve reviewed provider selections during Exit Pack takeover ([#322](https://github.com/opsd-io/opsd-cli/issues/322)) ([8e54fa4](https://github.com/opsd-io/opsd-cli/commit/8e54fa4f4192260412f9be8033f55cbcbabb7ee8))
+* **cli:** preserve synchronized module revisions across repeated initialization ([#318](https://github.com/opsd-io/opsd-cli/issues/318)) ([f6d7d4e](https://github.com/opsd-io/opsd-cli/commit/f6d7d4ebbf7db07957bae98f619ef1ffd66e65b8))
+* **cli:** protect profile input and local configuration ([#310](https://github.com/opsd-io/opsd-cli/issues/310)) ([f97ec40](https://github.com/opsd-io/opsd-cli/commit/f97ec400dbca042318804037be67ffce5e9d3d66))
+* **cli:** quote Kubernetes node label keys in generated HCL ([#312](https://github.com/opsd-io/opsd-cli/issues/312)) ([0cd5f20](https://github.com/opsd-io/opsd-cli/commit/0cd5f2061b7ee520af42edfb62670cf5687dc7ec))
+* **cli:** reject ambiguous YAML before processing manifests ([#309](https://github.com/opsd-io/opsd-cli/issues/309)) ([55ee29a](https://github.com/opsd-io/opsd-cli/commit/55ee29ab308b6e0359cd0b29bd431dba5abee2a9))
+* **cli:** reject inconsistent module pins before render and Exit Pack export ([#319](https://github.com/opsd-io/opsd-cli/issues/319)) ([7493f35](https://github.com/opsd-io/opsd-cli/commit/7493f35ba9ba0ed88adf58195170e13e37cac930))
+* **cli:** restore the workspace lock when render publication fails ([#320](https://github.com/opsd-io/opsd-cli/issues/320)) ([926c444](https://github.com/opsd-io/opsd-cli/commit/926c444d71cbfedcd85200ad2a501a8b0e7b7c93))
+* **cli:** use the effective profile region for new manifests ([#313](https://github.com/opsd-io/opsd-cli/issues/313)) ([1feff3f](https://github.com/opsd-io/opsd-cli/commit/1feff3fa4d10385b0188fcfc691d1bfc41d572e8))
+* **cli:** validate DOKS autoscaling bounds and VPC reuse ([#314](https://github.com/opsd-io/opsd-cli/issues/314)) ([c7b1550](https://github.com/opsd-io/opsd-cli/commit/c7b155088f152f5f5e7453b702a6fc312496fd85))
+* **cli:** validate port ranges and legacy GitOps sources ([#317](https://github.com/opsd-io/opsd-cli/issues/317)) ([9152d67](https://github.com/opsd-io/opsd-cli/commit/9152d67682bc77cbc82a9372e1897e8f885620dd))
+
 ## [0.4.0](https://github.com/opsd-io/opsd-cli/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
