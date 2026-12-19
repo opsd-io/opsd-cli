@@ -69,6 +69,7 @@ module OPSd
             @errors << (rule["pattern"] == '\S' ? "#{path} must be a non-empty string" : "#{path} must match #{rule['pattern']}")
           end
         when Numeric
+          @errors << "#{path} must be at most #{rule['maximum']}" if rule["maximum"] && value > rule["maximum"]
           if (rule["minimum"] && value < rule["minimum"]) || (rule["exclusiveMinimum"] && value <= rule["exclusiveMinimum"])
             bound = if positive_constraint?(rule)
                       "a positive #{type}"

@@ -200,6 +200,8 @@ spec:
   origin:
     blueprint: <blueprint-id>
     variant: <variant-id>
+    family: <family>
+    stack: <stack>
     modules:
       repo: <modules-repository-url>
       version: <release-or-tag>
@@ -408,6 +410,11 @@ spec:
 `repository_url` must be an HTTPS or SSH URL without embedded credentials.
 `environment_path` is a relative path within the repository; `..` segments are
 not allowed. The revision may name a branch, tag, or commit.
+
+Older blueprints can use `repository: owner/repository` with an optional
+`branch`. The unedited `replace-with-your-github-repository` placeholder
+keeps GitOps unconfigured. A branch alone or a malformed repository name
+fails validation.
 
 #### Access to a private GitOps repository
 
@@ -651,12 +658,13 @@ compute_groups:
       firewall: public
     exposure:
       public: true
-        dns:
-          enabled: true
-          domain: example.com
-          record: api
-          target_ref: bastion-1
-          records:
+      ports: [8080]
+      dns:
+        enabled: true
+        domain: example.com
+        record: api
+        target_ref: bastion-1
+        records:
           - type: MX
             name: "@"
             value: mail.example.com
@@ -928,11 +936,14 @@ nodes:
       firewall: public
     exposure:
       public: true
+      ports: [22]
       reserved_ip: true
 ```
 
 For droplet nodes, `exposure.reserved_ip: true` allocates a stable public
-DigitalOcean Reserved IP and requires `exposure.public: true`.
+DigitalOcean Reserved IP and requires `exposure.public: true`. Public droplet
+resources require a nonempty `exposure.ports` list. The workload `port` and
+each entry in `exposure.ports` must be integers from 1 through 65535.
 
 ### `delivery.bootstrap.user_data`
 
@@ -1067,6 +1078,9 @@ caches:
 
 ### `load_balancers`
 
+Listener and target ports must be integers from 1 through 65535 in both
+the single-rule form and `forwarding_rules`.
+
 ```yaml
 load_balancers:
   - id: lb-public
@@ -1108,11 +1122,11 @@ load_balancers:
           value: 203.0.113.10
           ttl: 300
 
-    - id: lb-internal
-      visibility: private
-      protocol: http
-      port: 8080
-      target_port: 8080
+  - id: lb-internal
+    visibility: private
+    protocol: http
+    port: 8080
+    target_port: 8080
 ```
 
 Forwarding rules support `http`, `https`, `tcp`, and `udp`. TCP and UDP rules use transport-level healthchecks and do not set an HTTP healthcheck path.
@@ -1363,12 +1377,14 @@ spec:
   provider: digitalocean
 
   origin:
-    blueprint: kubernetes-foundation
-    variant: kubernetes
+    blueprint: droplet-single
+    variant: vm
+    family: droplet
+    stack: droplet-managed-postgres
     modules:
       repo: https://github.com/opsd-io/modules-digitalocean.git
       version: v1.0.0
-      commit: abcdef1234567890
+      commit: abcdef1234567890abcdef1234567890abcdef12
 
   defaults:
     project: acme-platform
@@ -1416,6 +1432,7 @@ spec:
         firewall: public
       exposure:
         public: true
+        ports: [22]
 
   databases:
     - id: db-main
@@ -1445,9 +1462,12 @@ spec:
       port: 8080
       target_port: 8080
 
-    security:
-      egress:
-        preset: web
+  object_storage: []
+  cdn_endpoints: []
+
+  security:
+    egress:
+      preset: web
 
   policies:
     drift_detection: strict

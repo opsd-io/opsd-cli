@@ -531,13 +531,15 @@ module OPSd
         errors << "#{prefix}.source.github.#{key} is not supported" unless %w[repository_url revision environment_path repository branch].include?(key.to_s)
       end
 
-      if legacy_gitops_source?(github) && !github.key?("repository_url") && gitops_repository_url_value(github).nil?
-        # Older provider blueprints use replacement placeholders; keep those scaffolds valid without rendering them as repository URLs.
-        return errors
-      end
-
       url = gitops_repository_url_value(github)
-      errors << "#{prefix}.source.github.repository_url must be a valid HTTPS or SSH URL without embedded credentials" unless gitops_repository_url?(url)
+      if legacy_gitops_source?(github) && !github.key?("repository_url")
+        # Only the unedited provider scaffold may omit a resolvable repository.
+        if url.nil? && github["repository"] != "replace-with-your-github-repository"
+          errors << "#{prefix}.source.github.repository must be in owner/repository format"
+        end
+      elsif !gitops_repository_url?(url)
+        errors << "#{prefix}.source.github.repository_url must be a valid HTTPS or SSH URL without embedded credentials"
+      end
 
       revision = github.fetch("revision", github.fetch("branch", "main"))
       if !revision.is_a?(String) || revision.strip.empty?

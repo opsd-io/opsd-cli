@@ -181,6 +181,11 @@
     }
   },
   "$defs": {
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
     "text": {
       "type": "string",
       "pattern": "\\S"
@@ -437,6 +442,9 @@
         "lifecycle": {
           "$ref": "#/$defs/lifecycle"
         },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
         "replicas": {
           "type": "integer",
           "minimum": 1
@@ -483,8 +491,7 @@
             "ports": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "minimum": 1
+                "$ref": "#/$defs/port"
               }
             }
           }
@@ -691,12 +698,10 @@
           "$ref": "#/$defs/text"
         },
         "port": {
-          "type": "integer",
-          "minimum": 1
+          "$ref": "#/$defs/port"
         },
         "target_port": {
-          "type": "integer",
-          "minimum": 1
+          "$ref": "#/$defs/port"
         },
         "dns": {
           "$ref": "#/$defs/dns"
@@ -719,12 +724,10 @@
                 "$ref": "#/$defs/text"
               },
               "entry_port": {
-                "type": "integer",
-                "minimum": 1
+                "$ref": "#/$defs/port"
               },
               "target_port": {
-                "type": "integer",
-                "minimum": 1
+                "$ref": "#/$defs/port"
               }
             }
           }
