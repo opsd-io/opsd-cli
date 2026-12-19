@@ -55,6 +55,36 @@ class CliProfilesTest < Minitest::Test
     refute_includes current, "OPSD_PROFILE"
   end
 
+  def test_temporary_selection_does_not_create_a_saved_selection
+    assert_includes command("list"), "No profiles configured"
+    assert_includes command("current"), "No current profile selected"
+    refute File.exist?(@config)
+    command("create", "\n\ntor1\n")
+    saved = File.binread(@config)
+    assert_includes command("show"), "Status: available"
+    @env["OPSD_PROFILE"] = "work"
+    current = command("current")
+    assert_includes current, "Saved profile: (none)"
+    assert_includes current, "Region: tor1"
+    @env["OPSD_PROFILE"] = nil
+    assert_includes command("current"), "No current profile selected"
+    assert_equal saved, File.binread(@config)
+  end
+
+  def test_missing_use_target_leaves_the_selected_profile_intact
+    command("create", "\n\nnyc1\n")
+    command("use")
+    saved = File.binread(@config)
+    out, err, status = Open3.capture3(@env, CLI, "config", "profile", "use", "typo")
+    assert_equal 1, status.exitstatus
+    assert_empty out
+    assert_includes err, "Available profiles: work"
+    assert_equal saved, File.binread(@config)
+    assert_includes command("current"), "Current profile: work"
+    assert_includes command("use", name: "--help"), "Available profiles:"
+    assert_equal saved, File.binread(@config)
+  end
+
   def test_missing_override_fails_before_changes_and_help_still_works
     command("create", "\n\nnyc1\n")
     original = File.binread(@config)

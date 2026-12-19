@@ -18,12 +18,12 @@ export OPSD_WORKSPACE_ROOT="${OPSD_WORKSPACE_ROOT:-${OPSD_APP_ROOT}}"
 case "${1:-}" in
   config)
     shift
-    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -ropsd/mcp_config -e 'OPSd::McpConfig.run(ARGV, app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT"))' -- "$@"
+    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -e 'require "opsd/mcp_config"; OPSd::McpConfig.run(ARGV, app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT"))' -- "$@"
     ;;
   ""|serve)
-    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -ropsd/mcp_server -e 'OPSd::McpServer.new(app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT")).run' -- "$@"
+    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -e 'require "opsd/mcp_server"; OPSd::McpServer.new(app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT")).run' -- "$@"
     ;;
   *)
-    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -ropsd/mcp_server -e 'OPSd::McpServer.new(app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT")).run' -- "$@"
+    exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -e 'require "opsd/mcp_server"; OPSd::McpServer.new(app_root: ENV.fetch("OPSD_APP_ROOT"), workspace_root: ENV.fetch("OPSD_WORKSPACE_ROOT")).run' -- "$@"
     ;;
 esac

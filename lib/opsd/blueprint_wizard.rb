@@ -122,7 +122,7 @@ module OPSd
       value = prompt_with_text(prompt_lines.join("\n"), current_value, allow_blank: !definition.fetch(:required))
       return current_value if value.nil? && !definition.fetch(:required)
 
-      integer = Integer(value, 10)
+      integer = Integer(value.to_s, 10)
       if definition[:min].is_a?(Integer) && integer < definition[:min]
         raise "Value for #{label} must be at least #{definition[:min]}"
       end
@@ -150,7 +150,7 @@ module OPSd
     def prompt_with_text(text, default, allow_blank:)
       print "#{text}\n> "
       response = $stdin.gets
-      return default if response.nil?
+      raise "Wizard cancelled: input closed." if response.nil?
 
       value = response.strip
       return default if value.empty? && !default.nil?

@@ -23,6 +23,21 @@ Run the primary test suite with:
 sh scripts/ci/run_unit_cli_tests.sh
 ```
 
+For the same suite with coverage, run `ruby scripts/ci/run_cli_coverage.rb`
+using the exact MRI version in `.ruby-version`. The MCP protocol workflow
+publishes the per-file table in the job summary and keeps the two reports
+in `.tmp/cli-coverage/` (`summary.md` and `coverage.json`) as the
+`cli-unit-coverage` artifact for seven days.
+
+The denominator includes every executable line and branch alternative
+reported by Ruby Coverage for `lib/**/*.rb`. The driver compiles all files
+without executing them, so files never loaded by tests contribute zero hits.
+A line or alternative counts once if any measured process executed it.
+Keep application requires inside the launchers' Ruby code so the `RUBYOPT`
+probe runs before application loading. Processes killed before normal shutdown
+cannot report their counters. Separate SDK, packaging, real-tool and cloud
+runs do not contribute to these numbers.
+
 If you are touching render or smoke behavior, also run the relevant smoke
 script for the path you changed.
 

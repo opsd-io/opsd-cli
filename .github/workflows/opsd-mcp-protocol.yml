@@ -36,8 +36,23 @@ jobs:
           enable-cache: true
           cache-dependency-glob: test/mcp/uv.lock
 
-      - name: Run CLI regression suite
-        run: sh scripts/ci/run_unit_cli_tests.sh
+      - name: Run CLI regression suite with Ruby coverage
+        run: ruby scripts/ci/run_cli_coverage.rb
+
+      - name: Summarize CLI coverage
+        if: always() && hashFiles('.tmp/cli-coverage/summary.md') != ''
+        run: cat .tmp/cli-coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish CLI coverage
+        if: always() && hashFiles('.tmp/cli-coverage/coverage.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-unit-coverage
+          path: |
+            .tmp/cli-coverage/coverage.json
+            .tmp/cli-coverage/summary.md
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run official SDK and schema checks
         run: sh scripts/ci/run_mcp_protocol_tests.sh
