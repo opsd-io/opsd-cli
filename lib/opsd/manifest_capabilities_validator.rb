@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "doks_capabilities"
+require_relative "manifest"
 
 module OPSd
   class ManifestCapabilitiesValidator
@@ -134,7 +135,7 @@ module OPSd
 
     def pool_scaling(entry)
       config = entry["config"].is_a?(Hash) ? entry["config"] : {}
-      return [true, config.fetch("node_min_nodes", 1), config.fetch("node_max_nodes", 3)] if config["node_auto_scale"]
+      return [true, *Manifest.doks_node_bounds(config)] if config["node_auto_scale"]
 
       [false, config.fetch("node_count", 1)]
     end
