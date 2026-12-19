@@ -256,7 +256,7 @@ module OPSd
       source = @argv.last if @argv.size == 2 && @argv.first == "--manifest"
       raise diff_usage unless directory && (@argv.empty? || source)
 
-      changes, changed = ManagedOutput.new(directory).compare(source:)
+      changes, changed = ManagedOutput.new(directory).compare(source:, workspace_root: @workspace)
       changes.each { |kind, path| puts "#{kind} #{path.dump}" }
       puts "No changes" if changes.empty?
       exit 1 if changed
@@ -324,7 +324,7 @@ module OPSd
       puts "DigitalOcean modules: #{lock.dig('provider_modules', 'version')} (#{lock.dig('provider_modules', 'commit')})"
       puts "Kubernetes modules: #{lock.dig('kubernetes_modules', 'version')} (#{lock.dig('kubernetes_modules', 'commit')})"
       puts "Pinned Helm charts: #{Array(lock['helm_charts']).length}"
-      puts "Lock file: #{Pathname(manifest_path).expand_path.dirname.join('opsd.lock.yaml')}"
+      puts "Lock file: #{ModuleLock.path_for(manifest_path, workspace_root: @workspace)}"
     end
 
     def run_bootstrap
@@ -650,7 +650,7 @@ module OPSd
             "Local review before tofu init",
             [
               ["opsd diff live", "Compare files with .opsd-managed.json without querying the cloud"],
-              ["opsd diff live --manifest demo.yaml", "Also compare the source manifest and the opsd.lock.yaml next to it"]
+              ["opsd diff live --manifest demo.yaml", "Also compare the source manifest and its effective opsd.lock.yaml"]
             ]
           ],
           [

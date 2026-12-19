@@ -57,6 +57,8 @@ module OPSd
           module_lock: render_lock(YAML.load_file(path), @catalog.lock_data_for(resolution))
         )
       else
+        path = lock_path(manifest_path)
+        @catalog.resolve(manifest.provider, lockfile_path: path) if ModuleLock.synchronized?(path)
         verify_destroy_protection!(manifest, manifest_path)
       end
       manifest
@@ -89,7 +91,7 @@ module OPSd
       renderer = Renderer.new(app_root: @app_root, workspace_root: resolution.fetch(:workspace_root))
       scenario_id = renderer.render(
         manifest, output_dir, module_lock:, source_lock: workspace_lock,
-        module_source: include_platform ? resolution : resolution.merge(synced: false)
+        module_source: render_source(resolution, include_platform)
       ) do |stage|
         if include_platform
           require_relative "platform_renderer"
@@ -103,6 +105,16 @@ module OPSd
     end
 
     private
+
+    def render_source(resolution, include_platform)
+      return resolution if include_platform
+      return resolution.merge(synced: true) if resolution[:repo] == "local-workspace"
+      return resolution unless resolution[:synced]
+
+      # Standard renders must remain portable even when built from a local
+      # archive. Preserve the release tag in the lock, pin Git sources by SHA.
+      resolution.merge(synced: false, version: resolution.fetch(:commit))
+    end
 
     def validated_manifest(path)
       manifest = load_manifest(path)
@@ -125,7 +137,7 @@ module OPSd
     end
 
     def lock_path(path)
-      Pathname(path).expand_path.dirname.join("opsd.lock.yaml")
+      ModuleLock.path_for(path, workspace_root: @workspace)
     end
 
     def verify_modules(manifest_path)

@@ -77,7 +77,7 @@ module OPSd
           raise "Unsupported init target: #{subcommand}"
         end
 
-
+        @catalog_resolution = module_catalog.resolve_for_init(effective_provider, output)
         ensure_provider_supported_for_catalog!
         blueprint = template_store.blueprint(provider: effective_provider, id: identifier)
         raise "Unsupported blueprint: #{identifier}" if blueprint.nil?

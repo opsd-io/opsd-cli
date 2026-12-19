@@ -78,8 +78,10 @@ opsd diff live --manifest demo.yaml
 
 Expect `No changes` on a fresh managed render. `opsd diff live` compares files
 against `live/.opsd-managed.json`, written when `spec.policies.managed_output`
-is true. Adding `--manifest` also compares the source
-manifest and its adjacent `opsd.lock.yaml`. Another sync can change that lock
+is true. Adding `--manifest` also compares the source manifest and its
+`opsd.lock.yaml`. A nested manifest without an adjacent lock uses the
+[synchronized workspace lock](../manifest.md#blueprint-lookup-and-defaults).
+Another sync can change that lock
 even when the rendered files stay the same. This check is local and cannot
 detect changes in your cloud account.
 

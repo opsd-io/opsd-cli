@@ -27,6 +27,12 @@ class CliWizardTest < Minitest::Test
     FileUtils.mkdir_p(File.join(@root, "modules"))
     FileUtils.cp_r(FIXTURE, File.join(@root, "modules/digitalocean"))
     fields("region")
+    # Initialization validates the local module's full Git revision.
+    provider = File.join(@root, "modules/digitalocean")
+    system("git", "init", "-q", chdir: provider, exception: true)
+    system("git", "add", ".", chdir: provider, exception: true)
+    system("git", "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit",
+           "--no-gpg-sign", "-qm", "Fixture", chdir: provider, exception: true)
   end
 
   def teardown
@@ -54,12 +60,6 @@ class CliWizardTest < Minitest::Test
   end
 
   def test_explicit_region_survives_profile_switch_and_render
-    # Render validates the local module's full Git revision.
-    provider = File.join(@root, "modules/digitalocean")
-    system("git", "init", "-q", chdir: provider, exception: true)
-    system("git", "add", ".", chdir: provider, exception: true)
-    system("git", "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit",
-           "--no-gpg-sign", "-qm", "Fixture", chdir: provider, exception: true)
     @env["OPSD_PROFILE"] = "west"
     assert_includes wizard("ams3"), "Current: sfo3"
     assert_equal "ams3", YAML.safe_load_file(@output).dig("metadata", "region")
