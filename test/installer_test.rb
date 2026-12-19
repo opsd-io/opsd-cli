@@ -177,7 +177,68 @@ class InstallerTest < Minitest::Test
     refute File.exist?(File.join(@prefix, "shell"))
   end
 
+  def test_linux_preflight_uses_numeric_versions_and_preserves_a_working_install
+    env = linux_host
+    archive = linux_bundle("0.4.0")
+    _, error, status = install("--archive", archive, "--shell", "bash", shell_setup: true, env: env.merge("LIBC" => "glibc 2.38"))
+    assert status.success?, error
+    saved = installation_snapshot
+    marker = File.join(@root, "started")
+    ["glibc 2.9", "glibc 2.37", "musl", "", "glibc invalid"].each do |version|
+      _, error, status = install("--archive", archive, "--shell", "bash", shell_setup: true,
+                                 env: env.merge("LIBC" => version, "MARKER" => marker))
+      refute status.success?
+      assert_includes error, "requires glibc 2.38 or newer"
+      assert_includes error, "compatible Linux host or VM"
+      refute File.exist?(marker)
+      assert_equal saved, installation_snapshot
+    end
+  end
+
+  def test_linux_uses_the_minimum_of_the_selected_bundle
+    env = linux_host
+    archive = linux_bundle("0.5.0", "2.40")
+    _, error, status = install("--archive", archive, env: env.merge("LIBC" => "glibc 2.39"))
+    refute status.success?
+    assert_includes error, "requires glibc 2.40"
+    refute File.exist?(@prefix)
+    _, error, status = install("--archive", archive, env: env.merge("LIBC" => "glibc 2.100"))
+    assert status.success?, error
+    _, error, status = install("--archive", linux_bundle("0.5.1", "broken"), env:)
+    refute status.success?
+    assert_includes error, "Invalid glibc requirement"
+  end
+
   private
+
+  def installation_snapshot
+    [@prefix, @shell_config].flat_map do |dir|
+      Dir.glob(File.join(dir, "**/*"), File::FNM_DOTMATCH).map { |file| [file, File.file?(file) && File.binread(file)] }
+    end
+  end
+
+  def linux_host
+    tools = File.join(@root, "tools")
+    Dir.mkdir(tools)
+    { "uname" => 'case "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac',
+      "getconf" => '[ -n "$LIBC" ] || exit 1; echo "$LIBC"' }.each do |name, script|
+      path = File.join(tools, name)
+      File.write(path, "#!/bin/sh\n#{script}\n")
+      File.chmod(0o755, path)
+    end
+    { "PATH" => "#{tools}:#{ENV.fetch('PATH')}" }
+  end
+
+  def linux_bundle(version, minimum = nil)
+    name = "opsd_#{version}_linux_amd64"
+    dir = File.join(@root, name)
+    FileUtils.cp_r(File.join(@root, @name), dir)
+    File.write(File.join(dir, "runtime/glibc-min"), "#{minimum}\n") if minimum
+    File.open(File.join(dir, "bin/opsd"), "a") { |file| file.puts('[ -z "$MARKER" ] || touch "$MARKER"') }
+    archive = "#{dir}.tar.gz"
+    system("tar", "-czf", archive, "-C", @root, name, exception: true)
+    archive
+  end
 
   # Serve actual tar bytes and redirects over loopback; exercise real curl and SHA tools.
   def release_server(checksum: Digest::SHA256.file(@archive).hexdigest)

@@ -7,6 +7,11 @@ not yet available, use the [published installation guide](https://opsd.io/docs/i
 and its matching Quickstart instead. The bundle includes Ruby. You need Git and
 access to public GitHub repositories for the first preview.
 
+The Linux x86-64 bundle for 0.4.0 needs **glibc 2.38 or newer**. Run
+`getconf GNU_LIBC_VERSION` before installing. On older glibc or musl,
+use a compatible Linux host or VM and keep your current installation.
+The asdf plugin uses the same bundle. The macOS bundle is unaffected.
+
 ## Install the release
 
 Run this in a writable directory with curl, tar and a SHA-256 tool

@@ -127,6 +127,16 @@ jobs:
           set -euo pipefail
           sh scripts/release/build_portable_bundle.sh 2>&1 | tee .tmp/mcp-diagnostics/bundle.log
 
+      - name: Check packaged glibc requirement and Linux installer compatibility
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          ruby -rjson -e '
+            root = Dir["dist/opsd_*_linux_amd64"].fetch(0)
+            min = File.read("#{root}/runtime/glibc-min").strip
+            abort "glibc metadata mismatch" unless JSON.parse(File.read("#{root}/release.json"))["glibc_min"] == min
+          '
+          sh scripts/ci/check_linux_bundle.sh
+
       - name: Preserve qualification diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

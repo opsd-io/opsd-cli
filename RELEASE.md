@@ -64,6 +64,19 @@ The CI pipeline already covers these checks in the release jobs, so the main
 goal before tagging is to make sure the release commit is ready for those jobs
 to run cleanly.
 
+## Linux compatibility
+
+Build with GNU binutils installed. Packaging reads the version requirements
+of the ELF interpreter, native extensions and shared libraries after relocation.
+For each Linux asset, publish the measured `glibc_min` from `release.json` in
+its release notes and installation and packaging guides. Compare the Current
+and tagged pages with the CI summary. The installer reads the corresponding
+`runtime/glibc-min` before starting Ruby. Older Linux amd64 bundles 0.3.0
+and 0.4.0 require glibc 2.38. Their original tagged installers only probe startup.
+
+Run `sh scripts/ci/check_linux_bundle.sh` on Linux amd64 with Docker to
+exercise the legacy installer path on both sides of that boundary.
+
 ## Artifacts
 
 The release should publish:
