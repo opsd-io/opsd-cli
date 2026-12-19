@@ -12,9 +12,8 @@ require "yaml"
 # Match the examples before running these fixed commands. Never execute Markdown.
 class PublishedJourney
   ROOT = Pathname(__dir__).join("../..").realpath
-  # Published assets and candidate documentation advance independently.
-  VERSION = "0.3.0"
-  GUIDE_VERSION = "0.4.0"
+  # The commands checked in the guides must run on this exact published CLI.
+  VERSION = "0.4.0"
   INSTALLER_SHA = "09631a0cac99422103a0656d01e198776971ffaeb63b3f975b9918a9718c8f61"
   MODULE_TAG = "v0.3.0"
   MODULE_SHA = "43831065adb68e6a4464da1d7686e5fb89c974ae"
@@ -40,11 +39,6 @@ class PublishedJourney
     opsd validate manifest demo.yaml
     opsd render manifest demo.yaml --output live
   BASH
-  PUBLISHED_CHANGE = "sed 's/^      node_count: 1$/      node_count: 2/' demo.yaml > two-nodes.yaml"
-  GUIDE_CHANGE = <<~BASH.chomp
-    cp demo.yaml two-nodes.yaml
-    opsd scale compute-group two-nodes.yaml cluster --replicas 2
-  BASH
   PREVIEW = <<~BASH
     #{PROFILE.chomp}
     opsd list blueprints
@@ -53,7 +47,8 @@ class PublishedJourney
     grep -E 'node_(count|size|auto_scale)' live/opsd.auto.tfvars
     cat live/opsd.lock.yaml
     cd "$OPSD_WORKSPACE_ROOT"
-    #{PUBLISHED_CHANGE}
+    cp demo.yaml two-nodes.yaml
+    opsd scale compute-group two-nodes.yaml cluster --replicas 2
     opsd validate manifest two-nodes.yaml
     opsd render manifest two-nodes.yaml --output two-nodes
     diff -u live/opsd.auto.tfvars two-nodes/opsd.auto.tfvars || test "$?" -eq 1
@@ -81,6 +76,7 @@ class PublishedJourney
     check_examples
     install
     preview
+    check_examples(@bundle)
     verify_policy
     check_diff
     check_lifecycle
@@ -94,10 +90,6 @@ class PublishedJourney
 
   private
 
-  def examples(file)
-    ROOT.join(file).read.scan(/^```(?:bash|sh)\n(.*?)^```/m).flatten
-  end
-
   def compare(expected, actual)
     return if expected == actual
 
@@ -107,27 +99,38 @@ class PublishedJourney
     raise "line #{i + 1} expected #{left[i].inspect}, got #{right[i].inspect}"
   end
 
-  def check_examples
-    @step = "Installation / download"
-    compare(INSTALL.sub("version=#{VERSION}", "version=#{GUIDE_VERSION}"), examples("docs/getting-started/install.md").first.to_s)
+  def check_examples(root = ROOT)
+    source = root == ROOT ? "checkout" : "published bundle"
+    examples = ->(file) { root.join(file).read.scan(/^```(?:bash|sh)\n(.*?)^```/m).flatten }
+    @step = "#{source} / Installation / download"
+    compare(INSTALL, examples.call("docs/getting-started/install.md").first.to_s)
     activation = 'source "$HOME/opsd/shell/bash/init.sh"'
-    raise "missing #{activation}" unless ROOT.join("docs/getting-started/install.md").read.include?(activation)
+    raise "missing #{activation}" unless root.join("docs/getting-started/install.md").read.include?(activation)
 
-    @step = "README / local preview"
-    compare(PROFILE + FOUNDATION, examples("README.md").first.to_s)
-    @step = "Quickstart / comparison and Exit Pack"
-    candidate = PREVIEW.sub(PUBLISHED_CHANGE, GUIDE_CHANGE)
-    compare(candidate + HANDOFF, examples("docs/getting-started/quickstart.md").join)
-    guide = ROOT.join("docs/getting-started/quickstart.md").read
-    ["Install CLI #{GUIDE_VERSION}", "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`'].each do |text|
+    @step = "#{source} / README / local preview"
+    raise "unexpected README target" unless root.join("README.md").read.include?("target CLI #{VERSION}")
+    compare(PROFILE + FOUNDATION, examples.call("README.md").first.to_s)
+    @step = "#{source} / Quickstart / comparison and Exit Pack"
+    compare(PREVIEW + HANDOFF, examples.call("docs/getting-started/quickstart.md").join)
+    guide = root.join("docs/getting-started/quickstart.md").read
+    ["Install CLI #{VERSION}", "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`'].each do |text|
       raise "missing #{text}" unless guide.include?(text)
     end
-    @step = "Setup / profile and render"
-    setup = examples("docs/getting-started/setup.md")
+    @step = "#{source} / Setup / profile and render"
+    raise "unexpected Setup target" unless root.join("docs/getting-started/setup.md").read.include?("fresh shell with CLI #{VERSION}")
+    setup = examples.call("docs/getting-started/setup.md")
     compare(PROFILE + "cd \"$OPSD_WORKSPACE_ROOT\"\n" + FOUNDATION, setup[1, 2].join)
     compare("export OPSD_MODULES_KUBERNETES_REF=#{KUBERNETES_SHA}\n", setup.fetch(3).lines.first)
-    @step = "Exit Pack / demo export and extraction"
-    pack = examples("docs/exit-pack.md")
+    compare(<<~BASH, setup.fetch(4))
+      opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
+    BASH
+    compare(<<~BASH, setup.fetch(5))
+      opsd modules sync "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml"
+      opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
+      opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
+    BASH
+    @step = "#{source} / Exit Pack / demo export and extraction"
+    pack = examples.call("docs/exit-pack.md")
     compare(HANDOFF.lines.fetch(1), pack.fetch(0))
     compare(<<~BASH, pack.fetch(2))
       handoff="$(mktemp -d)"
@@ -136,8 +139,8 @@ class PublishedJourney
         tofu init -backend=false -input=false &&
         tofu validate
     BASH
-    @step = "CLI reference / add and remove"
-    commands = examples("docs/reference/commands.md")
+    @step = "#{source} / CLI reference / add and remove"
+    commands = examples.call("docs/reference/commands.md")
     SERVICES.each do |resource, engine, id, _|
       expected = service_commands(resource, engine, id)
       compare(expected, commands.find { |block| block.start_with?("cp demo.yaml #{engine}.yaml") }.to_s)
@@ -207,6 +210,11 @@ class PublishedJourney
     @step = "Quickstart and demo / one and two workers"
     # On macOS mktemp can ignore TMPDIR. Keep all output inside the disposable home.
     preview = PREVIEW.sub("mktemp -d", 'mktemp -d "$HOME/preview.XXXXXXXX"')
+    preview = preview.sub("cp demo.yaml two-nodes.yaml", <<~BASH.chomp)
+      cp demo.yaml "$HOME/starter.yaml"
+      test ! -e two-nodes && test ! -e two-nodes.yaml || exit 1
+      cp demo.yaml two-nodes.yaml
+    BASH
     script = <<~BASH
       #{@activation}
       #{preview}
@@ -222,9 +230,11 @@ class PublishedJourney
     @bundle = Pathname(@home.join("bundle").read)
     @env.merge!("OPSD_APP_ROOT" => @bundle.to_s, "OPSD_WORKSPACE_ROOT" => @workspace.to_s,
                 "OPSD_MODULES_DIGITALOCEAN_REF" => MODULE_TAG)
+    compare(@home.join("starter.yaml").read, @workspace.join("demo.yaml").read)
     spec = YAML.safe_load_file(@workspace.join("demo.yaml"))
     compare("fra1", spec.dig("metadata", "region").to_s)
     compare("cluster", spec.dig("spec", "compute_groups", 0, "id").to_s)
+    check_scaled_manifest(spec, YAML.safe_load_file(@workspace.join("two-nodes.yaml")))
     compare(MODULE_SHA, spec.dig("spec", "origin", "modules", "commit").to_s)
     lock = YAML.safe_load_file(@workspace.join("opsd.lock.yaml"))
     compare(MODULE_SHA, lock.dig("provider_modules", "commit").to_s)
@@ -233,6 +243,16 @@ class PublishedJourney
     check_delta(@workspace.join("live"), @workspace.join("two-nodes"), %w[opsd.auto.tfvars])
     compare(original.sub(/^node_count\s+= 1$/) { |line| line.sub(/1$/, "2") }, proposed)
     puts "Demo: only node_count changed (1 to 2)"
+  end
+
+  def check_scaled_manifest(original, scaled)
+    group = original.fetch("spec").fetch("compute_groups").first
+    counts = [group.fetch("replicas"), group.dig("config", "node_count")]
+    raise "demo.yaml: expected replicas and node_count [1, 1], got #{counts.inspect}" unless counts == [1, 1]
+
+    updated = group.merge("replicas" => 2, "config" => group.fetch("config").merge("node_count" => 2))
+    expected = original.merge("spec" => original.fetch("spec").merge("compute_groups" => [updated]))
+    compare(YAML.dump(expected), YAML.dump(scaled)) unless expected == scaled
   end
 
   def opsd(*args, **options)
@@ -244,8 +264,8 @@ class PublishedJourney
     copy = @workspace.join("untyped.yaml")
     original = @workspace.join("demo.yaml").read
     copy.write(original)
-    usage = opsd("add", "database", "untyped.yaml")
-    raise "expected add help, got #{usage}" unless usage.include?("Usage: opsd add")
+    usage = opsd("add", "database", "untyped.yaml", status: 1)
+    raise "expected add help, got #{usage}" unless usage.include?("Usage: opsd add database <engine>")
 
     compare(original, copy.read)
     @step = "CLI reference / config and plan verification"
@@ -270,10 +290,17 @@ class PublishedJourney
     @step = "CLI reference / diff after OpenTofu initialization"
     command("tofu", "init", "-backend=false", "-input=false", cwd: @workspace.join("live"))
     changes = opsd("diff", "live", "--manifest", "demo.yaml", status: 1)
-    ['unmanaged ".terraform/', 'unmanaged ".terraform.lock.hcl"'].each do |prefix|
-      raise "missing #{prefix}, got #{changes.lines.first(5)}" unless changes.include?(prefix)
-    end
-    puts "Local diff: clean before init, unmanaged OpenTofu files after init"
+    check_initialized_diff(@workspace.join("live"), changes)
+    puts "Local diff: clean before init, provider lock, working tree and downloaded module symlinks after init"
+  end
+
+  def check_initialized_diff(render, changes)
+    # The pinned DigitalOcean checkout includes protected-v1 symlinks. CLI
+    # 0.4.0 groups regular files but deliberately reports each link separately.
+    links = render.glob(".terraform/modules/*/modules/protected-v1/*/*.tf").select(&:symlink?)
+    expected = ['provider-lock ".terraform.lock.hcl"', 'working ".terraform/"']
+    expected.concat(links.map { |path| "unmanaged #{path.relative_path_from(render).to_s.dump}" })
+    compare(expected.sort.join("\n"), changes.lines.map(&:chomp).sort.join("\n"))
   end
 
   def check_lifecycle
@@ -283,13 +310,13 @@ class PublishedJourney
     compare(MODULE_TAG, snapshot.fetch("provider_version"))
     compare("1.12.6", snapshot.fetch("tofu_version"))
     @workspace.join("snapshot.json").write(JSON.generate(snapshot))
-    output = opsd("verify", "lifecycle", "snapshot.json", status: 1)
-    ["provider module version #{MODULE_TAG}", "OpenTofu version 1.12.6"].each do |version|
-      unless output.lines.any? { |line| line.include?("OPSD-LIFECYCLE-UPGRADE-MISSING") && line.include?(version) }
-        raise "unexpected lifecycle result for #{version}: #{output}"
-      end
-    end
-    puts "Lifecycle: reproduced the documented missing upgrade paths"
+    compare(<<~REPORT, opsd("verify", "lifecycle", "snapshot.json"))
+      Lifecycle is compatible: snapshot.json
+      provider module: supported (#{MODULE_TAG})
+      OpenTofu: supported (1.12.6)
+      managed policy data: supported (2)
+    REPORT
+    puts "Lifecycle: supported module, OpenTofu and policy versions"
   end
 
   def service_commands(resource, engine, id)
@@ -339,6 +366,7 @@ class PublishedJourney
 
   def handoff
     @step = "Quickstart / validate an Exit Pack without OPSd"
+    raise "reused handoff.tar.gz" if @workspace.join("handoff.tar.gz").exist?
     opsd("export", "exit-pack", "two-nodes", "--output", "handoff.tar.gz")
     handoff = @home.join("handoff")
     handoff.mkdir
@@ -392,19 +420,14 @@ class PublishedJourney
     compare("https://github.com/acme/platform.git", root.fetch("repoURL"))
     compare("main", root.fetch("targetRevision"))
     compare("environments/production/layers/00-bootstrap/argocd", root.fetch("path"))
-    # CLI 0.3.0 writes Application-*.json, but kubeconform looks up application-*.json.
-    # Probe the workspace filesystem instead of assuming behavior from the runner OS.
-    case_sensitive = !File.identical?(@workspace.join("PLATFORM-DEMO.YAML"), manifest)
-    puts "Schema cache uses a case-#{case_sensitive ? 'sensitive' : 'insensitive'} filesystem"
-    basic = case_sensitive ? [57, 14] : [68, 3]
     # Sync prepares modules and charts, but the first validation must populate the provider mirrors.
     cold = opsd("validate", "manifest", "platform-demo.yaml", "--platform", "--offline", status: 1)
     unless cold.include?("Offline validation cache is missing for terraform and tofu providers")
       raise "unexpected cold-cache failure: #{cold}"
     end
     puts "Basic GitOps offline before online validation: missing provider cache as expected"
-    check_coverage("platform-demo.yaml", *basic)
-    check_coverage("platform-demo.yaml", *basic, offline: true)
+    check_coverage("platform-demo.yaml", 68, 3)
+    check_coverage("platform-demo.yaml", 68, 3, offline: true)
     check_chart_schemas("platform", 68, 3)
 
     @step = "Setup / Gateway (Kubernetes modules #{KUBERNETES_SHA})"
@@ -420,16 +443,9 @@ class PublishedJourney
     @workspace.join("gateway-demo.yaml").write(YAML.dump(data))
     opsd("modules", "sync", "gateway-demo.yaml")
     opsd("render", "manifest", "gateway-demo.yaml", "--output", "gateway", "--include-platform")
-    https = case_sensitive ? [101, 24] : [115, 10]
-    check_coverage("gateway-demo.yaml", *https)
-    check_chart_schemas("gateway", 115, 9, gateway: true)
-
-    # This specific missing schema is documented for the published 0.3.0 binary.
-    output = opsd("validate", "manifest", "gateway-demo.yaml", "--platform", "--offline", status: 1)
-    unless output.include?("Offline validation schema is missing") && output.include?("gateway.networking.k8s.io/v1 Gateway")
-      raise "unexpected offline failure: #{output}"
-    end
-    puts "Gateway offline: reproduced the documented missing Gateway schema on CLI #{VERSION}"
+    check_coverage("gateway-demo.yaml", 116, 9)
+    check_coverage("gateway-demo.yaml", 116, 9, offline: true)
+    check_chart_schemas("gateway", 116, 9)
   end
 
   def check_coverage(file, valid, skipped, offline: false)
@@ -439,24 +455,20 @@ class PublishedJourney
     check_summary(args.join(" "), output, valid, skipped)
   end
 
-  # Recheck the rendered files with lowercase schema names outside the CLI cache.
-  # Only the CRD definitions and the unbundled Gateway may be skipped here.
-  def check_chart_schemas(directory, valid, definitions, gateway: false)
+  # Check the skipped kinds independently, using the schemas shipped with this binary.
+  def check_chart_schemas(directory, valid, definitions)
     cache = @workspace.join(".opsd/cache/kubeconform")
-    schemas = @home.join("#{directory}-schemas")
-    schemas.mkdir
-    cache.join("crds").glob("*.json").each do |path|
-      File.symlink(path, schemas.join(path.basename.to_s.downcase))
-    end
+    bundled = @bundle.join("lib/opsd/schemas")
+    check_files(bundled, %w[gateway-gateway.networking.k8s.io-v1.json])
     rendered = @workspace.join(directory)
     files = rendered.glob("layers/**/*.yaml") + rendered.glob("platform/**/*.yaml")
     output = command("kubeconform", "-strict", "-ignore-missing-schemas", "-summary", "-verbose",
                      "-kubernetes-version", "1.33.0",
                      "-schema-location", "file://#{cache}/builtin/v1.33.0-standalone-strict/{{.ResourceKind}}{{.KindSuffix}}.json",
-                     "-schema-location", "file://#{schemas}/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
+                     "-schema-location", "file://#{bundled}/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
+                     "-schema-location", "file://#{cache}/crds/{{.ResourceKind}}-{{.Group}}-{{.ResourceAPIVersion}}.json",
                      *files.map(&:to_s))
     expected = { "CustomResourceDefinition" => definitions }
-    expected["Gateway"] = 1 if gateway
     skipped = output.scan(/(\S+) skipped$/).flatten.tally
     raise "#{directory} expected skips #{expected}, got #{skipped}" unless skipped == expected
 

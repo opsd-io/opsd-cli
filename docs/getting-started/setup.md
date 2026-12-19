@@ -222,8 +222,8 @@ and troubleshooting.
 
 The published CLI check runs the local preview and Exit Pack handoff in a
 fresh workspace. It checks the platform with empty caches, then repeats the
-validation offline. While 0.3.0 is the published test target, that run checks the
-[0.3.0 Gateway limitation](https://opsd.io/docs/releases/0.3.0/setup#check-offline-validation-coverage).
+validation offline. For CLI 0.4.0 the check requires the bundled Gateway
+schema and the [same counts](#check-offline-validation-coverage) in both runs.
 
 When changing the setup guide, keep these checks in sync.
 

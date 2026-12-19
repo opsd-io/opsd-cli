@@ -117,9 +117,11 @@ for a missing release. Requalify after publishing newer modules.
 
 Before tagging, check the candidate with the release qualification above.
 Run the following checks on guide changes and again after publishing the
-bundle and rebuilding the website. The smoke test checks the source examples for `GUIDE_VERSION`, then
-downloads and exercises the published `VERSION`. The two versions may differ
-before tagging. This test cannot certify an unpublished candidate.
+bundle and rebuilding the website. The smoke test checks the commands in
+the checkout and in the published bundle against one `VERSION`. It downloads
+the tagged installer, checks its SHA-256 digest and checks `opsd version`
+before using that binary. Keep any older compatibility job separate.
+An unpublished candidate needs its own qualification.
 
 ### Check the commands
 
@@ -138,19 +140,22 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    together. Keep the runtime smoke pinned until the replacement is downloadable.
 2. Check that the README, Setup and Quickstart produce the same starter.
    Compare `main.tf`, `variables.tf`, `outputs.tf` and `opsd.auto.tfvars`.
-   The worker change should affect only `node_count` in the variables file.
+   The scale command should change both `replicas` and `config.node_count`
+   from one to two in the copied manifest. Only `node_count` should change
+   in the rendered variables file. Check the original manifest stays intact.
    Adding PostgreSQL or Valkey should change only `main.tf`. Removing it
    should restore all four files. The Exit Pack should preserve the two-worker
    configuration and replace module tags with commit hashes in `main.tf`.
    Validate the extracted project without OPSd. The plan checks use synthetic
    creation and deletion records. Never supply a customer plan.
-3. Check the [published 0.3.0 counts for the workspace filesystem](https://opsd.io/docs/releases/0.3.0/setup#check-offline-validation-coverage).
-   The smoke test checks the published CLI result and independently revalidates
-   the rendered files with lowercase chart schema names outside the CLI cache.
-   On CLI 0.3.0, offline Gateway
-   validation lacks a schema and the [lifecycle example](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/commands.md#verify-policy-and-compatibility)
-   reports missing upgrade paths. The test reproduces those exact failures.
-   A passing run does not qualify either operation for deployment.
+3. Check the [published 0.4.0 validation counts](https://opsd.io/docs/releases/0.4.0/setup#check-offline-validation-coverage).
+   Require the same results online and offline. Basic GitOps should report
+   68 valid and 3 skipped. HTTPS should report 116 valid and 9 skipped.
+   Independently verify that only CRD definitions were skipped. Require
+   the bundled Gateway schema and a supported lifecycle snapshot.
+   Check `opsd diff` before initialization (0), after initialization (1)
+   and for a missing directory (2). Inspect any unmanaged entries against
+   the symlinks in the pinned DigitalOcean modules.
 4. Build the website with the matching DigitalOcean tag. Run
    `node --test scripts/onboarding.test.mjs` with `OPSD_MODULES_ROOT` set
    to the parent of the provider checkout. Check for zero skips. Compare
@@ -181,7 +186,7 @@ record the page, elapsed time and wording before continuing. Mark each task
 as completed independently, completed with help or incomplete.
 
 After the session, check their answers against the
-[DOKS evaluation](https://opsd.io/docs/releases/0.3.0/doks-evaluation)
+[DOKS evaluation](https://opsd.io/docs/releases/0.4.0/doks-evaluation)
 for this release. Listen for the distinction between local configuration
 and a running cluster. The first `tofu apply` can create billable resources.
 The team keeps the state and credentials. For an existing environment,
@@ -205,7 +210,9 @@ The reader identified the new DOKS and GitHub path, stopped before
 `tofu apply` and assigned state and credential custody to the team.
 
 This rehearsal checks the exercise. A human reading session is still pending.
-Do not use the rehearsal times as a developer benchmark.
+Do not use the rehearsal times as a developer benchmark. Record the
+0.4.0 human exercise separately in [#308](https://github.com/opsd-io/opsd-cli/issues/308).
+A passing automated run provides no evidence of unaided comprehension.
 
 ## Validation
 
