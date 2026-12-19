@@ -25,7 +25,7 @@ module OPSd
 
     def sync(manifest_path:, update: false)
       manifest_path = Pathname(manifest_path).expand_path
-      lock_path = manifest_path.dirname.join("opsd.lock.yaml")
+      lock_path = ModuleLock.path_for(manifest_path, workspace_root: @workspace_root)
       previous_lock = read_lock(lock_path)
       if previous_lock && update
         raise "Refusing to update module pins while synchronized module directories have local changes." unless synchronized_trees_intact?(previous_lock)
@@ -53,7 +53,7 @@ module OPSd
 
     def verify(manifest_path:)
       manifest_path = Pathname(manifest_path).expand_path
-      lock_path = manifest_path.dirname.join("opsd.lock.yaml")
+      lock_path = ModuleLock.path_for(manifest_path, workspace_root: @workspace_root)
       lock = read_lock(lock_path)
       raise "Pinned OPSd modules are missing; run `opsd modules sync #{manifest_path}` first." unless lock
 
@@ -130,7 +130,8 @@ module OPSd
 
     def clone_at(pin, name, destination: nil)
       target = Pathname(destination || Dir.mktmpdir("opsd-#{name}-source-")).expand_path
-      if target.directory? && pin["commit"] && git!("-C", target.to_s, "rev-parse", "HEAD").strip == pin.fetch("commit")
+      if target.join(".git").directory? && pin["commit"] &&
+         git!("-C", target.to_s, "--git-dir=.git", "rev-parse", "HEAD").strip == pin.fetch("commit")
         return target
       end
       FileUtils.rm_rf(target)

@@ -48,6 +48,18 @@ and then other cached revisions in reverse directory-name order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
 
+After `opsd modules sync`, a new `init blueprint` verifies the synchronized
+provider files against `opsd.lock.yaml` and records the pinned repository,
+release and full Git commit. The provider's own checkout can also supply a
+revision. If an unpacked provider has no verifiable revision, restore its
+original lock before initializing another environment. A parent Git
+repository cannot supply the provider revision.
+
+A manifest uses its adjacent lock first. For a nested manifest with no
+adjacent lock, OPSd uses the synchronized lock at `OPSD_WORKSPACE_ROOT`.
+Standard renders of synchronized modules use the full commit in Git sources.
+Platform renders continue to reference the verified local trees.
+
 Initialization preserves explicit blueprint resources, layers, GitOps
 settings and policy overrides. A Kubernetes fragment with no layer mapping
 now receives the same five default layers as the family preview. An explicit
@@ -1146,8 +1158,8 @@ require it. It cannot prove authenticity if someone also edits the baseline.
 
 Run `opsd diff <directory>` offline to list modified and missing files and
 new unmanaged paths. Symlinks are reported without reading their targets.
-Add `--manifest <manifest.yaml>` to check the source manifest and adjacent
-`opsd.lock.yaml` separately. Input changes indicate that a new render may be
+Add `--manifest <manifest.yaml>` to check the source manifest and its
+[effective module lock](#blueprint-lookup-and-defaults) separately. Input changes indicate that a new render may be
 needed. The command never rewrites files or queries live infrastructure.
 
 Exit code 0 means no managed differences. Code 1 means changed or missing

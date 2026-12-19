@@ -6,6 +6,7 @@ require "pathname"
 require "yaml"
 
 require_relative "manifest_yaml"
+require_relative "module_lock"
 
 module OPSd
   class ManagedOutput
@@ -30,7 +31,7 @@ module OPSd
       @root.join(INDEX).open("wx", 0o600) { |io| io.puts JSON.pretty_generate(index) }
     end
 
-    def compare(source: nil)
+    def compare(source: nil, workspace_root: nil)
       index = read_index
       expected = index.fetch("files")
       actual = inventory(expected:)
@@ -43,7 +44,8 @@ module OPSd
       if source
         source = Pathname(source).expand_path
         changes << ["input", "manifest"] if input_hash(source, manifest: true) != index["manifest"]
-        changes << ["input", "lock"] if input_hash(source.dirname.join("opsd.lock.yaml")) != index["lock"]
+        lock = ModuleLock.path_for(source, workspace_root:)
+        changes << ["input", "lock"] if input_hash(lock) != index["lock"]
       end
       changed = changes.any? { |kind, _| index["strict"] || %w[modified missing input].include?(kind) }
       [changes, changed]

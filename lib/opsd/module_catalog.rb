@@ -9,6 +9,8 @@ require "time"
 require "yaml"
 
 require_relative "version"
+require_relative "module_lock"
+require_relative "manifest"
 require_relative "contract_store"
 
 module OPSd
@@ -90,6 +92,16 @@ module OPSd
       raise e
     end
 
+    def resolve_for_init(provider, destination)
+      path = ModuleLock.path_for(destination, workspace_root: @workspace_root)
+      resolution = resolve(provider, lockfile_path: ModuleLock.synchronized?(path) ? path : nil)
+      unless Manifest::GIT_COMMIT_PATTERN.match?(resolution.fetch(:commit).to_s)
+        raise "Cannot establish module provenance for #{provider}. Restore opsd.lock.yaml or use a provider Git checkout."
+      end
+
+      resolution
+    end
+
     def repo_url_for(provider)
       @env["OPSD_MODULES_#{provider.upcase}_REPO"] || DEFAULT_REPOS[provider]
     end
@@ -140,14 +152,14 @@ module OPSd
       provider_root = local_provider_root(provider)
       raise "Locked local workspace modules not found for provider=#{provider} at #{provider_root}" unless provider_root.directory?
 
-      repo = normalize_repo_url(try_git(%W[-C #{provider_root} remote get-url origin]).to_s.strip)
+      repo = normalize_repo_url(try_git(provider_root, "remote", "get-url", "origin").to_s.strip)
       repo = "local-workspace" if repo.empty?
 
-      version = try_git(%W[-C #{provider_root} describe --tags --exact-match]).to_s.strip
-      version = try_git(%W[-C #{provider_root} symbolic-ref --short HEAD]).to_s.strip if version.empty?
+      version = try_git(provider_root, "describe", "--tags", "--exact-match").to_s.strip
+      version = try_git(provider_root, "symbolic-ref", "--short", "HEAD").to_s.strip if version.empty?
       version = "local-workspace" if version.empty?
 
-      commit = try_git(%W[-C #{provider_root} rev-parse HEAD]).to_s.strip
+      commit = try_git(provider_root, "rev-parse", "HEAD").to_s.strip
       commit = "unknown" if commit.empty?
 
       normalized_expected_repo = normalize_repo_url(expected_repo)
@@ -183,6 +195,10 @@ module OPSd
         raise "Synchronized modules changed for provider=#{provider}; restore the pinned tree or explicitly run `opsd modules sync --update`."
       end
 
+      unless Manifest::GIT_COMMIT_PATTERN.match?(pin["commit"].to_s) && pin["repo"] != "local-workspace"
+        raise "Invalid synchronized provider revision in opsd.lock.yaml. Restore the original lock or run `opsd modules sync --update`."
+      end
+
       {
         provider: provider,
         repo: pin.fetch("repo"),
@@ -214,7 +230,8 @@ module OPSd
         raise missing_modules_message(provider)
       end
       sync_remote_release!(provider, repo_url, version, repo_root)
-      commit = run_git!(%W[-C #{repo_root} rev-parse HEAD]).strip
+      commit = try_git(repo_root, "rev-parse", "HEAD").to_s.strip
+      raise "Missing Git revision for cached provider modules at #{repo_root}" if commit.empty?
 
       if expected_commit && commit != expected_commit
         raise "Locked module commit mismatch for provider=#{provider}. Expected #{expected_commit}, got #{commit}."
@@ -303,7 +320,9 @@ module OPSd
 
       provider_modules = data["provider_modules"]
       raise "Invalid module lock file: #{path}" unless provider_modules.is_a?(Hash)
-      return nil unless provider_modules["provider"] == provider
+      if provider_modules["provider"] != provider
+        raise "Invalid module lock file: expected provider_modules.provider=#{provider} in #{path}"
+      end
 
       %w[repo version commit].each do |key|
         value = provider_modules[key]
@@ -335,11 +354,11 @@ module OPSd
       repo_root = workspace_root.join("modules", provider)
       return nil unless repo_root.directory?
 
-      repo = normalize_repo_url(try_git(%W[-C #{repo_root} remote get-url origin]).to_s.strip)
+      repo = normalize_repo_url(try_git(repo_root, "remote", "get-url", "origin").to_s.strip)
       repo = normalize_repo_url(repo_url_for(provider).to_s.strip) if repo.empty?
       repo = "cached-release" if repo.empty?
 
-      commit = try_git(%W[-C #{repo_root} rev-parse HEAD]).to_s.strip
+      commit = try_git(repo_root, "rev-parse", "HEAD").to_s.strip
       commit = "unknown" if commit.empty?
 
       {
@@ -391,8 +410,12 @@ module OPSd
       raise "Failed to sync provider modules: git is not installed or not available in PATH"
     end
 
-    def try_git(args)
-      stdout, _stderr, status = Open3.capture3("git", *args)
+    def try_git(root, *args)
+      # Git otherwise walks up from an unpacked module to the client's repo.
+      return unless root.join(".git").exist?
+
+      env = { "GIT_DIR" => nil, "GIT_WORK_TREE" => nil, "GIT_COMMON_DIR" => nil }
+      stdout, _stderr, status = Open3.capture3(env, "git", "-C", root.to_s, "--git-dir=.git", *args)
       return stdout if status.success?
 
       nil

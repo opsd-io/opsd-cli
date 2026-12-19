@@ -1,0 +1,164 @@
+# frozen_string_literal: true
+
+require "fileutils"
+require "minitest/autorun"
+require "open3"
+require "pathname"
+require "tmpdir"
+require "yaml"
+require "opsd/module_lock"
+
+class SynchronizedInitTest < Minitest::Test
+  APP = Pathname(__dir__).parent.expand_path
+  REPO = "https://github.com/opsd-io/modules-digitalocean.git"
+  TAG = "v0.3.0"
+  RELEASE = "43831065adb68e6a4464da1d7686e5fb89c974ae"
+
+  def test_sync_then_init_never_uses_an_enclosing_git_repository
+    Dir.mktmpdir("opsd modules ") do |dir|
+      root = Pathname(dir).realpath
+      @workspace = root.join("client workspace")
+      @workspace.join(".opsd").mkpath
+      @workspace.join(".opsd/config").write(YAML.dump("profiles" => { "local" => { "provider" => "digitalocean" } }))
+      @env = { "OPSD_PROFILE" => "local", "OPSD_APP_ROOT" => APP.to_s, "OPSD_WORKSPACE_ROOT" => @workspace.to_s,
+               "RUBY_BIN" => RbConfig.ruby, "GIT_ALLOW_PROTOCOL" => "file", "GIT_CONFIG_NOSYSTEM" => "1",
+               "GIT_CONFIG_GLOBAL" => File::NULL, "GIT_CEILING_DIRECTORIES" => root.to_s }
+      provider = provider_checkout(root)
+      @commit = git(provider, "rev-parse", "#{TAG}^{commit}")
+      kube = root.join("kube")
+      kube.mkpath
+      kube.join("README").write("No charts required for this blueprint.\n")
+      commit(kube)
+      @env.merge!("GIT_CONFIG_COUNT" => "1", "GIT_CONFIG_KEY_0" => "url.#{provider}.insteadOf",
+                  "GIT_CONFIG_VALUE_0" => REPO, "OPSD_MODULES_DIGITALOCEAN_REPO" => REPO,
+                  "OPSD_MODULES_DIGITALOCEAN_REF" => TAG, "OPSD_MODULES_OFFLINE" => nil,
+                  "OPSD_MODULES_KUBERNETES_REPO" => kube.to_s, "OPSD_MODULES_KUBERNETES_REF" => git(kube, "rev-parse", "HEAD"))
+      init("seed.yaml")
+      cli("modules", "sync", "seed.yaml")
+      @env["OPSD_MODULES_OFFLINE"] = "1"
+      @lock = @workspace.join("opsd.lock.yaml")
+      tree = @workspace.join("modules/digitalocean")
+      refute tree.join(".git").exist?
+      assert_pin(@lock, "provider_modules")
+
+      round_trip("outside")
+      round_trip("nested/outside")
+      original = @lock.binread
+      assert_includes cli("modules", "sync", "nested/outside.yaml"), @lock.to_s
+      assert_equal original, @lock.binread
+      refute @workspace.join("nested/opsd.lock.yaml").exist?
+      @lock.delete
+      assert_includes cli("diff", "nested/outside-live", "--manifest", "nested/outside.yaml", status: 1), 'input "lock"'
+
+      assert_missing_lock("missing.yaml")
+      @lock.binwrite(original)
+
+      @workspace.join("client.txt").write("Unrelated parent repository")
+      commit(@workspace, "client.txt")
+      refute_equal @commit, git(@workspace, "rev-parse", "HEAD")
+      round_trip("inside")
+      round_trip("nested/inside")
+      @lock.delete
+      assert_missing_lock("nested/missing.yaml")
+      @lock.binwrite(original)
+
+      tree.join("changed.tf").write("# edited locally")
+      assert_includes init("stale.yaml", status: 1), "Synchronized modules changed"
+      assert_includes cli("validate", "manifest", "nested/inside.yaml", status: 1), "Synchronized modules changed"
+      assert_includes cli("render", "manifest", "nested/inside.yaml", "--output", "stale", status: 1), "Synchronized modules changed"
+      refute @workspace.join("stale").exist?
+      refute @workspace.join("stale.yaml").exist?
+      assert_equal original, @lock.binread
+    end
+  end
+
+  def test_lock_selection_respects_local_locks_and_workspace_boundaries
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir).join("client")
+      root.join("nested").mkpath
+      shared = root.join("opsd.lock.yaml")
+      local = root.join("nested/opsd.lock.yaml")
+      resolve = ->(path) { OPSd::ModuleLock.path_for(root.join(path), workspace_root: root) }
+      shared.write(YAML.dump("provider_modules" => { "version" => TAG }))
+      assert_equal local, resolve.call("nested/source.yaml")
+      shared.write(YAML.dump("provider_modules" => { "tree_sha256" => "digest" }))
+      assert_equal shared, resolve.call("nested/source.yaml")
+      assert_equal shared, resolve.call("new/sub/source.yaml")
+      local.write("invalid")
+      assert_equal local, resolve.call("nested/source.yaml")
+      assert_equal root.parent.join("opsd.lock.yaml"), resolve.call("../outside.yaml")
+      root.join("outside").make_symlink(root.parent)
+      assert_equal root.join("outside/opsd.lock.yaml"), resolve.call("outside/source.yaml")
+    end
+  end
+
+  private
+
+  def provider_checkout(root)
+    if ENV["OPSD_TEST_MODULE_GIT"]
+      checkout = Pathname(ENV.fetch("OPSD_TEST_MODULE_GIT")).realpath
+      assert_equal RELEASE, git(checkout, "rev-parse", "#{TAG}^{commit}")
+      return checkout
+    end
+
+    provider = root.join("provider")
+    FileUtils.cp_r(APP.join("test/fixtures/modules-digitalocean-v0.3.0"), provider)
+    commit(provider)
+    git(provider, "tag", TAG)
+    provider
+  end
+
+  def commit(repo, target = ".")
+    git(repo, "init", "-q")
+    git(repo, "add", target)
+    git(repo, "-c", "user.name=Test", "-c", "user.email=test@example.test", "commit", "-qm", "Fixture")
+  end
+
+  def git(repo, *args)
+    out, err, status = Open3.capture3(@env, "git", "-C", repo.to_s, *args)
+    assert status.success?, err
+    out.strip
+  end
+
+  def cli(*args, status: 0)
+    log, result = Open3.capture2e(@env, APP.join("bin/opsd").to_s, *args, chdir: @workspace)
+    assert_equal status, result.exitstatus, "#{args.inspect}: #{log}"
+    log
+  end
+
+  def init(path, status: 0)
+    cli("init", "blueprint", "kubernetes-foundation", path, "--variant", "kubernetes", status:)
+  end
+
+  def assert_missing_lock(path)
+    assert_includes init(path, status: 1), "opsd.lock.yaml"
+    refute @workspace.join(path).exist?
+    refute @lock.exist?
+  end
+
+  def assert_pin(file, *keys)
+    pin = YAML.safe_load_file(file).dig(*keys)
+    assert_equal [REPO, TAG, @commit], pin.values_at("repo", "version", "commit"), file.to_s
+  end
+
+  def round_trip(name)
+    source = "#{name}.yaml"
+    output = @workspace.join("#{name}-live")
+    before = @lock.binread
+    init(source)
+    assert_equal before, @lock.binread
+    assert_pin(@workspace.join(source), "spec", "origin", "modules")
+    cli("validate", "manifest", source)
+    cli("render", "manifest", source, "--output", output.to_s)
+    assert_pin(@lock, "provider_modules")
+    assert_pin(output.join("opsd.lock.yaml"), "provider_modules")
+    assert_pin(output.join("opsd.manifest.yaml"), "spec", "origin", "modules")
+    sources = output.join("main.tf").read.scan(/^module "[^"]+" \{(.*?)^\}/m)
+    refute_empty sources
+    sources.each do |(body)|
+      assert_match(%r{^\s*source\s*=\s*"git::#{Regexp.escape(REPO)}//modules/[^"?]+\?ref=#{@commit}"}, body)
+    end
+    refute @workspace.join("nested/opsd.lock.yaml").exist?
+    assert_includes cli("diff", output.to_s, "--manifest", source), "No changes"
+  end
+end

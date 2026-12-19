@@ -38,6 +38,12 @@ probe runs before application loading. Processes killed before normal shutdown
 cannot report their counters. Separate SDK, packaging, real-tool and cloud
 runs do not contribute to these numbers.
 
+The synchronized initialization regression uses local Git archives by default.
+To run it against the full public release, set `OPSD_TEST_MODULE_GIT` to a
+local checkout of `opsd-io/modules-digitalocean` with the `v0.3.0` tag
+and run `ruby -Ilib:test test/synchronized_init_test.rb`. The test verifies
+the tagged commit and redirects Git transport to local files.
+
 If you are touching render or smoke behavior, also run the relevant smoke
 script for the path you changed.
 
