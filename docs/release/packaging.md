@@ -12,6 +12,10 @@ Do not confuse the release bundle with an `exit-pack`.
 These examples target CLI 0.4.0. Until the bundle and checksum are published,
 use the [current installation instructions](https://opsd.io/docs/installation).
 
+The Linux x86-64 archive for 0.4.0 requires glibc 2.38 or newer.
+Check with `getconf GNU_LIBC_VERSION`. On older glibc or musl, use
+a compatible Linux host or VM. Switching to asdf uses the same archive.
+
 The portable installer selects the archive for your OS/architecture, verifies
 the published SHA-256 checksum and checks the embedded runtime before installing:
 
