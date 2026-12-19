@@ -637,10 +637,23 @@ class ManifestValidationTest < Minitest::Test
       "node_size" => "s-4vcpu-8gb",
       "node_count" => 3,
       "create_vpc" => false,
-      "vpc_uuid" => "vpc-uuid"
+      "vpc_uuid" => "e26a6c58-314c-4a56-b575-8b2f48dcc85f"
     }
 
     OPSd::Manifest.new(data, profile_catalog: digitalocean_profile_catalog).validate!
+  end
+
+  def test_doks_config_reports_both_errors_without_changing_the_manifest
+    data = YAML.safe_load_file(File.expand_path("../examples/kubernetes-environment.yaml", __dir__))
+    config = data.dig("spec", "compute_groups", 0, "config")
+    config.merge!("node_auto_scale" => true, "node_min_nodes" => 5, "create_vpc" => false)
+    config.delete("node_max_nodes")
+    config.delete("vpc_uuid")
+    before = Marshal.dump(data)
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    assert error.errors.any? { |message| message.include?("node_min_nodes (5)") && message.include?("node_max_nodes (3)") }
+    assert error.errors.any? { |message| message.include?("config.vpc_uuid") && message.include?("config.create_vpc") }
+    assert_equal before, Marshal.dump(data)
   end
 
   def test_v2_rejects_invalid_structured_kubernetes_config
