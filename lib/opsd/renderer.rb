@@ -23,7 +23,7 @@ module OPSd
       @render_provider_catalog = render_provider_catalog || RenderProviderCatalog.new
     end
 
-    def render(manifest, output_dir, module_lock: nil, module_source: nil, source_lock: module_lock)
+    def render(manifest, output_dir, module_lock: nil, module_source: nil, source_lock: module_lock, lock_update: nil)
       provider = @render_provider_catalog.provider(manifest.provider)
       ensure_provider_supported!(provider, manifest)
 
@@ -36,7 +36,7 @@ module OPSd
         module_source = module_source.merge(version: module_source[:commit] || module_source["commit"])
       end
 
-      RenderOutput.publish(output_dir) do |output_path|
+      RenderOutput.publish(output_dir, lock_update:) do |output_path|
         generate_scenario(output_path, manifest, scenario_id, provider:, module_source:, destination: output_dir)
         KubernetesLayerRenderer.new(workspace_root: @workspace_root).render(output_path, manifest)
         generate_bastion_handoff(output_path, manifest) if manifest.kubernetes_component_enabled?(layer: "infrastructure", component: "bastion")

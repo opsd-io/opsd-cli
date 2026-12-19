@@ -12,6 +12,7 @@ require_relative "module_catalog"
 require_relative "modules_synchronizer"
 require_relative "provider_catalog_store"
 require_relative "renderer"
+require_relative "render_lock"
 require_relative "template_store"
 
 module OPSd
@@ -92,6 +93,7 @@ module OPSd
       renderer = Renderer.new(app_root: @app_root, workspace_root: resolution.fetch(:workspace_root))
       scenario_id = renderer.render(
         manifest, output_dir, module_lock:, source_lock: workspace_lock,
+        lock_update: RenderLock.new(path, previous: existing, updated: workspace_lock),
         module_source: render_source(resolution, include_platform)
       ) do |stage|
         if include_platform
@@ -101,7 +103,6 @@ module OPSd
           )
         end
       end
-      path.write(YAML.dump(workspace_lock)) unless existing == workspace_lock
       RenderResult.new(scenario_id:, resolution:, lock_path: path)
     end
 

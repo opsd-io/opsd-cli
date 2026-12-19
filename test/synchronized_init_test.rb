@@ -80,6 +80,32 @@ class SynchronizedInitTest < Minitest::Test
     end
   end
 
+  def test_read_only_workspace_lock_is_preserved_and_retry_has_clean_diff
+    with_synced_workspace do
+      init("nested/env.yaml")
+      original = @lock.binread
+      refute YAML.safe_load(original).key?("opsd_cli")
+      @lock.chmod(0o444)
+      args = %w[render manifest nested/env.yaml --output nested/live]
+      assert_includes cli(*args, status: 1), "opsd.lock.yaml"
+      assert_equal original, @lock.binread
+      refute @workspace.join("nested/live").exist?
+      assert_empty @workspace.glob("**/.opsd-{lock,render}-*")
+
+      @lock.chmod(0o640)
+      cli(*args)
+      assert_includes cli("diff", "nested/live", "--manifest", "nested/env.yaml"), "No changes"
+      assert_equal 0o640, @lock.stat.mode & 0o777
+
+      # A repeat render with unchanged pins must not require write access.
+      @lock.chmod(0o444)
+      previous = @lock.stat.ino
+      cli("render", "manifest", "nested/env.yaml", "--output", "nested/repeat")
+      assert_equal previous, @lock.stat.ino
+      assert_includes cli("diff", "nested/repeat", "--manifest", "nested/env.yaml"), "No changes"
+    end
+  end
+
   def test_lock_selection_respects_local_locks_and_workspace_boundaries
     Dir.mktmpdir do |dir|
       root = Pathname(dir).join("client")
