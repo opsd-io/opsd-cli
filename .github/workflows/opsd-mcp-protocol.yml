@@ -36,24 +36,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: test/mcp/uv.lock
 
-      - name: Run CLI regression suite with Ruby coverage
-        run: ruby scripts/ci/run_cli_coverage.rb
-
-      - name: Summarize CLI coverage
-        if: always() && hashFiles('.tmp/cli-coverage/summary.md') != ''
-        run: cat .tmp/cli-coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Publish CLI coverage
-        if: always() && hashFiles('.tmp/cli-coverage/coverage.json') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cli-unit-coverage
-          path: |
-            .tmp/cli-coverage/coverage.json
-            .tmp/cli-coverage/summary.md
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Run official SDK and schema checks
         run: sh scripts/ci/run_mcp_protocol_tests.sh
 
@@ -95,6 +77,8 @@ jobs:
           tofu_wrapper: false
 
       - name: Check generated node labels with Terraform and OpenTofu
+        # The Linux coverage run below includes this test.
+        if: matrix.os == 'macos-latest'
         run: ruby -Ilib:test test/node_labels_test.rb
 
       - name: Set up Helm
@@ -106,6 +90,29 @@ jobs:
         uses: bmuschko/setup-kubeconform@e5d264ec1eafe2314e750c429a9da7639dd5a003 # v1
         with:
           kubeconform-version: '0.7.0'
+
+      - name: Run CLI regression suite with Ruby coverage
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          terraform version
+          tofu version
+          kubeconform -v
+          ruby scripts/ci/run_cli_coverage.rb
+
+      - name: Summarize CLI coverage
+        if: always() && matrix.os == 'ubuntu-latest' && hashFiles('.tmp/cli-coverage/summary.md') != ''
+        run: cat .tmp/cli-coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish CLI coverage
+        if: always() && matrix.os == 'ubuntu-latest' && hashFiles('.tmp/cli-coverage/coverage.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-unit-coverage
+          path: |
+            .tmp/cli-coverage/coverage.json
+            .tmp/cli-coverage/summary.md
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Qualify real tools against checkout
         shell: bash
