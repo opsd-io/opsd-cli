@@ -30,6 +30,50 @@ class QuickstartSmokeTest < Minitest::Test
     FileUtils.remove_entry(@home)
   end
 
+  def test_checkout_examples_use_the_published_scale_command
+    @journey.send(:check_examples)
+    assert_includes PublishedJourney::PREVIEW, "opsd scale compute-group two-nodes.yaml cluster --replicas 2"
+    assert_includes PublishedJourney::INSTALL, "version=0.4.0"
+  end
+
+  def test_scale_requires_matching_replica_and_node_counts_without_other_edits
+    manifest = lambda do |replicas, nodes, name = "cluster"|
+      group = { "id" => name, "replicas" => replicas, "config" => { "node_count" => nodes } }
+      { "spec" => { "compute_groups" => [group] } }
+    end
+    original = manifest.call(1, 1)
+    verify = ->(scaled) { @journey.send(:check_scaled_manifest, original, scaled) }
+    verify.call(manifest.call(2, 2))
+    assert_raises(RuntimeError) { verify.call(manifest.call(1, 2)) }
+    assert_raises(RuntimeError) { verify.call(manifest.call(2, 1)) }
+    assert_raises(RuntimeError) { verify.call(manifest.call(2, 2, "other")) }
+    assert_equal manifest.call(1, 1), original
+  end
+
+  def test_post_init_report_accounts_for_real_module_links_and_rejects_other_changes
+    link = @live.join(".terraform/modules/project/modules/protected-v1/kubernetes/main.tf")
+    link.dirname.mkpath
+    link.make_symlink("../../kubernetes/main.tf")
+    report = <<~REPORT
+      unmanaged ".terraform/modules/project/modules/protected-v1/kubernetes/main.tf"
+      provider-lock ".terraform.lock.hcl"
+      working ".terraform/"
+    REPORT
+    verify = ->(text) { @journey.send(:check_initialized_diff, @live, text) }
+    verify.call(report)
+    report.lines.each { |line| assert_raises(RuntimeError) { verify.call(report.sub(line, "")) } }
+    assert_raises(RuntimeError) { verify.call(report + "modified \"main.tf\"\n") }
+    link.unlink
+    assert_raises(RuntimeError) { verify.call(report) }
+  end
+
+  def test_existing_service_directory_stops_before_running_commands
+    @journey.instance_variable_set(:@workspace, @home)
+    @home.join("without-valkey").mkdir
+    error = assert_raises(RuntimeError) { @journey.send(:check_service, *PublishedJourney::SERVICES.last) }
+    assert_includes error.message, "without-valkey"
+  end
+
   def test_incomplete_render_fails_even_when_the_worker_count_is_correct
     @journey.send(:check_render, @live, 1)
     @live.join("outputs.tf").write("")

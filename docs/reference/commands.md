@@ -105,7 +105,10 @@ records this setting in its index. Run the CI check in a fresh render directory
 before initializing it. OpenTofu initialization alone can cause exit
 code 1 by adding `.terraform/` and the provider lock file `.terraform.lock.hcl`.
 The current CLI groups downloaded files under `working` and labels the provider
-lock as `provider-lock`. CLI 0.3.0 lists those paths individually as
+lock as `provider-lock`. CLI 0.4.0 still reports symlinks individually as
+`unmanaged`, including the links in `modules/protected-v1` from the pinned
+DigitalOcean checkout. Inspect unexpected entries before continuing.
+CLI 0.3.0 lists downloaded files individually as
 `unmanaged`. Keep the provider lock separate from the OPSd module lock.
 
 ### Verify policy and compatibility
