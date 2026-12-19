@@ -57,7 +57,7 @@ runs SDK and real-tool qualification against the extracted artifact.
 For the published Quickstart, run `ruby scripts/ci/quickstart_smoke.rb`.
 It checks the tagged installer, activates the bundle in a temporary Bash home,
 checks the public DigitalOcean module pin, and verifies both worker counts.
-It needs Bash, Git, curl, tar, a SHA-256 tool and network access. The workflow
+It needs Bash, Git, curl, tar, a SHA-256 tool, OpenTofu and network access. The workflow
 runs on relevant pull requests and can also be started manually. When
 refreshing this example, update the documented release, installer checksum, module tag, commit
 and expected values together. The check never runs a cloud plan or apply.

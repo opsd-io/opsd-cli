@@ -118,16 +118,25 @@ for a missing release. Requalify after publishing newer modules.
 Before tagging, check the candidate with the release qualification above.
 Run the following checks on guide changes and again after publishing the
 bundle and rebuilding the website. The smoke test checks the commands in
-the checkout and in the published bundle against one `VERSION`. It downloads
+the checkout and in the published bundle. It downloads
 the tagged installer, checks its SHA-256 digest and checks `opsd version`
 before using that binary. Keep any older compatibility job separate.
 An unpublished candidate needs its own qualification.
+
+The published 0.4.1 archives contain guides written for 0.4.0. The smoke
+test checks those archived version labels and their installer example as
+shipped. It executes only the verified 0.4.1 installer and requires 0.4.1
+in the binary and generated locks. Both sets of guides must match the same
+preview, scaling and export commands. Remove the archive exception when
+advancing the smoke test to a release with matching guides.
 
 ### Check the commands
 
 From the CLI checkout, use Ruby 3.4.10, Bash, curl, Git, tar and the tool
 versions in [Published CLI Quickstart](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-quickstart.yml).
 Public downloads require network access. No cloud credentials are needed.
+On macOS, if Terraform cannot start the provider with a long temporary
+path, run the smoke test with `TMPDIR=/tmp` to shorten its socket path.
 
 ```bash
 sh scripts/ci/run_unit_cli_tests.sh
@@ -148,7 +157,7 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    configuration and replace module tags with commit hashes in `main.tf`.
    Validate the extracted project without OPSd. The plan checks use synthetic
    creation and deletion records. Never supply a customer plan.
-3. Check the [published 0.4.0 validation counts](https://opsd.io/docs/releases/0.4.0/setup#check-offline-validation-coverage).
+3. Check the [published 0.4.1 validation counts](https://opsd.io/docs/releases/0.4.1/setup#check-offline-validation-coverage).
    Require the same results online and offline. Basic GitOps should report
    68 valid and 3 skipped. HTTPS should report 116 valid and 9 skipped.
    Independently verify that only CRD definitions were skipped. Require
@@ -186,7 +195,7 @@ record the page, elapsed time and wording before continuing. Mark each task
 as completed independently, completed with help or incomplete.
 
 After the session, check their answers against the
-[DOKS evaluation](https://opsd.io/docs/releases/0.4.0/doks-evaluation)
+[DOKS evaluation](https://opsd.io/docs/releases/0.4.1/doks-evaluation)
 for this release. Listen for the distinction between local configuration
 and a running cluster. The first `tofu apply` can create billable resources.
 The team keeps the state and credentials. For an existing environment,
