@@ -216,14 +216,53 @@ module OPSd
         - Manifest API: #{metadata.dig("manifest", "apiVersion")}
         - Provider module: #{metadata.dig("module_release", "version")}
 
-        ## Next Steps
+        ## New preview only
 
-        1. Extract the archive and run `cd exit-pack`.
-        2. Run `tofu init -backend=false -input=false` and `tofu validate` for a configuration check.
-           OpenTofu downloads the locked Git modules and required providers. Configure separate
-           Git access if your pinned module repository is private.
-        3. Before planning changes to an existing environment, reconnect its existing backend
-           and state. Supply `TF_VAR_digitalocean_token` separately and review the plan.
+        Extract into an empty directory and run `cd exit-pack`. For a new
+        preview run `tofu init -backend=false -input=false` and `tofu validate`.
+        This may select newer providers. Keep the new lock for that preview only.
+        Configure separate Git access for private modules.
+
+        ## Take over an existing environment
+
+        `opsd.lock.yaml` pins module source revisions. It does not select provider
+        binaries. The archive excludes `.terraform.lock.hcl`. Ask the owner for the
+        original provider lock from the reviewed deployment revision, separately from
+        the archive. Verify its digest against the deployment record, including the
+        provider addresses, versions and checksums for your platform. Use the same
+        engine and version as the original deployment. Do not switch registries.
+
+        Start in a **fresh** extracted `exit-pack` directory, without a preview lock
+        or cache. Set `PROVIDER_LOCK` to the absolute path of that verified file and
+        choose `tofu` or `terraform` to match the deployment. No OPSd installation is
+        required.
+
+        ```bash
+        engine=tofu
+        test -s "$PROVIDER_LOCK" &&
+          test ! -e .terraform.lock.hcl &&
+          cp "$PROVIDER_LOCK" .terraform.lock.hcl &&
+          "$engine" init -backend=false -input=false -lockfile=readonly &&
+          cmp "$PROVIDER_LOCK" .terraform.lock.hcl &&
+          "$engine" validate
+        ```
+
+        Stop on any error, missing provider, checksum mismatch or unverifiable lock.
+        Compare the installed selections with the approved lock. Do not regenerate
+        the lock or use `-upgrade` to work around a failure.
+
+        Only with the owner's approval, restore the original backend configuration
+        and supply credentials separately. Verify the account, backend, state key
+        and workspace against the deployment record. Initialize with
+        `init -input=false -lockfile=readonly` and select the existing workspace.
+        Check `workspace show` and compare `state list` and resource IDs with the
+        owner's inventory. Stop if state is empty, unexpected or unverifiable. Never
+        create a workspace or migrate state to bypass a mismatch.
+
+        With state locking enabled and the original inputs, require
+        `plan -input=false -detailed-exitcode` to exit **0** (no changes).
+        Stop on 1 (error) or 2 (changes) and reconcile with the owner before
+        proceeding. Keep state, plans and credentials private.
 
         The archive omits state, credential files, kubeconfig and tool caches. Review the
         included configuration and platform manifests for sensitive values before sharing.
