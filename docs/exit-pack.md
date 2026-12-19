@@ -76,6 +76,10 @@ must use a matching Git source or a local path to the locked provider.
 If any check fails, review the original manifest and lock, restore the intended
 revision and render into a fresh directory. Export leaves the render intact.
 
+## New preview only
+
+This may select newer providers. Keep the new lock for this preview only.
+
 To check the demo archive on a machine with tar, Git and OpenTofu 1.11 or
 newer, start in the directory containing `handoff.tar.gz`. Adjust the archive
 name if you exported a different project.
@@ -88,6 +92,43 @@ tar -xzf handoff.tar.gz -C "$handoff" &&
   tofu validate
 ```
 
-For an existing environment, reconnect its existing backend and state before any
-plan or apply. Transfer state and credentials using your team's own access and
-handoff process.
+## Take over an existing environment
+
+`opsd.lock.yaml` pins module source revisions. It does not select provider
+binaries. The archive excludes `.terraform.lock.hcl`. Ask the owner for the
+original provider lock from the reviewed deployment revision, separately from
+the archive. Verify its digest against the deployment record, including the
+provider addresses, versions and checksums for your platform. Use the same
+engine and version as the original deployment. Do not switch registries.
+
+Start in a **fresh** extracted `exit-pack` directory, without a preview lock
+or cache. Set `PROVIDER_LOCK` to the absolute path of that verified file and
+choose `tofu` or `terraform` to match the deployment. No OPSd installation is
+required.
+
+```bash
+engine=tofu
+test -s "$PROVIDER_LOCK" &&
+  test ! -e .terraform.lock.hcl &&
+  cp "$PROVIDER_LOCK" .terraform.lock.hcl &&
+  "$engine" init -backend=false -input=false -lockfile=readonly &&
+  cmp "$PROVIDER_LOCK" .terraform.lock.hcl &&
+  "$engine" validate
+```
+
+Stop on any error, missing provider, checksum mismatch or unverifiable lock.
+Compare the installed selections with the approved lock. Do not regenerate
+the lock or use `-upgrade` to work around a failure.
+
+Only with the owner's approval, restore the original backend configuration
+and supply credentials separately. Verify the account, backend, state key
+and workspace against the deployment record. Initialize with
+`init -input=false -lockfile=readonly` and select the existing workspace.
+Check `workspace show` and compare `state list` and resource IDs with the
+owner's inventory. Stop if state is empty, unexpected or unverifiable. Never
+create a workspace or migrate state to bypass a mismatch.
+
+With state locking enabled and the original inputs, require
+`plan -input=false -detailed-exitcode` to exit **0** (no changes).
+Stop on 1 (error) or 2 (changes) and reconcile with the owner before
+proceeding. Keep state, plans and credentials private.

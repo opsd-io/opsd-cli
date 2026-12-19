@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "open3"
 require "rubygems/package"
 require "tmpdir"
 require "zlib"
@@ -71,7 +72,7 @@ class ExitPackExporterTest < Minitest::Test
         layers/20-monitoring/loki.yaml platform/helm/argocd.yaml
       ]
       unrelated = %w[
-        .env terraform.tfstate terraform.tfstate.backup kubeconfig.yaml terraform.tfvars
+        .env .terraform.lock.hcl terraform.tfstate terraform.tfstate.backup kubeconfig.yaml terraform.tfvars
         .terraform/modules/modules.json .terraform/providers/cache .git/config
         layers/40-applications/secret.yaml layers/00-bootstrap/argocd/kubeconfig.yaml
         platform/helm/local-secret.yaml platform/helm/.terraform/cache
@@ -216,6 +217,103 @@ class ExitPackExporterTest < Minitest::Test
       error = assert_raises(RuntimeError) { exporter.export(rendered_dir, File.join(alias_dir, "new", "exit-pack.tar.gz")) }
       assert_match(/outside the rendered directory/, error.message)
       refute File.exist?(File.join(rendered_dir, "new"))
+    end
+  end
+
+  def test_provider_lock_is_transferred_separately
+    Dir.mktmpdir do |dir|
+      root = Pathname(dir)
+      project = root.join("source")
+      write_rendered_project(project)
+      project.join(".terraform.lock.hcl").write("private deployment lock")
+      archive = root.join("pack.tar.gz")
+      OPSd::ExitPackExporter.new.export(project, archive)
+      entries = archive_entries(archive)
+      refute_includes entries.keys, "exit-pack/.terraform.lock.hcl"
+      notes = entries.fetch("exit-pack/HANDOFF.md")
+      assert_includes notes, "New preview only"
+      guide = File.read(File.expand_path("../docs/exit-pack.md", __dir__))
+      assert_includes notes, guide[guide.index("## Take over")..].strip
+      assert_includes notes, "workspace show"
+      assert_includes notes, "plan -input=false -detailed-exitcode"
+    end
+  end
+
+  %w[terraform tofu].each do |engine|
+    define_method("test_#{engine}_restores_the_reviewed_provider_without_upgrading") do
+      skip "#{engine} missing" unless system("command -v #{engine} >/dev/null")
+
+      Dir.mktmpdir do |dir|
+        root = Pathname(dir)
+        # Keep version-manager shims on the same engines in the extracted directories.
+        FileUtils.cp(File.expand_path("../.tool-versions", __dir__), root)
+        project = root.join("source")
+        write_rendered_project(project)
+        project.join("main.tf").write(<<~HCL)
+          terraform {
+            required_providers {
+              digitalocean = {
+                source = "digitalocean/digitalocean"
+                version = "~> 2.78"
+              }
+            }
+          }
+        HCL
+        project.join("outputs.tf").write("")
+        archive = root.join("pack.tar.gz")
+        OPSd::ExitPackExporter.new.export(project, archive)
+        entries = archive_entries(archive)
+        notes = entries.fetch("exit-pack/HANDOFF.md")
+        # Only init needs a package. Never execute the fixture as a provider.
+        restore = notes.split("```bash\n").fetch(1).split(" &&\n  \"$engine\" validate").first
+        restore = restore.sub("engine=tofu", "engine=#{engine}")
+        host = engine == "tofu" ? "registry.opentofu.org" : "registry.terraform.io"
+        platform = JSON.parse(IO.popen([engine, "version", "-json"], &:read)).fetch("platform")
+        mirror = root.join("mirror", host, "digitalocean/digitalocean")
+        package = lambda do |version|
+          path = mirror.join(version, platform, "terraform-provider-digitalocean_v#{version}")
+          path.dirname.mkpath
+          path.write("fixture #{version}")
+          path.chmod(0o755)
+        end
+        config = root.join("cli.rc")
+        config.write(<<~HCL)
+          provider_installation {
+            filesystem_mirror {
+              path = "#{root.join('mirror')}"
+            }
+          }
+        HCL
+        lock = root.join("approved.hcl")
+        env = { "TF_CLI_CONFIG_FILE" => config.to_s, "PROVIDER_LOCK" => lock.to_s,
+                "TF_DATA_DIR" => nil, "TF_PLUGIN_CACHE_DIR" => nil, "CHECKPOINT_DISABLE" => "1" }
+        run_init = lambda do |name, script, expected|
+          target = root.join(name)
+          target.mkdir
+          out, status = Open3.capture2e("tar", "-xzf", archive.to_s, "-C", target.to_s)
+          assert status.success?, out
+          pack = target.join("exit-pack")
+          out, status = Open3.capture2e(env, "sh", "-ec", script, chdir: pack.to_s)
+          assert_equal expected, status.success?, "#{name}: #{out}"
+          pack.join(".terraform.lock.hcl")
+        end
+
+        package.call("2.78.0")
+        preview = run_init.call("preview", "#{engine} init -backend=false -input=false", true)
+        refute run_init.call("missing", restore, false).exist?
+        lock.write(preview.read)
+        package.call("2.79.0")
+        assert_equal preview.read, run_init.call("takeover", restore, true).read
+        installed = root.join("takeover/exit-pack/.terraform/providers", host, "digitalocean/digitalocean")
+        assert_equal ["2.78.0"], installed.children.map { |path| path.basename.to_s }
+        assert_match(/version\s+= "2.79.0"/, run_init.call("new", "#{engine} init -backend=false -input=false", true).read)
+        package.call("2.77.0")
+        lock.write(preview.read.sub("2.78.0", "2.77.0"))
+        assert_equal lock.read, run_init.call("incompatible", restore, false).read
+        lock.write(preview.read)
+        mirror.join("2.78.0", platform, "terraform-provider-digitalocean_v2.78.0").write("changed")
+        assert_equal lock.read, run_init.call("checksum", restore, false).read
+      end
     end
   end
 
