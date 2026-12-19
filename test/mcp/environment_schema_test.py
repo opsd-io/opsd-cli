@@ -28,6 +28,13 @@ class EnvironmentSchemaTest(unittest.TestCase):
             valid["spec"]["compute_groups"][0]["lifecycle"] = {"prevent_destroy": False}
             fixtures = [(valid, None), (False, "root document"), (None, "root document"), ([], "root document")]
             for keys, value in [
+                (["spec", "compute_groups", 0, "port"], 65536),
+                (["spec", "compute_groups", 0, "exposure"], {"ports": [65536]}),
+                (["spec", "load_balancers"], [{"id": "web", "visibility": "public", "protocol": "http",
+                                              "port": 80, "target_port": 65536}]),
+                (["spec", "load_balancers"], [{"id": "web", "visibility": "public", "forwarding_rules": [
+                    {"entry_protocol": "tcp", "entry_port": 65536, "target_protocol": "tcp", "target_port": 80}
+                ]}]),
                 (["metadata", "environment"], 123),
                 (["metadata", "tags", 0], False),
                 (["metadata", "labels", "team"], []),
