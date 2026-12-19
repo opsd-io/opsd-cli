@@ -10,7 +10,7 @@ module OPSd
     module_function
 
     # Stage beside the destination so publication stays on one filesystem.
-    def publish(destination)
+    def publish(destination, lock_update: nil)
       target = Pathname(destination).expand_path
       refuse = "Refusing to overwrite existing directory: #{destination}"
       raise refuse if target.exist? || target.symlink?
@@ -19,12 +19,13 @@ module OPSd
       stage = Pathname(Dir.mktmpdir(".opsd-render-", target.dirname))
       begin
         result = yield stage
-        begin
+        publish_output = lambda do
           rename_exclusive(stage.to_s, target.to_s)
+          stage = nil
         rescue Errno::EEXIST, Errno::ENOTEMPTY
           raise refuse
         end
-        stage = nil
+        lock_update ? lock_update.publish(&publish_output) : publish_output.call
         result
       ensure
         FileUtils.remove_entry_secure(stage.to_s) if stage

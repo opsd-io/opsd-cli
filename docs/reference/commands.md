@@ -81,9 +81,18 @@ against `live/.opsd-managed.json`, written when `spec.policies.managed_output`
 is true. Adding `--manifest` also compares the source manifest and its
 `opsd.lock.yaml`. A nested manifest without an adjacent lock uses the
 [synchronized workspace lock](../manifest.md#blueprint-lookup-and-defaults).
-Another sync can change that lock
-even when the rendered files stay the same. This check is local and cannot
-detect changes in your cloud account.
+Another sync can change that lock even when the rendered files stay the
+same. This check is local and cannot detect changes in your cloud account.
+
+If the workspace lock needs an update, render saves it before publishing
+the output directory. A failed lock write leaves the previous lock intact.
+If publication fails, OPSd restores the previous lock or removes the one
+it just created. After fixing the error, retry with the same output path
+if it is still unused. Existing output directories are never overwritten.
+
+If another process changes the lock before rollback, OPSd leaves that edit
+in place and reports the backup path when there was a previous lock.
+Compare the two versions before retrying.
 
 | Exit code | Meaning for CI |
 | --- | --- |
