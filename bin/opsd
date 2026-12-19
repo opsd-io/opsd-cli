@@ -12,4 +12,4 @@ else
   RUBY_BIN="${RUBY_BIN:-ruby}"
 fi
 
-exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -ropsd/cli -e 'OPSd::CLI.run(ARGV)' -- "$@"
+exec "${RUBY_BIN}" --disable-gems -I"${APP_ROOT}/lib" -e 'require "opsd/cli"; OPSd::CLI.run(ARGV)' -- "$@"

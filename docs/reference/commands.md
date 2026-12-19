@@ -250,6 +250,12 @@ For a new blueprint, an explicit region chosen in the wizard takes precedence
 over the effective profile region. A profile without a region uses the default
 `fra1`. Existing manifests keep their own `metadata.region` when you switch profiles.
 
+When a blueprint defines wizard fields, `init blueprint ... --wizard` requires
+an interactive terminal. Press Enter to accept a displayed default. Closing
+input with Ctrl+D cancels the command with exit code 1, even after you have
+confirmed an overwrite. Invalid answers also stop the command. In either
+case the destination stays untouched and you can rerun the command.
+
 ## Completion Installation
 
 Use `completion install` when you want the shell to keep completion current across CLI updates.
