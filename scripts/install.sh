@@ -138,6 +138,38 @@ BUNDLE_ROOT="$STAGING_DIR/$BUNDLE_NAME"
 for REQUIRED_FILE in bin/opsd bin/opsd-mcp runtime/bin/ruby; do
   [ -x "$BUNDLE_ROOT/$REQUIRED_FILE" ] || fail "Incomplete bundle: $REQUIRED_FILE is missing"
 done
+# New bundles carry their own measured limit. Older x64 releases predate
+# this metadata and have a known minimum from the published archives.
+if [ "$PLATFORM_OS" = linux ]; then
+  MIN_GLIBC=""
+  if [ -f "$BUNDLE_ROOT/runtime/glibc-min" ]; then
+    MIN_GLIBC="$(cat "$BUNDLE_ROOT/runtime/glibc-min")"
+    printf '%s\n' "$MIN_GLIBC" | awk 'NR != 1 || !/^[0-9]+([.][0-9]+)+$/ { exit 1 }' ||
+      fail 'Invalid glibc requirement in the bundle'
+  else
+    case "$PLATFORM_ARCH/$INSTALL_VERSION" in
+      amd64/0.3.0|amd64/0.4.0) MIN_GLIBC=2.38 ;;
+    esac
+  fi
+  if [ -n "$MIN_GLIBC" ]; then
+    LIBC="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
+    HINT="OPSd $INSTALL_VERSION for linux/$PLATFORM_ARCH requires glibc $MIN_GLIBC or newer"
+    FALLBACK="Use a compatible Linux host or VM. Your existing installation is unchanged."
+    case "$LIBC" in
+      "glibc "*) HOST_GLIBC="${LIBC#glibc }" ;;
+      *) fail "$HINT. Cannot detect glibc with getconf GNU_LIBC_VERSION. $FALLBACK" ;;
+    esac
+    awk -v host="$HOST_GLIBC" -v minimum="$MIN_GLIBC" 'BEGIN {
+      if (host !~ /^[0-9]+([.][0-9]+)+$/) exit 1
+      n = split(minimum, need, /[.]/)
+      split(host, have, /[.]/)
+      for (i = 1; i <= n; i++) {
+        if (have[i]+0 > need[i]+0) exit 0
+        if (have[i]+0 < need[i]+0) exit 1
+      }
+    }' || fail "$HINT. Detected $LIBC. $FALLBACK"
+  fi
+fi
 # The real launcher verifies that the embedded runtime can start on this host.
 "$BUNDLE_ROOT/bin/opsd" version >/dev/null || fail 'The bundled runtime could not start'
 

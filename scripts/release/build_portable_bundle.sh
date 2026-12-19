@@ -64,6 +64,18 @@ cp -R "${RUBY_PREFIX}" "${BUNDLE_ROOT}/runtime"
 ' "${RUBY_PREFIX}" > "${BUNDLE_ROOT}/runtime/environment.sh"
 "${RUBY_BIN}" "${APP_ROOT}/scripts/release/relocate_ruby_runtime.rb" "${BUNDLE_ROOT}/runtime" "${RUBY_PREFIX}"
 
+GLIBC_FIELD=""
+if [ "${OS_NAME}" = linux ]; then
+  command -v readelf >/dev/null 2>&1 || { echo 'Linux packaging requires readelf (binutils)' >&2; exit 1; }
+  minimum="$("${RUBY_BIN}" "${APP_ROOT}/scripts/release/linux_glibc.rb" "${BUNDLE_ROOT}/runtime")"
+  printf '%s\n' "$minimum" > "${BUNDLE_ROOT}/runtime/glibc-min"
+  GLIBC_FIELD=$(printf '"glibc_min": "%s",' "$minimum")
+  echo "OPSd ${VERSION} linux/${ARCH_NAME} requires glibc $minimum or newer" >&2
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    echo "OPSd ${VERSION} linux/${ARCH_NAME} requires glibc $minimum or newer." >> "$GITHUB_STEP_SUMMARY"
+  fi
+fi
+
 cat > "${BUNDLE_ROOT}/release.json" <<EOF
 {
   "name": "opsd",
@@ -71,6 +83,7 @@ cat > "${BUNDLE_ROOT}/release.json" <<EOF
   "os": "${OS_NAME}",
   "arch": "${ARCH_NAME}",
   "ruby_version": "${RUBY_VERSION}",
+  ${GLIBC_FIELD}
   "ruby_runtime": "runtime"
 }
 EOF
