@@ -31,6 +31,7 @@ for path in \
   docs/QUICKSTART.md \
   docs/getting-started/install.md \
   docs/getting-started/development-setup.md \
+  docs/getting-started/setup.md \
   docs/getting-started/quickstart.md \
   docs/release/packaging.md \
   docs/release/process.md \

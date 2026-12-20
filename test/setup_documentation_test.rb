@@ -72,6 +72,7 @@ class SetupDocumentationTest < Minitest::Test
   end
 
   def test_main_entrypoints_link_to_the_canonical_setup_page
+    assert_includes File.read(path("CONTRIBUTING.md")), "[Development Setup](./docs/getting-started/development-setup.md)"
     assert_includes File.read(path("README.md")), "[Setup](./docs/getting-started/setup.md)"
     assert_includes File.read(path("docs/index.md")), "[Setup](./getting-started/setup.md)"
     assert_includes File.read(path("docs/getting-started/install.md")), "[Setup](./setup.md)"

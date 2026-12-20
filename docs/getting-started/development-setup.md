@@ -1,42 +1,141 @@
 # Development Setup
 
-This page covers the local checkout workflow for contributing to OPSd CLI.
+Use this guide to run the CLI from a source checkout, generate a DigitalOcean
+Kubernetes stack and choose checks for your change. For an installed release,
+follow [Setup](./setup.md).
 
-For the canonical configuration workflow after install, see [Setup](./setup.md).
+## Get the source and select Ruby
 
-## Run From The Repository
-
-The repository includes a checked-in launcher at `bin/opsd`. It is part of the
-source tree, not an accidental build artifact.
-
-```bash
-bin/opsd version
-bin/opsd list blueprints
-```
-
-The supported local Ruby version is `3.4.10`.
-
-## Use A Workspace
-
-When working against a real workspace, point the CLI at the directory that
-contains `modules/<provider>/*`:
+On macOS or Linux, open Bash in the repository root. If you need a fresh
+checkout, start in the parent directory and run the following commands.
 
 ```bash
-OPSD_WORKSPACE_ROOT=/path/to/workspace bin/opsd list blueprints
-OPSD_WORKSPACE_ROOT=/path/to/workspace bin/opsd config profile current
+git clone https://github.com/opsd-io/opsd-cli.git && cd opsd-cli && pwd
 ```
 
-## Build A Local Bundle
+Use Git and MRI Ruby matching [`.ruby-version`](https://github.com/opsd-io/opsd-cli/blob/main/.ruby-version).
+The first preview needs HTTPS access to the public DigitalOcean modules
+repository. It needs no cloud account, cluster, Terraform or OpenTofu.
 
-If you want a self-contained bundle instead of running against the host Ruby,
-build the portable release archive and unpack it. The build requires Ruby
-`3.4.10` and a relocatable Ruby installation:
+For example, with rbenv and ruby-build installed and the shims on your PATH,
+run these commands from the repository root. The first command installs the
+selected Ruby if missing. With another version manager, select the same
+version and check `ruby -v`.
 
 ```bash
-bundle="$(scripts/release/build_portable_bundle.sh)" &&
-  tar -xzf "$bundle" &&
-  "./$(basename "$bundle" .tar.gz)/bin/opsd" version
+rbenv install -s "$(cat .ruby-version)"
+RBENV_VERSION="$(cat .ruby-version)"
+export RBENV_VERSION
+ruby -v
 ```
 
-That bundle includes its own Ruby runtime under `runtime/`, so you do not need
-the host Ruby installed to run the extracted binary.
+## Render from an empty workspace
+
+Paste the whole block into Bash. It uses this checkout's launcher and keeps
+the selected Ruby even after changing directories. The subshell isolates
+the workspace and environment overrides from your shell. The two lines
+piped into profile creation supply the provider and region. Selecting the
+profile lets `list blueprints` find the provider catalog.
+
+```bash
+(
+  set -eu
+  ruby -e 'abort "Check .ruby-version" unless RUBY_ENGINE == "ruby" && RUBY_VERSION == File.read(".ruby-version").strip'
+  opsd="$PWD/bin/opsd"
+  RUBY_BIN="$(ruby -rrbconfig -e 'print RbConfig.ruby')"
+  export RUBY_BIN
+  unset OPSD_APP_ROOT OPSD_PROFILE OPSD_MODULES_OFFLINE OPSD_MODULES_DIGITALOCEAN_REPO
+  unset DIGITALOCEAN_TOKEN TF_VAR_digitalocean_token
+  export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
+  OPSD_WORKSPACE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/opsd-dev.XXXXXXXX")"
+  export OPSD_WORKSPACE_ROOT
+  cd "$OPSD_WORKSPACE_ROOT"
+  printf 'Workspace: %s\n' "$PWD"
+
+  "$opsd" version
+  printf 'digitalocean\nfra1\n' | "$opsd" config profile create dev
+  "$opsd" config profile use dev
+  "$opsd" config profile current
+  "$opsd" list blueprints
+  "$opsd" init blueprint kubernetes-foundation demo.yaml --variant kubernetes
+  "$opsd" validate manifest demo.yaml
+  "$opsd" render manifest demo.yaml --output live
+  "$opsd" diff live --manifest demo.yaml
+)
+```
+
+Expect `Current profile: dev`, a listing containing `kubernetes-foundation`,
+`Manifest is valid: demo.yaml`, `Rendered stack: live` and finally `No changes`.
+The deployment example printed after profile creation is optional. Stop
+after the diff. No resources have been provisioned.
+
+The printed workspace path contains the profile in `.opsd/config`, cached
+modules, `demo.yaml` and `live/`. Inspect `live/main.tf`, `live/opsd.auto.tfvars`
+and the provider version and commit in `live/opsd.lock.yaml`. Delete only that
+temporary workspace when finished. The shell returns to the checkout.
+
+If you see `No profile selected`, create and select the profile in the same
+workspace as the catalog commands. An exported `OPSD_PROFILE` takes precedence
+over the saved profile. If the catalog download fails, check Git access to
+the [pinned provider release](https://github.com/opsd-io/modules-digitalocean/tree/v0.3.0).
+
+## Choose local checks
+
+Run commands from the repository root. Start with the narrowest applicable
+test. Run the Ruby suite or its coverage driver before submitting CLI changes.
+
+| Check | Command | Prerequisites and result |
+| --- | --- | --- |
+| This guide | `ruby -Ilib:test test/synchronized_init_test.rb -n /development_setup/` | Bash, Git and Ruby. Uses a local tagged fixture and an empty temporary home. |
+| Ruby suite | `sh scripts/ci/run_unit_cli_tests.sh` | Ruby with Minitest, Bash, Git and standard Unix utilities. Some tests skip if Terraform, OpenTofu or kubeconform is absent. |
+| Ruby coverage | `ruby scripts/ci/run_cli_coverage.rb` | Same suite, exact MRI version. Read `.tmp/cli-coverage/summary.md` and `coverage.json`. |
+| MCP protocol | `sh scripts/ci/run_mcp_protocol_tests.sh` | Ruby, Git, Python 3.11 and uv. The first run may download locked SDK dependencies. |
+| MCP with real tools | `sh scripts/ci/run_mcp_real_tools_tests.sh` | MCP prerequisites, working Ruby OpenSSL, Terraform, OpenTofu, Helm, kubeconform and network access to repositories, registries and schemas. |
+| Published Quickstart | `ruby scripts/ci/quickstart_smoke.rb` | Ruby, Bash, Git, curl, tar, a SHA-256 tool, OpenTofu and network access. Downloads the published CLI and checks the exported stack. |
+| Full Quickstart | `ruby scripts/ci/quickstart_smoke.rb --platform` | Also install Terraform, Helm and kubeconform. Includes online preparation and offline platform validation. |
+
+Use the versions in [`.tool-versions`](https://github.com/opsd-io/opsd-cli/blob/main/.tool-versions) to match CI.
+The [MCP workflow](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-mcp-protocol.yml) pins Python
+and uv. Before checks that fetch HTTPS schemas, run
+`ruby -ropenssl -e 'puts OpenSSL::OPENSSL_VERSION'`. If it fails to load,
+repair the selected Ruby's OpenSSL linkage before retrying. A passing Ruby
+unit run alone cannot verify that linkage.
+
+See the [CI checklist](https://github.com/opsd-io/opsd-cli/blob/main/docs/internal/ci-coverage-checklist.md) for workflow
+triggers and [MCP qualification](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/mcp-server.md#protocol-qualification)
+for the SDK and bundle checks. The [Quickstart workflow](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-quickstart.yml)
+runs the full published example on selected documentation and installer changes.
+
+## Find the code for a change
+
+Read the [architecture decisions](https://github.com/opsd-io/opsd-cli/blob/main/docs/internal/architecture-decisions.md)
+and [internal notes](https://github.com/opsd-io/opsd-cli/blob/main/docs/internal/index.md) for design context.
+
+| Change | Implementation | Tests and documentation |
+| --- | --- | --- |
+| CLI command | [Command definitions](https://github.com/opsd-io/opsd-cli/blob/main/lib/opsd/commands.rb), [dispatcher](https://github.com/opsd-io/opsd-cli/blob/main/lib/opsd/cli.rb) and the relevant handler in `lib/opsd/cli/` | Check `test/commands_test.rb`, the corresponding `test/cli_*_test.rb`, completion and any MCP exposure. Update the [command reference](../reference/commands.md). |
+| Provider or blueprint | Provider-owned blueprints and profiles live in [modules-digitalocean](https://github.com/opsd-io/modules-digitalocean). Check [catalog resolution](https://github.com/opsd-io/opsd-cli/blob/main/lib/opsd/module_catalog.rb), [manifest construction](https://github.com/opsd-io/opsd-cli/blob/main/lib/opsd/blueprint_manifest.rb) and CLI-owned [templates](https://github.com/opsd-io/opsd-cli/tree/main/composer/digitalocean/templates). | Exercise `test/pinned_provider_catalog_test.rb`, `test/blueprint_manifest_test.rb` and `test/synchronized_init_test.rb`. Update the [manifest reference](https://github.com/opsd-io/opsd-cli/blob/main/docs/manifest.md) and affected examples. |
+
+Follow [Contributing](https://github.com/opsd-io/opsd-cli/blob/main/CONTRIBUTING.md) for coverage methodology, commit
+format and pull requests.
+
+## Build a local bundle
+
+Use a relocatable installation of the pinned Ruby, tar and all real-tool
+MCP prerequisites. On Linux provide `ldd` and `readelf` (binutils). On macOS
+provide `otool`, `install_name_tool` and `codesign`. The build qualifies the
+extracted archive with the SDK and real tools before printing its path.
+Run this from the checkout to unpack into a fresh directory.
+
+```bash
+(
+  set -eu
+  bundle="$(sh scripts/release/build_portable_bundle.sh)"
+  destination="$(mktemp -d)"
+  tar -xzf "$bundle" -C "$destination"
+  "$destination/$(basename "$bundle" .tar.gz)/bin/opsd" version
+)
+```
+
+The extracted launcher uses its own Ruby under `runtime/`. See
+[packaging](../release/packaging.md) for release platforms and artifacts.

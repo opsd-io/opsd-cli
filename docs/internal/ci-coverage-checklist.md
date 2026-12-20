@@ -1,98 +1,55 @@
-# OPSd CLI CI Coverage Checklist
+# OPSd CLI CI coverage checklist
 
-This document tracks functional coverage targets for `opsd-cli`.
+Use [Development Setup](../getting-started/development-setup.md) for the
+local commands and prerequisites. This checklist maps changes to the
+workflows that exercise them. Check the workflow files for current versions,
+path filters and job conditions.
 
-The current goal is not line coverage percentage. The goal is confidence in the
-developer-facing CLI contract and the supported day-zero and day-two flows.
+## Pull requests and main
 
-## CI Job Split
+| Workflow | When it runs | What to check |
+| --- | --- | --- |
+| [MCP protocol](../../.github/workflows/opsd-mcp-protocol.yml) | Every pull request, push to main, manual run and reusable call | `protocol` runs the SDK and schema suite on Linux. `qualification` tests real tools and the extracted portable bundle on Linux and macOS. Linux runs the full Ruby suite with coverage and checks glibc. macOS runs the node label test separately. |
+| [Public infrastructure plan](../../.github/workflows/opsd-public-plan.yml) | Every pull request, push to main and manual run | The shared workflow uses the compatibility matrix and integration suite. Check the generated render scenarios and both Terraform and OpenTofu plans. It does not apply the stack. |
+| [Published CLI Quickstart](../../.github/workflows/opsd-quickstart.yml) | Pull requests matching the listed paths and manual runs | `preview` runs `ruby scripts/ci/quickstart_smoke.rb --platform` against the published bundle. It checks installation, the worker change, the exit pack and platform validation. A change only to Development Setup uses the Ruby regression suite. |
+| [Workflow lint](../../.github/workflows/opsd-workflow-lint.yml) and [Conventional Commits](../../.github/workflows/opsd-conventional-commits.yml) | Both on pull requests, workflow lint also on main | Check Actions definitions, PR titles and every commit title. |
 
-The GitHub Actions pipeline is intentionally split into three validation layers:
+The Linux coverage step runs [the coverage driver](../../scripts/ci/run_cli_coverage.rb),
+which calls [the Ruby suite](../../scripts/ci/run_unit_cli_tests.sh) for
+`test/*_test.rb`. The job summary and seven-day `cli-unit-coverage` artifact
+report line and branch coverage under `lib/`. See [Contributing](../../CONTRIBUTING.md#local-setup)
+for the denominator and subprocess handling. SDK, packaging and cloud runs
+are outside those numbers.
 
-- `unit-cli`
-  all Ruby tests in `test/*_test.rb`
-- `render-smoke`
-  selected end-to-end render verification against generated OpenTofu output
-  for both baseline scenarios and selected supported growth paths, including
-  storage/CDN and singleton-node growth where supported
-- `growth-smoke`
-  selected day-two mutation flows such as add/remove/resize/scale and re-render
+## Regression checks by change
 
-This keeps fast command-level coverage separate from heavier render-path checks.
+- **Profiles and discovery** — exercise the empty workspace in
+  `test/synchronized_init_test.rb`. Check selection, overrides and legacy
+  token handling in `test/cli_profiles_test.rb`, and pinned metadata in
+  `test/pinned_provider_catalog_test.rb`.
+- **Manifest and rendering** — check invalid inputs, preservation of existing
+  files and complete publication with `test/manifest_types_test.rb`,
+  `test/manifest_operations_test.rb` and `test/render_output_test.rb`.
+  Check the supported foundation in `test/digitalocean_kubernetes_foundation_test.rb`.
+- **Day-two changes and handoff** — cover supported mutations and rejected
+  edits in `test/doks_mutations_test.rb`. Check drift and portability with
+  `test/managed_output_test.rb` and `test/exit_pack_exporter_test.rb`.
+- **Command contracts** — check help, completion, CLI error handling and
+  the corresponding MCP tests. Include `test/cli_verify_plan_test.rb` when
+  changing plan decisions or exit status.
 
-## Functional Checklist
+## Release and manual workflows
 
-### `config`
+- [Release integration](../../.github/workflows/opsd-release-integration.yml)
+  checks release candidates. [Qualification exemption](../../.github/workflows/opsd-release-qualification-exemption.yml)
+  reports the exemption for ordinary PRs after Conventional Commits.
+- [Release Please](../../.github/workflows/opsd-release-please.yml) calls
+  MCP qualification on main before the release job. [Release bundle](../../.github/workflows/opsd-release-bundle.yml)
+  handles release tags and manual builds. [Website docs](../../.github/workflows/opsd-website-docs.yml)
+  triggers documentation publication.
+- [Manual private integration](../../.github/workflows/opsd-private-integration.yml)
+  can create billable resources. Local setup and public plan checks need no
+  private dispatch or cloud credentials.
 
-- `profile create`
-- `profile configure`
-- `profile edit`
-- `profile list`
-- `profile show`
-- `profile use`
-- `profile current`
-- invalid provider
-
-### `describe`
-
-- summary view
-- `--variant` view
-- invalid variant
-
-### `init`
-
-- success
-- overwrite behavior
-- invalid blueprint
-
-### `validate`
-
-- success
-- schema failure
-- capability failure
-- provider catalog failure
-
-### `render`
-
-- success baseline
-- success growth path
-- unsupported shape
-- dynamic child pipeline generation
-- render-smoke matrix generation for supported growth cases
-- render-smoke capability coverage report for tracked capability families
-
-### `add` / `remove` / `resize` / `scale` / `attach` / `detach`
-
-- happy path
-- duplicate ids
-- missing arguments
-- invalid option values
-- unsupported capability path
-
-## Notes
-
-The checklist is product-oriented on purpose.
-
-It should answer:
-
-- can a developer complete the expected flow?
-- are unsupported paths rejected clearly?
-- do supported growth paths remain renderable over time?
-
-When new CLI commands or new scenario growth paths are added, update this
-checklist together with the tests and CI jobs.
-
-## Current foundation coverage
-
-The current test suite treats `kubernetes-foundation` as the supported
-DigitalOcean path. Its catalog exposure and rendering are covered by
-`test/kubernetes_foundation_test.rb`; obsolete scenario smoke matrices are no
-longer part of CI.
-
-That job compares the current report against:
-
-- `docs/internal/coverage/render-smoke-coverage-baseline.yaml`
-
-The gate fails only when `not_covered` grows beyond the committed baseline.
-
-This is a product coverage report, not a line coverage report.
+Update the affected tests, guide and workflow together when changing a
+supported scenario or its prerequisites.
