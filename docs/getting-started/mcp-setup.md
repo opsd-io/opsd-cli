@@ -116,8 +116,9 @@ export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
 "$OPSD_APP_ROOT/bin/opsd" config profile current
 ```
 
-Accept the default provider `digitalocean`, leave the API token blank, and
-accept region `fra1`. The final command should show `Current profile: work`
+Press Enter to accept `digitalocean` and `fra1`. In CLI 0.4.1, leave the API
+token blank. This checkout prints deployment instructions after saving.
+The final command should show `Current profile: work`
 and `Provider: digitalocean`. The profile belongs to this workspace's
 `.opsd/config`. If your environment sets `OPSD_PROFILE`, clear it or set it to
 `work` so it does not override the selected profile.

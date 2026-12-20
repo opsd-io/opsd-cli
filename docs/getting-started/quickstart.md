@@ -17,8 +17,9 @@ for the assumptions behind this configuration.
 Run these blocks in one Bash or Zsh session. Local validation, rendering
 and export work without a DigitalOcean API token or Kubernetes access.
 The temporary directory keeps this exercise separate from your projects.
-At the three prompts press
-Enter to accept `digitalocean`, **leave the API token blank** and accept `fra1`.
+Press Enter to accept `digitalocean` and `fra1`. In CLI 0.4.1, leave the API
+token blank. This checkout asks only for the provider and region. You can
+skip the deployment instructions printed after saving the profile.
 
 ```bash
 export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0

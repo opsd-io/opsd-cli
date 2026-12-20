@@ -36,6 +36,8 @@ module OPSd
           run_config_profile_create
         when "edit"
           run_config_profile_edit
+        when "remove-token"
+          run_config_profile_remove_token
         when "use"
           run_config_profile_use
         when "current"
@@ -91,6 +93,7 @@ module OPSd
           display = %w[provider region].include?(key) ? value : "[redacted]"
           puts "  #{key}: #{display}"
         end
+        warn_legacy_token(profile)
       end
 
       def run_config_profile_create
@@ -136,51 +139,45 @@ module OPSd
         name = @argv.shift
         return run_config_profile_create if name.nil? || help_flag?(name) || help_requested?
 
-        config_store.ensure_profile(name)
-
         write_profile_values(name, create_default: false, legacy_configure: true)
+      end
+
+      def run_config_profile_remove_token
+        name = @argv.shift
+        usage = "Usage: opsd config profile remove-token <profile>"
+        return puts(usage) if name.nil? || help_flag?(name) || help_requested?
+        raise usage unless @argv.empty?
+
+        profile = config_store.profile(name)
+        raise "Profile not found: #{name}" unless profile
+        return puts("No saved token in this profile.") unless profile.key?("token")
+
+        config_store.unset_profile_value(name, "token")
+        puts "Removed the local token. This does not revoke it at the provider."
       end
 
       def write_profile_values(name, create_default:, legacy_configure: false)
         require_relative "../wizard_catalog"
 
+        raise "Expected a profile name with no additional options." if name.start_with?("--") || !@argv.empty?
+
         profile = config_store.profile(name) || {}
-        provider_default = profile["provider"] || "digitalocean"
-        region_default = profile["region"] || WizardCatalog.field("region").fetch(:default)
-
-        answers = {}
-        answers["provider"] = prompt_profile_field(
-          "Provider",
-          default: provider_default,
-          hint: nil
-        )
-
-        token_hint = if profile["token"].to_s.empty?
-                       "Press Enter to leave the token blank for local validation and rendering."
-                     else
-                       "Press Enter to keep the existing token."
-                     end
-        answers["token"] = prompt_profile_field(
-          "API token",
-          default: nil,
-          hint: token_hint,
-          sensitive: true
-        )
-
-        answers["region"] = prompt_profile_field(
-          "Region",
-          default: region_default,
-          hint: "Available regions: #{WizardCatalog.field('region').fetch(:choices).join(', ')}"
-        )
-
-        answers.each do |key, value|
-          next if value.nil? || value.empty?
-
-          config_store.set_profile_value(name, key, value)
-        end
+        provider = prompt_profile_field("Provider", profile["provider"] || "digitalocean")
+        region_field = WizardCatalog.field("region")
+        puts "Available regions: #{region_field.fetch(:choices).join(', ')}"
+        region = prompt_profile_region(profile["region"] || region_field.fetch(:default), region_field.fetch(:choices))
+        config_store.set_profile_values(name, { "provider" => provider, "region" => region })
 
         puts legacy_configure ? "Profile configured: #{name}" : (create_default ? "Profile created: #{name}" : "Profile updated: #{name}")
         puts "Config file: #{display_path(config_store.path)}"
+        print_deployment_help(provider)
+        warn_legacy_token(profile)
+      end
+
+      def warn_legacy_token(profile)
+        return unless profile.key?("token")
+
+        puts "This profile contains an unused plaintext token. Remove it with `opsd config profile remove-token <profile>`."
       end
 
       def run_config_profile_use
@@ -245,33 +242,44 @@ module OPSd
         %w[name profile-name].include?(value)
       end
 
-      def prompt_profile_field(label, default:, hint:, sensitive: false)
-        puts hint if hint
-        prompt = default.nil? ? "#{label}: " : "#{label} [#{default}]: "
-        response = if sensitive && $stdin.tty?
-                     read_hidden_input(prompt)
-                   else
-                     print prompt
-                     $stdin.gets
-                   end
-        return default if response.nil?
-
-        value = response.strip
-        return default if value.empty? && !default.nil?
-
-        value
+      def prompt_profile_field(label, default)
+        print "#{label} [#{default}]: "
+        value = $stdin.gets.to_s.strip
+        value.empty? ? default : value
       end
 
-      def read_hidden_input(prompt)
-        require "io/console"
-
-        $stdin.noecho do
-          print prompt
-          $stdout.flush
-          $stdin.gets
+      def prompt_profile_region(default, choices)
+        print "Region [#{default}]: "
+        region = $stdin.gets.to_s.strip
+        # Older CI runners send provider, a blank token line and then region.
+        # Do not wait for a third answer when a pipe stays open after two defaults.
+        if region.empty? && !$stdin.tty? && (!$stdin.is_a?(IO) || IO.select([$stdin], nil, nil, 0))
+          region = $stdin.gets.to_s.strip
         end
-      ensure
+        return default if region.empty?
+
+        # Never echo or persist a credential sent in the old token position.
+        raise "Choose a listed region. Profiles do not accept API tokens." unless choices.include?(region)
+
+        region
+      end
+
+      def print_deployment_help(provider)
+        return unless provider == "digitalocean"
+
+        require_relative "../deployment_help"
+
         puts
+        puts "OPSd needs no cloud credentials to generate the stack."
+        puts "OpenTofu or Terraform reads the DigitalOcean API token from TF_VAR_digitalocean_token."
+        puts "In the initialized stack directory, check the backend and workspace before planning."
+        puts "For a local plan in Bash or Zsh, paste this block and enter the token at the hidden prompt."
+        puts "For Terraform, replace tofu with terraform."
+        puts DeploymentHelp::DIGITALOCEAN_PLAN
+        puts
+        puts "In CI, map the protected secret DIGITALOCEAN_TOKEN to TF_VAR_digitalocean_token for the plan step."
+        puts "See the generated README.md for GitHub Actions and GitLab CI examples."
+        puts "Keep the token out of manifests, variable files and Git."
       end
 
       def show_available_profiles

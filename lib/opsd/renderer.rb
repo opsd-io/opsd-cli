@@ -7,6 +7,7 @@ require "erb"
 require "json"
 
 require_relative "composer_store"
+require_relative "deployment_help"
 require_relative "manifest"
 require_relative "render_output"
 require_relative "managed_output"
