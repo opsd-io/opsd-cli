@@ -80,14 +80,45 @@ class CliVerifyPlanTest < Minitest::Test
     assert_empty @verifier.verify(plan(update))
   end
 
+  def test_updates_require_before_and_after_objects
+    %w[before after].each do |field|
+      [:missing, nil, [], "invalid"].each do |value|
+        update = change(["update"], before: {}, after: {})
+        snapshots = update.fetch("change")
+        if value == :missing
+          snapshots.delete(field)
+        else
+          snapshots[field] = value
+        end
+
+        findings = @verifier.verify(plan(update))
+        assert_equal 1, findings.size, "#{field} = #{value.inspect}"
+        finding = findings.first
+        assert finding.blocking?
+        assert_equal "OPSD-PLAN-INVALID", finding.code
+        assert_equal "digitalocean_droplet.primary", finding.address
+        assert_includes finding.message, field
+      end
+    end
+  end
+
+  def test_cli_rejects_an_update_with_a_null_after_snapshot
+    data = plan(change(["update"], before: { "size" => "small" }, after: nil))
+    out, err = verify_plan(data, status: 1)
+    assert_includes err, "Plan verification failed: plan.json"
+    assert_includes out, "[OPSD-PLAN-INVALID]"
+    assert_includes out, "(digitalocean_droplet.primary)"
+    refute_includes out, "Plan is supported"
+  end
+
   def test_partial_update_snapshots_do_not_mask_a_later_deletion
     data = plan(
       change(["update"], name: "partial", before: { "size" => "small" }, after: nil),
       change(["delete"], name: "database", type: "digitalocean_database")
     )
     findings = @verifier.verify(data)
-    assert_equal ["digitalocean_database.database"], @verifier.blocking_findings(findings).map(&:address)
-    refute_includes findings.map(&:code), "OPSD-REL-001"
+    assert_equal %w[OPSD-PLAN-INVALID OPSD-EXIT-001], findings.map(&:code)
+    assert_equal %w[digitalocean_droplet.partial digitalocean_database.database], @verifier.blocking_findings(findings).map(&:address)
   end
 
   def test_missing_rule_metadata_does_not_weaken_destructive_change_diagnostics
