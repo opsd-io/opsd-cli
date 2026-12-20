@@ -17,6 +17,67 @@ class SynchronizedInitTest < Minitest::Test
   TAG = "v0.3.0"
   RELEASE = "43831065adb68e6a4464da1d7686e5fb89c974ae"
 
+  def test_development_setup_from_empty_workspace
+    # Match the reviewed commands before running them. Never execute arbitrary Markdown.
+    preview = <<~'BASH'
+      (
+        set -eu
+        ruby -e 'abort "Check .ruby-version" unless RUBY_ENGINE == "ruby" && RUBY_VERSION == File.read(".ruby-version").strip'
+        opsd="$PWD/bin/opsd"
+        RUBY_BIN="$(ruby -rrbconfig -e 'print RbConfig.ruby')"
+        export RUBY_BIN
+        unset OPSD_APP_ROOT OPSD_PROFILE OPSD_MODULES_OFFLINE OPSD_MODULES_DIGITALOCEAN_REPO
+        unset DIGITALOCEAN_TOKEN TF_VAR_digitalocean_token
+        export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
+        OPSD_WORKSPACE_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/opsd-dev.XXXXXXXX")"
+        export OPSD_WORKSPACE_ROOT
+        cd "$OPSD_WORKSPACE_ROOT"
+        printf 'Workspace: %s\n' "$PWD"
+
+        "$opsd" version
+        printf 'digitalocean\nfra1\n' | "$opsd" config profile create dev
+        "$opsd" config profile use dev
+        "$opsd" config profile current
+        "$opsd" list blueprints
+        "$opsd" init blueprint kubernetes-foundation demo.yaml --variant kubernetes
+        "$opsd" validate manifest demo.yaml
+        "$opsd" render manifest demo.yaml --output live
+        "$opsd" diff live --manifest demo.yaml
+      )
+    BASH
+    guide = APP.join("docs/getting-started/development-setup.md").read
+    assert_includes guide, "```bash\n#{preview}```"
+
+    Dir.mktmpdir("opsd development ") do |dir|
+      root = Pathname(dir).realpath
+      home = root.join("home")
+      home.mkpath
+      @env = { "HOME" => home.to_s, "TMPDIR" => root.to_s, "GIT_ALLOW_PROTOCOL" => "file",
+               "GIT_CONFIG_NOSYSTEM" => "1", "GIT_CONFIG_GLOBAL" => File::NULL,
+               "PATH" => "#{File.dirname(RbConfig.ruby)}:#{ENV.fetch('PATH')}" }
+      provider = provider_checkout(root)
+      @commit = git(provider, "rev-parse", "#{TAG}^{commit}")
+      @env.merge!("GIT_CONFIG_COUNT" => "1", "GIT_CONFIG_KEY_0" => "url.#{provider}.insteadOf",
+                  "GIT_CONFIG_VALUE_0" => REPO, "OPSD_PROFILE" => "unrelated", "OPSD_WORKSPACE_ROOT" => home.to_s)
+
+      output, result = Open3.capture2e(@env, "bash", "-c", preview, chdir: APP, unsetenv_others: true)
+      assert result.success?, output
+      assert_includes output, "Current profile: dev"
+      assert_includes output, "kubernetes-foundation"
+      assert_includes output, "Manifest is valid: demo.yaml"
+      assert_includes output, "Rendered stack: live"
+      assert_equal "No changes", output.lines.last.strip
+      refute home.join(".opsd").exist?
+      workspaces = root.glob("opsd-dev.*")
+      assert_equal 1, workspaces.size
+      workspace = workspaces.first
+      profile = YAML.safe_load_file(workspace.join(".opsd/config")).dig("profiles", "dev")
+      assert_equal({ "provider" => "digitalocean", "region" => "fra1" }, profile)
+      %w[demo.yaml live/main.tf live/opsd.auto.tfvars].each { |file| assert workspace.join(file).file?, file }
+      assert_pin(workspace.join("live/opsd.lock.yaml"), "provider_modules")
+    end
+  end
+
   def test_sync_then_init_never_uses_an_enclosing_git_repository
     with_synced_workspace do |tree|
       round_trip("outside")

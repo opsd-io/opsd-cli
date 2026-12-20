@@ -42,8 +42,10 @@ class CliProfilesTest < Minitest::Test
   def test_two_defaults_do_not_wait_for_a_third_line_on_an_open_pipe
     Open3.popen2e(@env, CLI, "config", "profile", "create", "work") do |input, output, child|
       input.write("\n\n")
-      assert child.join(5), "CLI still waiting for input"
-      assert child.value.success?, output.read
+      # Drain the deployment instructions while stdin stays open. A small
+      # stdout pipe can otherwise block the CLI before it exits.
+      transcript = Timeout.timeout(5) { output.read }
+      assert child.value.success?, transcript
     end
     assert_includes command("show"), "region: fra1"
   end

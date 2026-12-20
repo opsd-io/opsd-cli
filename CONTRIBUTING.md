@@ -7,7 +7,9 @@ The shared organization rules are maintained in the
 
 ## Before You Start
 
-Read these first:
+Start with [Development Setup](./docs/getting-started/development-setup.md)
+to run this checkout in an empty workspace, find the relevant code and select
+local checks. For the installed CLI and support options, see the following guides.
 
 - [Install](./docs/getting-started/install.md)
 - [Quickstart](./docs/getting-started/quickstart.md)
