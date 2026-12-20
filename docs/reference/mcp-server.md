@@ -155,8 +155,9 @@ Deliberately malformed request fixtures and corrupted response copies must
 fail validation, independently of OPSd's serializers and Ruby test helpers.
 
 The `MCP protocol` GitHub Actions workflow runs both suites on every pull
-request and on `main`. RPC reads and process shutdown are bounded, and child
-processes are cleaned up on failure. The tests require no cloud credentials.
+request and through Release Please on `main`. RPC reads and process shutdown
+are bounded. The tests clean up child processes on failure and require no
+cloud credentials.
 
 To update dependencies, edit `test/mcp/pyproject.toml`, regenerate
 `test/mcp/uv.lock` with `uv lock --project test/mcp`, and run both suites.
@@ -224,9 +225,10 @@ and its loaded standard libraries resolve inside the extracted artifact.
 remain in the source test tree. Test manifests, managed modules, caches, and
 output are temporary synthetic data.
 
-`MCP protocol` runs the fast suite on every PR and main push, and complete
-checkout/bundle qualification on Linux and macOS without path filters. Release
-Please waits for this reusable qualification workflow before creating a release.
+Each pull request runs `MCP protocol` without path filters. For a push to
+`main`, Release Please calls the same workflow once and waits for the fast
+SDK/schema check and both Linux and macOS bundle checks to pass for that
+commit. Manual runs remain available from the Actions tab.
 Every portable build also qualifies its extracted artifact before returning an
 archive for upload, including tag/manual release builds.
 

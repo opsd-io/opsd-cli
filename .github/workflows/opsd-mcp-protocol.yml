@@ -1,11 +1,9 @@
 name: MCP protocol
 
-# Run on every PR: launcher, catalog, dependency, and workflow changes must not
-# accidentally bypass protocol qualification through a stale path filter.
+# Keep PRs unfiltered. Release Please calls this workflow for each main
+# push and waits for all three jobs before running the release job.
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
   workflow_call:
 
