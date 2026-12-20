@@ -24,6 +24,26 @@ of using YAML merge keys or aliases. If a file contains multiple documents,
 split them into separate files before running a mutation. Duplicate-key errors
 identify the lines of both definitions so you can choose the intended value.
 
+## Saving manifest edits
+
+CLI edits such as `opsd scale` and the corresponding MCP tools require a
+writable regular file and permission to create files in its directory.
+Use the actual file path for a symbolic link. OPSd refuses files with
+multiple hard links because replacing one name would leave the others
+pointing to the previous manifest.
+
+OPSd validates the edit, writes a temporary file in the same directory,
+and syncs it before renaming it over the original. It preserves the owner,
+group and ordinary Unix permission bits. If writing or replacement fails,
+the original stays in place. Correct the reported problem and retry.
+A successful edit serializes the YAML again, so comments and formatting
+can change.
+
+OPSd serializes the final check and replacement with a directory lock.
+If the manifest changed or disappeared during the edit, review the latest
+file before retrying. Other editors may ignore this advisory lock, so avoid
+saving the same manifest concurrently.
+
 ## Offline structural validation
 
 The [Environment schema](../lib/opsd/manifest/environment-v2alpha1.json)

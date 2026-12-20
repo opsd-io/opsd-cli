@@ -2,6 +2,7 @@
 
 require "minitest/autorun"
 require "tmpdir"
+require "tempfile"
 require "open3"
 require "opsd/cli"
 require_relative "support/cli_workspace"
@@ -152,7 +153,110 @@ class CliMutationsTest < Minitest::Test
     end
   end
 
+  def test_short_write_leaves_the_original_manifest_intact_and_allows_retry
+    create = Tempfile.method(:create)
+    short_write = lambda do |*args, **options, &block|
+      create.call(*args, **options) do |file|
+        write = file.method(:write)
+        file.stub(:write, ->(bytes) { write.call(bytes.byteslice(0, 12)) }) { block.call(file) }
+      end
+    end
+
+    assert_failed_save_and_retry(Tempfile, :create, short_write, "Incomplete write")
+  end
+
+  def test_failed_rename_leaves_the_original_manifest_intact_and_allows_retry
+    failure = ->(*) { raise Errno::EIO, "injected rename failure" }
+    assert_failed_save_and_retry(File, :rename, failure, "injected rename failure")
+  end
+
+  def test_stale_edit_cannot_overwrite_a_newer_edit_or_recreate_a_deleted_file
+    with_manifest do |path|
+      stale = OPSd::ManifestUpdate.new(path)
+      run_command("scale", "compute-group", path, "primary", "--replicas", "3")
+      newer = File.binread(path)
+      error = assert_raises(RuntimeError) { stale.publish(stale.source) }
+      assert_includes error.message, "Manifest changed during edit"
+      assert_equal newer, File.binread(path)
+
+      pending = OPSd::ManifestUpdate.new(path)
+      File.unlink(path)
+      assert_raises(RuntimeError) { pending.publish(newer) }
+      refute File.exist?(path)
+      assert_empty Dir.glob(File.join(File.dirname(path), ".opsd-manifest-*"))
+    end
+  end
+
+  def test_conflict_check_detects_changes_to_contents_and_permissions_in_place
+    with_manifest do |path|
+      update = OPSd::ManifestUpdate.new(path)
+      other = "# another editor\n" + update.source
+      File.binwrite(path, other)
+      assert_raises(RuntimeError) { update.publish(update.source) }
+      assert_equal other, File.binread(path)
+
+      pending = OPSd::ManifestUpdate.new(path)
+      File.chmod(0o444, path)
+      assert_raises(RuntimeError) { pending.publish(update.source) }
+      assert_equal 0o444, File.stat(path).mode & 0o777
+      assert_equal other, File.binread(path)
+    end
+  end
+
+  def test_read_only_manifest_cannot_be_replaced_via_a_writable_directory
+    with_manifest do |path|
+      File.chmod(0o444, path)
+      original = File.binread(path)
+      assert_includes failed_scale(path), "Permission denied"
+      assert_equal original, File.binread(path)
+      assert_equal 0o444, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_edit_refuses_to_replace_links
+    with_manifest do |path|
+      original = File.binread(path)
+      link = "#{path}.link"
+      File.symlink(path, link)
+      assert_includes failed_scale(link), "regular file"
+      assert File.symlink?(link)
+      File.unlink(link)
+      File.link(path, link)
+      assert_includes failed_scale(path), "hard link"
+      assert File.identical?(path, link)
+      assert_equal original, File.binread(path)
+    end
+  end
+
   private
+
+  def failed_scale(path)
+    stdout, stderr = capture_io do
+      error = assert_raises(SystemExit) { OPSd::CLI.run(["scale", "compute-group", path, "primary", "--replicas", "2"]) }
+      assert_equal 1, error.status
+    end
+    assert_empty stdout
+    stderr
+  end
+
+  def assert_failed_save_and_retry(target, method, failure, message)
+    with_manifest do |path|
+      File.chmod(0o640, path)
+      original = File.binread(path)
+      entries = Dir.children(File.dirname(path)).sort
+      target.stub(method, failure) { assert_includes failed_scale(path), message }
+      assert_equal original, File.binread(path)
+      assert_equal 0o640, File.stat(path).mode & 0o777
+      assert_equal entries, Dir.children(File.dirname(path)).sort
+
+      run_command("scale", "compute-group", path, "primary", "--replicas", "2")
+      expected = YAML.safe_load(original)
+      expected.dig("spec", "compute_groups", 0)["replicas"] = 2
+      assert_equal expected, YAML.safe_load_file(path)
+      assert_equal 0o640, File.stat(path).mode & 0o777
+      assert_equal entries, Dir.children(File.dirname(path)).sort
+    end
+  end
 
   def run_process(path, *args)
     Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, File.expand_path("../bin/opsd", __dir__), *args, chdir: File.dirname(path))

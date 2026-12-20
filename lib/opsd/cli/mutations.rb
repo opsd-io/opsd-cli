@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "../manifest_update"
+
 module OPSd
   class CLI
     module Mutations
@@ -185,12 +187,13 @@ module OPSd
       end
 
       def edit_manifest(path, summary)
-        manifest, resolution = manifest_operations.load_with_modules(path)
+        update = ManifestUpdate.new(path)
+        manifest, resolution = manifest_operations.load_with_modules(path, source: update.source)
         manifest.validate!
         yield ManifestEditor.new(manifest), resolution
         manifest_operations.validate_capabilities!(manifest, resolution)
         manifest.validate!
-        File.write(path, YAML.dump(manifest.data))
+        update.publish(YAML.dump(manifest.data))
 
         puts "Updated manifest: #{path}"
         puts summary
