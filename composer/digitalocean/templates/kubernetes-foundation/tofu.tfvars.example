@@ -1,5 +1,5 @@
-# You can also set this as environment variable: TF_VAR_digitalocean_token
-digitalocean_token = "dop_v1_xxx"
+# For deployment, supply TF_VAR_digitalocean_token through the environment.
+# Keep credentials out of this file and version control.
 
 cluster_name        = "scenario-kubernetes-foundation"
 region              = "fra1"

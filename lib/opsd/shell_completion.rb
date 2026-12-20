@@ -20,7 +20,7 @@ module OPSd
     COMPLETION_VALUES = {
       completion: %w[install bash zsh fish],
       config: %w[profile],
-      config_profile: %w[list show create edit use current],
+      config_profile: %w[list show create edit use current remove-token],
       list: Commands.subjects("list"),
       describe: Commands.subjects("describe"),
       init: %w[blueprint],
@@ -159,7 +159,7 @@ module OPSd
                 if [[ -z "$cur" ]]; then
                   COMPREPLY=( $(compgen -W "profile-name" -- "$cur") )
                 fi
-              elif [[ $cword -eq 4 && ${words[2]-} == profile && ${words[3]-} =~ ^(show|edit|use)$ ]]; then
+              elif [[ $cword -eq 4 && ${words[2]-} == profile && ${words[3]-} =~ ^(show|edit|use|remove-token)$ ]]; then
                 COMPREPLY=( $(compgen -W "$(_opsd_without_current "$cur" $(_opsd_profiles))" -- "$cur") )
               elif [[ $cword -eq 3 && ${words[2]-} == profile ]]; then
                 COMPREPLY=( $(compgen -W "#{completion_values(:config_profile)}" -- "$cur") )
@@ -341,14 +341,14 @@ module OPSd
                     if [[ -z "$line[4]" ]]; then
                       compadd -d 'Type a new profile name; replace profile-name with your own value.' -- profile-name
                     fi
-                  elif [[ -n "$line[3]" && "$line[3]" =~ ^(show|edit|use)$ ]]; then
+                  elif [[ -n "$line[3]" && "$line[3]" =~ ^(show|edit|use|remove-token)$ ]]; then
                     _message 'Type an existing profile name.'
                     compadd -- $(_opsd_without_current "$line[CURRENT]" $(_opsd_profiles))
                   elif (( CURRENT == 4 )); then
                     _values 'profile command' #{completion_values(:config_profile)}
                   fi
                   ;;
-                "config profile use"|"config profile edit"|"config profile show")
+                "config profile use"|"config profile edit"|"config profile show"|"config profile remove-token")
                   if (( CURRENT == 4 )); then
                     compadd -- $(_opsd_without_current "$line[CURRENT]" $(_opsd_profiles))
                   fi
@@ -632,7 +632,7 @@ module OPSd
 
         complete -c #{command} -n '__fish_seen_subcommand_from completion' -a '#{completion_values(:completion)}'
         complete -c #{command} -n '__fish_seen_subcommand_from config' -a '#{completion_values(:config)}'
-        complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list show create edit use current' -a '#{completion_values(:config_profile)}'
+        complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list show create edit use current remove-token' -a '#{completion_values(:config_profile)}'
         complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and __fish_seen_subcommand_from create' -a 'profile-name' -d 'Type a new profile name; replace profile-name with your own value.'
         complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and __fish_seen_subcommand_from use' -a '(_opsd_profiles)' -d 'Type an existing profile name to activate it.'
         complete -c #{command} -n '__fish_seen_subcommand_from config; and __fish_seen_subcommand_from profile; and __fish_seen_subcommand_from edit' -a '(_opsd_profiles)' -d 'Type an existing profile name to edit it.'
@@ -654,7 +654,7 @@ module OPSd
         complete -c #{command} -n '__fish_seen_subcommand_from add database' -a '#{completion_values(:add_database)}'
         complete -c #{command} -n '__fish_seen_subcommand_from add cache' -a '#{completion_values(:add_cache)}'
         complete -c #{command} -n '__fish_seen_subcommand_from add node' -a '#{completion_values(:add_node)}'
-        complete -c #{command} -n '__fish_seen_subcommand_from config profile; and __fish_seen_subcommand_from show edit use' -a '(_opsd_profiles)' -d 'Type an existing profile name.'
+        complete -c #{command} -n '__fish_seen_subcommand_from config profile; and __fish_seen_subcommand_from show edit use remove-token' -a '(_opsd_profiles)' -d 'Type an existing profile name.'
         complete -c #{command} -n '__fish_seen_subcommand_from resize compute-group resize cache resize database' -l #{completion_values(:resize_options).delete_prefix("--")}
         complete -c #{command} -n '__fish_seen_subcommand_from scale compute-group' -l #{completion_values(:scale_options).delete_prefix("--")}
         complete -c #{command} -n '__fish_seen_subcommand_from attach compute-group' -l #{completion_values(:attach_options).delete_prefix("--")}

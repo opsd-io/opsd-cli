@@ -28,10 +28,14 @@ module OPSd
         raise "Invalid profile fields in #{@config_path}. Check the profile configuration."
       end
 
+      # Expose only the presence of legacy tokens to consumers.
+      entry["token"] = "[redacted]" if entry.key?("token")
       entry
     end
 
     def profile_value(profile_name, key)
+      return nil if key.to_s == "token"
+
       profile(profile_name)&.[](key.to_s)
     end
 
@@ -65,14 +69,17 @@ module OPSd
     end
 
     def set_profile_value(profile_name, key, value)
+      set_profile_values(profile_name, { key.to_s => value })
+    end
+
+    def set_profile_values(profile_name, fields)
       profile_name = normalize_profile_name(profile_name)
-      key = key.to_s
-      validate_profile_value!(key, value)
+      fields.each { |key, value| validate_profile_value!(key, value) }
 
       persisted = values
       persisted["profiles"] ||= {}
       persisted["profiles"][profile_name] ||= {}
-      persisted["profiles"][profile_name][key] = value
+      persisted["profiles"][profile_name].merge!(fields)
       write_values(persisted)
     end
 
@@ -86,9 +93,9 @@ module OPSd
       return unless profile_data.is_a?(Hash)
 
       profile_data.delete(key)
-      profiles.delete(profile_name) if profile_data.empty?
+      profiles.delete(profile_name) if profile_data.empty? && key != "token"
       persisted["profiles"] = profiles
-      persisted.delete("current_profile") if persisted["current_profile"] == profile_name && profile_data.empty?
+      persisted.delete("current_profile") if persisted["current_profile"] == profile_name && !profiles.key?(profile_name)
       write_values(persisted)
     end
 
@@ -177,6 +184,7 @@ module OPSd
     end
 
     def validate_profile_value!(key, value)
+      raise "Profiles accept only provider and region." unless %w[provider region].include?(key)
       return unless key == "provider"
 
       unless @supported_providers.include?(value)

@@ -173,6 +173,19 @@ class McpWorkspaceTest(unittest.IsolatedAsyncioTestCase):
                 validated = await client.call_tool("validate-manifest", {"manifest_path": "valid.yaml"})
                 self.assertFalse(validated.is_error, validated.content)
 
+    async def test_legacy_profile_token_stays_out_of_tool_results(self):
+        with tempfile.TemporaryDirectory(prefix="opsd MCP credentials ") as root:
+            workspace = Path(root)
+            write_workspace(workspace)
+            marker = "synthetic-mcp-profile-token"
+            profiles = {"legacy": {"provider": "digitalocean", "token": marker}}
+            (workspace / ".opsd/config").write_text(json.dumps({"profiles": profiles}))
+            async with workspace_client(workspace, workspace, OPSD_PROFILE="legacy") as client:
+                result = await client.call_tool("list-blueprints", {})
+                self.assertFalse(result.is_error)
+                self.assertNotIn(marker, str(result.content))
+                self.assertNotIn(marker, str(result.structured_content))
+
     async def test_current_profile_and_explicit_profile_override_use_selected_workspace(self):
         with tempfile.TemporaryDirectory(prefix="opsd MCP profiles ") as root:
             workspace = Path(root)

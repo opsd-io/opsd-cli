@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "io/console"
 require "minitest/autorun"
 require "open3"
 require "pty"
@@ -22,23 +23,108 @@ class CliProfilesTest < Minitest::Test
     FileUtils.remove_entry(@root)
   end
 
-  def test_profile_commands_keep_values_private_and_preserve_blank_edits
-    command("create", "\n#{MARKER}\nnyc1\n")
-    command("edit", "\n\n\n")
-    assert_equal MARKER, YAML.safe_load_file(@config).dig("profiles", "work", "token")
-    out = command("show")
-    assert_includes out, "token: [redacted]"
-    assert_includes out, "region: nyc1"
+  def test_deployment_help_follows_save_and_never_imports_a_token
+    @env["TF_VAR_digitalocean_token"] = MARKER
+    out = command("create", "\nnyc1\n")
+    refute_includes out, "[Y/n]"
+    refute_includes out, "API token: "
+    assert_includes out, "OpenTofu or Terraform"
+    assert_includes out, "TF_VAR_digitalocean_token"
+    assert_includes out, "protected secret DIGITALOCEAN_TOKEN to TF_VAR_digitalocean_token"
+    assert_operator out.index("Profile created"), :<, out.index("TF_VAR_digitalocean_token")
+    assert_equal({ "provider" => "digitalocean", "region" => "nyc1" }, YAML.safe_load_file(@config).dig("profiles", "work"))
+    assert_includes command("edit", "\n\n"), "TF_VAR_digitalocean_token"
+    assert_includes command("configure", "\n\n"), "TF_VAR_digitalocean_token"
+    refute_includes File.read(@config), MARKER
+    assert_includes command("show"), "region: nyc1"
+  end
+
+  def test_two_defaults_do_not_wait_for_a_third_line_on_an_open_pipe
+    Open3.popen2e(@env, CLI, "config", "profile", "create", "work") do |input, output, child|
+      input.write("\n\n")
+      assert child.join(5), "CLI still waiting for input"
+      assert child.value.success?, output.read
+    end
+    assert_includes command("show"), "region: fra1"
+  end
+
+  def test_old_ci_input_accepts_an_empty_token_line
+    command("create", "digitalocean\n\nsfo3\n")
+    assert_equal({ "provider" => "digitalocean", "region" => "sfo3" }, YAML.safe_load_file(@config).dig("profiles", "work"))
+  end
+
+  def test_local_plan_example_passes_the_token_only_to_the_child
+    snippet = command("create", "\nfra1\n")[/^\(\n.*?^\)$/m]
+    refute_nil snippet
+    # Only the isolated fake executable can be found on this PATH.
+    plan = File.join(@root, "tofu")
+    File.write(plan, <<~SH)
+      #!/bin/sh
+      echo plan-invoked
+      test "$*" = "plan -input=false" && test "$TF_VAR_digitalocean_token" = "#{MARKER}"
+    SH
+    File.chmod(0o700, plan)
+    env = { "HOME" => @root, "PATH" => @root }
+    script = snippet + <<~'SH'
+
+      result=$?
+      test -z "${TF_VAR_digitalocean_token+x}" || exit 99
+      exit "$result"
+    SH
+    [MARKER, ""].each do |answer|
+      transcript = +""
+      PTY.spawn(env, "/bin/bash", "--noprofile", "--norc", "-c", script, unsetenv_others: true) do |reader, writer, pid|
+        Timeout.timeout(10) do
+          transcript << reader.readpartial(1024) until transcript.include?("token (hidden)")
+          Thread.pass while reader.echo?
+          writer.puts answer
+          begin
+            loop { transcript << reader.readpartial(1024) }
+          rescue EOFError, Errno::EIO
+            # A closed PTY reports EIO on Linux.
+          end
+          assert_equal(answer.empty? ? 1 : 0, Process.wait2(pid).last.exitstatus)
+        end
+      end
+      refute_includes transcript, MARKER
+      assert_equal !answer.empty?, transcript.include?("plan-invoked")
+    end
+  end
+
+  def test_old_piped_token_is_rejected_without_disclosure_or_partial_changes
+    %w[create configure edit].each do |action|
+      command("create", "\nnyc1\n") if action == "edit"
+      before = File.binread(@config) if File.exist?(@config)
+      out, err, status = Open3.capture3(@env, CLI, "config", "profile", action, "work",
+                                        stdin_data: "digitalocean\n#{MARKER}\nfra1\n")
+      refute status.success?
+      refute_includes out + err, MARKER
+      assert_includes err, "Choose a listed region"
+      before ? assert_equal(before, File.binread(@config)) : refute(File.exist?(@config))
+    end
+  end
+
+  def test_legacy_token_is_redacted_and_can_be_explicitly_removed
+    command("create", "\nnyc1\n")
     command("use")
+    config = YAML.safe_load_file(@config)
+    config["profiles"]["work"]["token"] = MARKER
+    File.write(@config, YAML.dump(config))
+    assert_includes command("show"), "token: [redacted]"
+    assert_includes command("edit", "\n\n"), "remove-token"
     command("current")
     command("list")
-    command("edit", "\n#{MARKER}-new\n\n")
-    assert_equal "#{MARKER}-new", YAML.safe_load_file(@config).dig("profiles", "work", "token")
+    assert_equal config, YAML.safe_load_file(@config)
+    command("remove-token")
+    config["profiles"]["work"].delete("token")
+    assert_equal config, YAML.safe_load_file(@config)
+    assert_includes command("remove-token"), "No saved token"
+    refute_includes command("show"), "token:"
   end
 
   def test_override_and_workspace_selection_are_reported_separately
-    command("create", "\n\nnyc1\n")
-    command("create", "\n\nsfo3\n", name: "secondary")
+    command("create", "\nnyc1\n")
+    command("create", "\nsfo3\n", name: "secondary")
     @env["OPSD_PROFILE"] = " work "
     [command("use", name: "secondary"), command("current")].each do |out|
       assert_includes out, "Current profile: work"
@@ -59,7 +145,7 @@ class CliProfilesTest < Minitest::Test
     assert_includes command("list"), "No profiles configured"
     assert_includes command("current"), "No current profile selected"
     refute File.exist?(@config)
-    command("create", "\n\ntor1\n")
+    command("create", "\ntor1\n")
     saved = File.binread(@config)
     assert_includes command("show"), "Status: available"
     @env["OPSD_PROFILE"] = "work"
@@ -72,7 +158,7 @@ class CliProfilesTest < Minitest::Test
   end
 
   def test_missing_use_target_leaves_the_selected_profile_intact
-    command("create", "\n\nnyc1\n")
+    command("create", "\nnyc1\n")
     command("use")
     saved = File.binread(@config)
     out, err, status = Open3.capture3(@env, CLI, "config", "profile", "use", "typo")
@@ -86,7 +172,7 @@ class CliProfilesTest < Minitest::Test
   end
 
   def test_missing_override_fails_before_changes_and_help_still_works
-    command("create", "\n\nnyc1\n")
+    command("create", "\nnyc1\n")
     original = File.binread(@config)
     @env["OPSD_PROFILE"] = "missing"
     [%w[config profile current], %w[config profile use work],
@@ -114,11 +200,11 @@ class CliProfilesTest < Minitest::Test
     end
   end
 
-  def test_interactive_token_input_is_not_echoed
+  def test_interactive_profile_finishes_after_provider_and_region
     transcript = +""
     PTY.spawn(@env, CLI, "config", "profile", "create", "work") do |reader, writer, pid|
       Timeout.timeout(10) do
-        [["Provider [digitalocean]: ", ""], ["API token: ", MARKER], ["Region [fra1]: ", "nyc1"]].each do |prompt, answer|
+        [["Provider [digitalocean]: ", ""], ["Region [fra1]: ", "nyc1"]].each do |prompt, answer|
           transcript << reader.readpartial(1024) until transcript.end_with?(prompt)
           writer.puts answer
         end
@@ -130,9 +216,9 @@ class CliProfilesTest < Minitest::Test
         assert Process.wait2(pid).last.success?
       end
     end
-    refute_includes transcript, MARKER
-    assert_includes transcript, "nyc1"
-    assert_equal MARKER, YAML.safe_load_file(@config).dig("profiles", "work", "token")
+    refute_includes transcript, "[Y/n]"
+    assert_operator transcript.index("Profile created"), :<, transcript.index("TF_VAR_digitalocean_token")
+    assert_includes command("show"), "region: nyc1"
   end
 
   private

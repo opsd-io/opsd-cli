@@ -77,6 +77,44 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_profile_and_environment_tokens_stay_out_of_manifest_render_and_exit_pack
+    previous = ENV["TF_VAR_digitalocean_token"]
+    ENV["TF_VAR_digitalocean_token"] = "synthetic-env-marker"
+    preview_workspace do
+      create_local_profile
+      data = YAML.safe_load_file(".opsd/config")
+      data["profiles"]["work"]["token"] = "synthetic-profile-marker"
+      File.write(".opsd/config", YAML.dump(data))
+      init = cli("init blueprint kubernetes-foundation demo.yaml --variant kubernetes --wizard")
+      render = cli("render manifest demo.yaml --output live")
+      assert_includes render, "TF_VAR_digitalocean_token"
+      assert_includes render, "live/README.md"
+      guide = File.read("live/README.md")
+      assert_includes guide, OPSd::DeploymentHelp::DIGITALOCEAN_PLAN
+      assert_includes guide, "GitLab CI"
+      step = YAML.safe_load(guide[/```yaml\n(.*?)^```/m, 1]).first
+      assert_equal '${{ secrets.DIGITALOCEAN_TOKEN }}', step.dig("env", "TF_VAR_digitalocean_token")
+      assert_includes step.fetch("run"), "tofu plan -input=false"
+      export = cli("export exit-pack live --output handoff.tar.gz")
+      forbidden = /synthetic-(profile|env)-marker/
+      refute_match forbidden, init + render + export
+      refute_match forbidden, File.read("demo.yaml")
+      Dir.glob("live/**/*", File::FNM_DOTMATCH).select { |path| File.file?(path) }.each do |file|
+        refute_match forbidden, File.binread(file), file
+      end
+      %w[opsd.auto.tfvars tofu.tfvars.example].each do |file|
+        refute_match(/^\s*digitalocean_token\s*=/, File.read("live/#{file}"))
+      end
+      Zlib::GzipReader.open("handoff.tar.gz") do |gz|
+        Gem::Package::TarReader.new(gz).each do |entry|
+          refute_match forbidden, entry.read, entry.full_name if entry.file?
+        end
+      end
+    end
+  ensure
+    ENV["TF_VAR_digitalocean_token"] = previous
+  end
+
   def test_local_quickstart_from_an_empty_profile_to_a_two_worker_exit_pack
     preview_workspace do
       create_local_profile
@@ -420,9 +458,9 @@ class DoksMutationsTest < Minitest::Test
 
   def create_local_profile
     previous = $stdin
-    $stdin = StringIO.new("\n\n\n")
+    $stdin = StringIO.new("\n\n")
     output = cli("config profile create work")
-    assert_includes output, "leave the token blank"
+    assert_includes output, "TF_VAR_digitalocean_token"
     refute_includes output, "Create it here"
     cli("config profile use work")
     refute YAML.safe_load_file(".opsd/config").dig("profiles", "work").key?("token")

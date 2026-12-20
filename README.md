@@ -20,8 +20,9 @@ in this checkout target CLI 0.4.1. The archived 0.4.1 guides still mention the p
 [Install CLI 0.4.1](./docs/getting-started/install.md) and open a new Bash or
 Zsh session with Git on your PATH. This example pins the public DigitalOcean
 modules for the session. Close the terminal when you finish the example.
-Press Enter at all three prompts to accept DigitalOcean, **leave the API token
-blank** and use `fra1`.
+Press Enter to accept DigitalOcean and `fra1`. On CLI 0.4.1, leave the API
+token blank. This checkout asks only for the provider and region, then
+prints deployment instructions. Never paste a token into OPSd.
 
 ```bash
 export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0

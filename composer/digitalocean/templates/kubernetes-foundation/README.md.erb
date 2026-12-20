@@ -42,16 +42,74 @@ files creates no cloud resources. For deployment, use a durable workspace
 and protect the state. Applying a plan can create billable resources.
 Verify the target Kubernetes context before installing anything on the cluster.
 
-## Review a deployment plan
+## Supply the DigitalOcean token
 
-Supply the DigitalOcean token through `TF_VAR_digitalocean_token`. Keep the
-plan and its JSON representation private. Both may contain sensitive data.
+OpenTofu and Terraform read the required `digitalocean_token` input from
+`TF_VAR_digitalocean_token`. Use a token for the intended team with only
+the [DigitalOcean API scopes](https://docs.digitalocean.com/reference/api/create-personal-access-token/)
+your stack needs. Keep the value out of Git, shell commands, manifests and
+variable files. An assignment in `opsd.auto.tfvars` overrides the environment.
+
+In the trusted stack directory, configure the intended backend and supply
+its credentials separately. Run `tofu init -input=false`, then confirm the
+account, state and workspace before planning. For an existing environment,
+restore the reviewed provider lock and use `-lockfile=readonly` during init.
+For Terraform, replace `tofu` with `terraform` throughout. Choose one method
+below and disable debug logging in the deployment job.
+
+### Local plan in Bash or Zsh
+
+Paste the whole block, then enter the token at the hidden prompt. The
+subshell limits the new value to this plan. No plan file is saved.
+
+```bash
+<%= OPSd::DeploymentHelp::DIGITALOCEAN_PLAN %>
+```
+
+A secret manager can also inject `TF_VAR_digitalocean_token` directly into
+the plan process. In that case, skip the prompt.
+
+### GitHub Actions
+
+Create the Actions secret `DIGITALOCEAN_TOKEN` in the deployment environment.
+Use this step in a trusted job targeting that environment after initialization.
+Adjust `live` to match the rendered directory.
+
+```yaml
+- name: Plan DigitalOcean changes
+  working-directory: live
+  env:
+    TF_VAR_digitalocean_token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+  run: |
+    set +x
+    : "${TF_VAR_digitalocean_token:?Missing DigitalOcean token}"
+    tofu plan -input=false
+```
+
+### GitLab CI
+
+In **Settings → CI/CD → Variables**, add a variable of type **Variable**
+named `TF_VAR_digitalocean_token`. Select **Masked and hidden**, protect the
+variable and scope it to the deployment environment. In a trusted job for
+that environment on a protected branch or tag, run the following commands
+from the initialized stack directory.
+
+```sh
+set +x
+: "${TF_VAR_digitalocean_token:?Missing DigitalOcean token}"
+tofu plan -input=false
+```
+
+## Review a saved deployment plan
+
+For a reviewable plan, replace the plan command above with
+`tofu plan -input=false -out=review.tfplan` after setting `umask 077`.
+Keep the plan and its JSON representation private. Both may contain secrets.
+After a successful plan, run these steps if OPSd is installed.
 
 ```bash
 set -eu
 umask 077
-tofu init
-tofu plan -out=review.tfplan
 tofu show -json review.tfplan > review.json
 opsd verify plan review.json
 ```

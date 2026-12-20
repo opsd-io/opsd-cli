@@ -49,7 +49,7 @@ class DocumentedSetupTest(unittest.IsolatedAsyncioTestCase):
                 return stdout
 
             self.assertTrue(cli("version").strip())
-            cli("config", "profile", "create", "work", stdin="\n\n\n")
+            cli("config", "profile", "create", "work", stdin="\n\n")
             cli("config", "profile", "use", "work")
             self.assertIn("work", cli("config", "profile", "current"))
             self.assertIn("digitalocean", cli("config", "profile", "show", "work"))

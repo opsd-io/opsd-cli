@@ -12,7 +12,7 @@ class ConfigStoreTest < Minitest::Test
       store = OPSd::ConfigStore.new(workspace_root: workspace)
       previous = File.umask(0o022)
       begin
-        store.set_profile_value("work", "token", "synthetic")
+        store.set_profile_value("work", "region", "nyc1")
       ensure
         File.umask(previous)
       end
@@ -20,7 +20,7 @@ class ConfigStoreTest < Minitest::Test
       assert_equal 0o600, store.path.stat.mode & 0o777
       store.path.dirname.chmod(0o755)
       store.path.chmod(0o644)
-      assert_equal "synthetic", store.profile_value("work", "token")
+      assert_equal "nyc1", store.profile_value("work", "region")
       assert_equal 0o700, store.path.dirname.stat.mode & 0o777
       assert_equal 0o600, store.path.stat.mode & 0o777
       store.set_current_profile("work")
@@ -52,12 +52,12 @@ class ConfigStoreTest < Minitest::Test
       store = OPSd::ConfigStore.new(workspace_root: workspace)
 
       store.set_profile_value("work", "provider", "aws")
-      store.set_profile_value("work", "token", "secret")
+      assert_raises(RuntimeError) { store.set_profile_value("work", "token", "secret") }
       store.set_current_profile("work")
 
       assert_equal File.join(workspace, ".opsd", "config"), store.path.to_s
       data = YAML.load_file(store.path)
-      assert_equal({ "provider" => "aws", "token" => "secret" }, data["profiles"]["work"])
+      assert_equal({ "provider" => "aws" }, data["profiles"]["work"])
       assert_equal "work", data["current_profile"]
       assert_equal %w[work], store.profile_names
       assert_equal "aws", store.profile_value("work", "provider")

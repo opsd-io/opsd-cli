@@ -34,8 +34,8 @@ Expect `0.4.1`. If another version appears, check `command -v opsd` and
 activate the intended installation again. An extracted bundle also works
 directly via its absolute `bin/opsd` path. See [Setup](./setup.md).
 
-Continue with the [local Kubernetes preview](./quickstart.md). Leave the API
-token blank. You can compare two worker counts before installing OpenTofu.
+Continue with the [local Kubernetes preview](./quickstart.md). If the CLI asks for an API
+token, leave it blank. You can compare two worker counts before installing OpenTofu.
 
 ## Other ways to use OPSd
 
