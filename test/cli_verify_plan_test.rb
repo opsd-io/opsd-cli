@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "open3"
 require "tmpdir"
 require "yaml"
 require "minitest/autorun"
@@ -12,85 +13,145 @@ require "opsd/template_store"
 require "opsd/contract_store"
 
 class CliVerifyPlanTest < Minitest::Test
+  ROOT = File.expand_path("..", __dir__)
+  CLI = File.join(ROOT, "bin/opsd")
+
+  def setup
+    @verifier = OPSd::PlanVerifier.new(contract_store: OPSd::ContractStore.new(app_root: ROOT))
+  end
+
   def test_incomplete_or_malformed_plans_cannot_pass_as_empty_plans
-    verifier = OPSd::PlanVerifier.new(contract_store: nil)
-    [nil, {}, { "resource_changes" => {} }, { "resource_changes" => [nil] },
-     { "resource_changes" => [{ "address" => "x", "change" => {} }] },
-     additive_plan.merge("complete" => false), additive_plan.merge("errored" => true)].each do |plan|
-      finding = verifier.verify(plan).first
-      assert finding.blocking?
-      assert_equal "OPSD-PLAN-INVALID", finding.code
+    [nil, {}, { "resource_changes" => {} }, plan.merge("complete" => false), plan.merge("errored" => true)].each do |data|
+      assert_invalid_plan(data, "Expected a complete plan with resource_changes")
     end
-    assert_empty verifier.verify("resource_changes" => [])
+    assert_empty @verifier.verify(plan)
+  end
+
+  def test_malformed_change_identifies_its_index_even_after_valid_changes
+    valid = change(["create"])
+    [nil, valid.merge("address" => ""), valid.merge("address" => 1), valid.merge("change" => nil),
+     valid.merge("change" => {}), change("create"), change([])].each do |invalid|
+      assert_invalid_plan(plan(valid, invalid), "Invalid resource_changes[1]")
+    end
+  end
+
+  def test_additive_plan_passes_without_warnings
+    out, err = verify_plan(plan(change(["create"], after: { "name" => "primary" })), status: 0)
+    assert_empty err
+    assert_includes out, "Plan is supported: plan.json"
+    assert_includes out, "Additive changes: 1"
+    assert_includes out, "Destructive changes: 0"
+    refute_includes out, "Warnings:"
+    refute_includes out, "Blocking findings:"
+  end
+
+  def test_supported_changes_report_only_capacity_warnings_and_exit_successfully
+    data = plan(
+      change(["create"], name: "new"),
+      change(["read"], name: "lookup"),
+      change(["no-op"], name: "unchanged"),
+      change(["update"], name: "rename", before: { "name" => "old" }, after: { "name" => "new" }),
+      change(["update"], name: "primary", before: { "size" => "small" }, after: { "size" => "large" }),
+      change(["update"], name: "worker", before: { "droplet_size" => "small" }, after: { "droplet_size" => "large" })
+    )
+    findings = @verifier.verify(data)
+    assert_empty @verifier.blocking_findings(findings)
+    assert_equal %w[digitalocean_droplet.primary digitalocean_droplet.worker], findings.map(&:address)
+    findings.each do |finding|
+      assert_equal "warning", finding.severity
+      assert_equal "OPSD-REL-001", finding.code
+      assert_includes finding.message, "changes droplet capacity in-place"
+    end
+
+    out, err = verify_plan(data, status: 0)
+    assert_empty err
+    assert_includes out, "Plan is supported: plan.json"
+    assert_includes out, "Warnings:"
+    assert_includes out, "[OPSD-REL-001]"
+    refute_includes out, "Blocking findings:"
+    ["Additive changes: 1", "Updates: 3", "Destructive changes: 0", "Replacements: 0",
+     "No-op changes: 2", "Unknown changes: 0"].each do |line|
+      assert_includes out.lines(chomp: true), line
+    end
+  end
+
+  def test_size_changes_on_other_resource_types_do_not_trigger_droplet_warnings
+    update = change(["update"], type: "digitalocean_database_cluster", before: { "size" => "a" }, after: { "size" => "b" })
+    assert_empty @verifier.verify(plan(update))
+  end
+
+  def test_partial_update_snapshots_do_not_mask_a_later_deletion
+    data = plan(
+      change(["update"], name: "partial", before: { "size" => "small" }, after: nil),
+      change(["delete"], name: "database", type: "digitalocean_database")
+    )
+    findings = @verifier.verify(data)
+    assert_equal ["digitalocean_database.database"], @verifier.blocking_findings(findings).map(&:address)
+    refute_includes findings.map(&:code), "OPSD-REL-001"
+  end
+
+  def test_missing_rule_metadata_does_not_weaken_destructive_change_diagnostics
+    store = Struct.new(:pack) do
+      def rule_pack(_name)
+        pack
+      end
+    end
+    data = plan(change(["delete"]))
+    [nil, { "rules" => [{ "id" => "OPSD-EXIT-001", "summary" => "" }] }].each do |pack|
+      verifier = OPSd::PlanVerifier.new(contract_store: store.new(pack))
+      finding = verifier.verify(data).fetch(0)
+      assert finding.blocking?
+      assert_equal "OPSD-EXIT-001", finding.code
+      assert_includes finding.message, "Destroying digitalocean_droplet digitalocean_droplet.primary"
+      refute_match(/ - \z/, finding.message)
+    end
+  end
+
+  def test_destructive_and_unknown_actions_block_verification
+    cases = [
+      [%w[delete], "destructive", "OPSD-EXIT-001", "Destroying"],
+      [%w[delete create], "replacements", "OPSD-EXIT-001", "Replacing"],
+      [%w[create delete], "replacements", "OPSD-EXIT-001", "Replacing"],
+      [%w[forget], "unknown", "OPSD-PLAN-UNKNOWN", 'Unsupported plan action ["forget"]']
+    ]
+    cases.each do |actions, category, code, message|
+      data = plan(change(["create"], name: "new"), change(actions))
+      findings = @verifier.verify(data)
+      assert_equal 1, findings.size, actions.inspect
+      finding = findings.first
+      assert_equal "blocking", finding.severity
+      assert_equal code, finding.code
+      assert_equal "digitalocean_droplet.primary", finding.address
+      assert_includes finding.message, message
+      assert_equal({ "additive" => 1, category => 1 }, @verifier.change_summary(data).reject { |_, n| n.zero? })
+
+      out, err = verify_plan(data, status: 1)
+      assert_includes err, "Plan verification failed: plan.json"
+      assert_includes out, "Blocking findings:"
+      assert_includes out, "[#{code}] #{message}"
+      assert_includes out, "(digitalocean_droplet.primary)"
+      refute_includes out, "Plan is supported"
+    end
+  end
+
+  def test_cli_rejects_incomplete_plans_and_invalid_action_lists
+    [plan.merge("complete" => false), plan(change([]))].each do |data|
+      out, err = verify_plan(data, status: 1)
+      assert_includes err, "Plan verification failed: plan.json"
+      assert_includes out, "[OPSD-PLAN-INVALID]"
+      refute_includes out, "Plan is supported"
+    end
   end
 
   def test_deleted_blocks_and_replacements_are_blocked_without_the_manifest
-    verifier = OPSd::PlanVerifier.new(contract_store: OPSd::ContractStore.new(app_root: File.expand_path("..", __dir__)))
     %w[module.kubernetes.digitalocean_kubernetes_cluster.this
        module.postgres.module.cluster.digitalocean_database_cluster.this
        module.mysql.module.cluster.digitalocean_database_cluster.this].each do |address|
       [%w[delete], %w[create delete], %w[delete create]].each do |actions|
         change = { "address" => address, "change" => { "actions" => actions } }
-        findings = verifier.verify("resource_changes" => [change])
+        findings = @verifier.verify("resource_changes" => [change])
         assert_equal [address], findings.select(&:blocking?).map(&:address)
       end
-    end
-  end
-
-  def test_verify_plan_passes_for_additive_changes
-    Dir.mktmpdir("opsd-plan") do |workspace|
-      plan_path = File.join(workspace, "additive-plan.json")
-      File.write(plan_path, JSON.pretty_generate(additive_plan))
-
-      stdout, = capture_io do
-        OPSd::CLI.new(["verify", "plan", plan_path]).run
-      end
-
-      assert_includes stdout, "Plan is supported: #{plan_path}"
-      assert_includes stdout, "Additive changes: 1"
-      assert_includes stdout, "Destructive changes: 0"
-      refute_includes stdout, "Blocking findings:"
-    end
-  end
-
-  def test_verify_plan_reports_blocking_findings_for_destructive_changes
-    Dir.mktmpdir("opsd-plan") do |workspace|
-      plan_path = File.join(workspace, "destructive-plan.json")
-      File.write(plan_path, JSON.pretty_generate(destructive_plan))
-
-      stdout, stderr = capture_io do
-        error = assert_raises(SystemExit) do
-          OPSd::CLI.new(["verify", "plan", plan_path]).run
-        end
-
-        assert_equal 1, error.status
-      end
-
-      combined = stdout + stderr
-      assert_includes combined, "Plan verification failed: #{plan_path}"
-      assert_includes combined, "Blocking findings:"
-      assert_includes combined, "[OPSD-EXIT-001]"
-      assert_includes combined, "Destroying"
-    end
-  end
-
-  def test_verify_plan_reports_mixed_changes
-    Dir.mktmpdir("opsd-plan") do |workspace|
-      plan_path = File.join(workspace, "mixed-plan.json")
-      File.write(plan_path, JSON.pretty_generate(mixed_plan))
-
-      stdout, stderr = capture_io do
-        error = assert_raises(SystemExit) do
-          OPSd::CLI.new(["verify", "plan", plan_path]).run
-        end
-
-        assert_equal 1, error.status
-      end
-
-      combined = stdout + stderr
-      assert_includes combined, "Plan verification failed: #{plan_path}"
-      assert_includes combined, "[OPSD-EXIT-001]"
-      assert_includes combined, "Replacing"
     end
   end
 
@@ -112,9 +173,9 @@ class CliVerifyPlanTest < Minitest::Test
               - s-1vcpu-1gb
       YAML
 
-      contract_store = OPSd::ContractStore.new(app_root: File.expand_path("..", __dir__))
+      contract_store = OPSd::ContractStore.new(app_root: ROOT)
       template_store = OPSd::TemplateStore.new(
-        app_root: File.expand_path("..", __dir__),
+        app_root: ROOT,
         workspace_root: workspace,
         contract_store: contract_store
       )
@@ -124,8 +185,8 @@ class CliVerifyPlanTest < Minitest::Test
       config_rules = contract_store.rule_pack("cost").fetch("rules")
       plan_rules = contract_store.rule_pack("reversibility").fetch("rules")
 
-      config_message = config_verifier.send(:public_exposure_warning, manifest_for_warning).first.message
-      plan_message = plan_verifier.send(:validate_change, destructive_change).first.message
+      config_message = config_verifier.verify(manifest_for_warning).find { |finding| finding.code == "OPSD-COST-001" }.message
+      plan_message = plan_verifier.verify(plan(change(["delete"]))).first.message
 
       assert_includes config_message, config_rules.first["summary"]
       assert_includes plan_message, plan_rules.first["summary"]
@@ -134,82 +195,35 @@ class CliVerifyPlanTest < Minitest::Test
 
   private
 
-  def additive_plan
+  def plan(*changes)
+    { "format_version" => "1.0", "resource_changes" => changes }
+  end
+
+  def change(actions, type: "digitalocean_droplet", name: "primary", before: nil, after: nil)
     {
-      "format_version" => "1.0",
-      "resource_changes" => [
-        {
-          "address" => "digitalocean_droplet.primary",
-          "mode" => "managed",
-          "type" => "digitalocean_droplet",
-          "name" => "primary",
-          "change" => {
-            "actions" => ["create"],
-            "before" => nil,
-            "after" => {
-              "name" => "primary"
-            }
-          }
-        }
-      ]
+      "address" => "#{type}.#{name}", "type" => type, "name" => name, "mode" => "managed",
+      "change" => { "actions" => actions, "before" => before, "after" => after }
     }
   end
 
-  def destructive_plan
-    {
-      "format_version" => "1.0",
-      "resource_changes" => [
-        {
-          "address" => "digitalocean_database.db_main",
-          "mode" => "managed",
-          "type" => "digitalocean_database",
-          "name" => "db_main",
-          "change" => {
-            "actions" => ["delete"],
-            "before" => {
-              "name" => "db_main"
-            },
-            "after" => nil
-          }
-        }
-      ]
-    }
+  def assert_invalid_plan(data, message)
+    findings = @verifier.verify(data)
+    assert_equal 1, findings.size, data.inspect
+    finding = findings.first
+    assert finding.blocking?
+    assert_equal "OPSD-PLAN-INVALID", finding.code
+    assert_equal message, finding.message
+    assert_nil finding.address
   end
 
-  def mixed_plan
-    {
-      "format_version" => "1.0",
-      "resource_changes" => [
-        {
-          "address" => "digitalocean_droplet.primary",
-          "mode" => "managed",
-          "type" => "digitalocean_droplet",
-          "name" => "primary",
-          "change" => {
-            "actions" => ["create"],
-            "before" => nil,
-            "after" => {
-              "name" => "primary"
-            }
-          }
-        },
-        {
-          "address" => "digitalocean_database.db_main",
-          "mode" => "managed",
-          "type" => "digitalocean_database",
-          "name" => "db_main",
-          "change" => {
-            "actions" => ["delete", "create"],
-            "before" => {
-              "name" => "db_main"
-            },
-            "after" => {
-              "name" => "db_main"
-            }
-          }
-        }
-      ]
-    }
+  def verify_plan(data, status:)
+    Dir.mktmpdir("opsd-plan") do |workspace|
+      File.write(File.join(workspace, "plan.json"), JSON.generate(data))
+      env = { "RUBY_BIN" => RbConfig.ruby, "OPSD_APP_ROOT" => ROOT, "OPSD_WORKSPACE_ROOT" => workspace }
+      out, err, result = Open3.capture3(env, CLI, "verify", "plan", "plan.json", chdir: workspace)
+      assert_equal status, result.exitstatus, out + err
+      [out, err]
+    end
   end
 
   def manifest_for_warning
@@ -260,17 +274,5 @@ class CliVerifyPlanTest < Minitest::Test
         }
       }
     )
-  end
-
-  def destructive_change
-    {
-      "address" => "digitalocean_database.db_main",
-      "type" => "digitalocean_database",
-      "change" => {
-        "actions" => ["delete"],
-        "before" => {},
-        "after" => nil
-      }
-    }
   end
 end
