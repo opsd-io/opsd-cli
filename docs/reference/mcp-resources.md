@@ -67,7 +67,11 @@ profile. A listed provider means it is active in the contract, not that its
 modules have been installed. Blueprint reads do not synchronize modules.
 When a local blueprint directory is absent, cached catalogs prefer `main`,
 then the lexicographically greatest available release directory, matching
-unpinned CLI lookup. Provider metadata follows the same cache ordering.
+unpinned CLI lookup. When provider metadata discovery is enabled, a missing
+`modules/<provider>/opsd.yaml` uses that same cache order. If a file is
+unreadable or contains invalid YAML or a malformed catalog, correct the
+reported file before retrying. Manifest operations use only the
+[selected provider revision](../manifest.md#blueprint-lookup-and-defaults).
 
 Blueprint catalog lookups refresh module directories on each read, so a
 successful explicit `modules-sync` is visible within the same MCP session.
