@@ -90,7 +90,7 @@ jobs:
             exit 1
           fi
           echo "Private run: https://github.com/opsd-io/private-workflows/actions/runs/$run_id"
-          for attempt in {1..210}; do
+          for _ in {1..210}; do
             result="$(gh api "$actions/runs/$run_id" --jq 'if .status == "completed" then .conclusion else "pending" end')"
             case "$result" in
               success) exit 0 ;;
