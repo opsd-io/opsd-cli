@@ -199,6 +199,26 @@ class McpToolExecutionTest(unittest.IsolatedAsyncioTestCase):
             self.assertIn("exactly one cluster", result.content[0].text)
             self.assertEqual(original, workspace_snapshot(workspace))
 
+    async def test_scale_preserves_the_manifest_on_save_failure_and_retries_with_the_original_mode(self):
+        async with client_workspace() as (client, workspace):
+            manifest = workspace / "valid.yaml"
+            args = {"manifest_path": manifest.name, "resource_id": "primary", "replicas": 2, "confirmed": True}
+            before = workspace_snapshot(workspace)
+            manifest.chmod(0o444)
+            failure = self.assert_failure(await client.call_tool("scale-compute-group", args))
+            self.assertIn("Permission denied", failure["stderr"])
+            self.assertEqual(before, workspace_snapshot(workspace))
+            self.assertEqual(0o444, manifest.stat().st_mode & 0o777)
+
+            manifest.chmod(0o640)
+            expected = read_manifest(manifest)
+            group = expected["spec"]["compute_groups"][0]
+            group["replicas"] = group["config"]["node_count"] = 2
+            self.assert_success(await client.call_tool("scale-compute-group", args))
+            self.assertEqual(expected, read_manifest(manifest))
+            self.assertEqual(0o640, manifest.stat().st_mode & 0o777)
+            self.assertEqual(before.keys(), workspace_snapshot(workspace).keys())
+
     async def test_confirmed_mutations_have_only_the_requested_effect(self):
         async with client_workspace() as (client, workspace):
             manifest = workspace / "env $(touch injected); approved.yaml"

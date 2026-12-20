@@ -36,8 +36,8 @@ module OPSd
 
     # Resolve once per command. A workspace can contain both a synchronized
     # tree and several cached releases with different profiles and rules.
-    def load_with_modules(path)
-      data = read_manifest(path)
+    def load_with_modules(path, source: nil)
+      data = read_manifest(path, source)
       spec = data["spec"] if data.is_a?(Hash)
       provider = spec["provider"] if spec.is_a?(Hash)
       providers = @contract.active_provider_names
@@ -151,8 +151,8 @@ module OPSd
       [manifest, resolution]
     end
 
-    def read_manifest(path)
-      ManifestYaml.load_file(path)
+    def read_manifest(path, source)
+      source ? ManifestYaml.load(source, path) : ManifestYaml.load_file(path)
     rescue Errno::ENOENT
       raise "Manifest file not found: #{path}"
     rescue Psych::SyntaxError => e
