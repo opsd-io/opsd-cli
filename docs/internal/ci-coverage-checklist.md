@@ -9,10 +9,16 @@ path filters and job conditions.
 
 | Workflow | When it runs | What to check |
 | --- | --- | --- |
-| [MCP protocol](../../.github/workflows/opsd-mcp-protocol.yml) | Every pull request, push to main, manual run and reusable call | `protocol` runs the SDK and schema suite on Linux. `qualification` tests real tools and the extracted portable bundle on Linux and macOS. Linux runs the full Ruby suite with coverage and checks glibc. macOS runs the node label test separately. |
+| [MCP protocol](../../.github/workflows/opsd-mcp-protocol.yml) | Every pull request, manual run and reusable call. Release Please calls it on pushes to main. | `protocol` runs the SDK and schema suite on Linux. `qualification` tests real tools and the extracted portable bundle on Linux and macOS. Linux runs the full Ruby suite with coverage and checks glibc. macOS runs the node label test separately. |
 | [Public infrastructure plan](../../.github/workflows/opsd-public-plan.yml) | Every pull request, push to main and manual run | The shared workflow uses the compatibility matrix and integration suite. Check the generated render scenarios and both Terraform and OpenTofu plans. It does not apply the stack. |
 | [Published CLI Quickstart](../../.github/workflows/opsd-quickstart.yml) | Pull requests matching the listed paths and manual runs | `preview` runs `ruby scripts/ci/quickstart_smoke.rb --platform` against the published bundle. It checks installation, the worker change, the exit pack and platform validation. A change only to Development Setup uses the Ruby regression suite. |
 | [Workflow lint](../../.github/workflows/opsd-workflow-lint.yml) and [Conventional Commits](../../.github/workflows/opsd-conventional-commits.yml) | Both on pull requests, workflow lint also on main | Check Actions definitions, PR titles and every commit title. |
+
+For a push to `main`, open the **Release Please** run for the commit.
+Under `mcp-qualification`, expect one SDK/schema job and one complete workflow
+and bundle job each for Linux and macOS. A separate **MCP protocol** run
+for that same push would duplicate the checks. The release job requires
+all three to succeed. A failure or cancellation blocks it.
 
 The Linux coverage step runs [the coverage driver](../../scripts/ci/run_cli_coverage.rb),
 which calls [the Ruby suite](../../scripts/ci/run_unit_cli_tests.sh) for
