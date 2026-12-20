@@ -1439,8 +1439,8 @@ spec:
     stack: droplet-managed-postgres
     modules:
       repo: https://github.com/opsd-io/modules-digitalocean.git
-      version: v1.0.0
-      commit: abcdef1234567890abcdef1234567890abcdef12
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
 
   defaults:
     project: acme-platform

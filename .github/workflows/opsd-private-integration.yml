@@ -4,17 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       cli-ref:
-        description: CLI tag or commit to test.
+        description: CLI main, release tag or full commit SHA. Runs real DigitalOcean apply tests.
         required: true
-        default: v1.0.0
+        default: main
         type: string
       modules-ref:
-        description: DigitalOcean modules tag or commit to test.
+        description: DigitalOcean modules main, release tag or full commit SHA.
         required: true
-        default: v1.0.0
+        default: main
         type: string
       integration-tests-ref:
-        description: Integration test suite tag or commit to test.
+        description: Integration test suite main, release tag or full commit SHA.
         required: true
         default: main
         type: string
@@ -22,13 +22,81 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   integration:
-    uses: opsd-io/private-workflows/.github/workflows/opsd-private-integration.yml@main
-    with:
-      cli-ref: ${{ inputs.cli-ref }}
-      modules-ref: ${{ inputs.modules-ref }}
-      integration-tests-repository: opsd-io/integration-tests
-      integration-tests-ref: ${{ inputs.integration-tests-ref }}
-    secrets:
-      DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+    if: github.repository == 'opsd-io/opsd-cli' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Pin trusted revisions before dispatch
+        id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLI_REF: ${{ inputs.cli-ref }}
+          MODULES_REF: ${{ inputs.modules-ref }}
+          TESTS_REF: ${{ inputs.integration-tests-ref }}
+        run: |
+          set -euo pipefail
+          resolve() {
+            local key="$1" repo="repos/opsd-io/$2" ref="$3" sha
+            if [[ ! "$ref" =~ ^(main|v[0-9]+\.[0-9]+\.[0-9]+|[0-9a-f]{40})$ ]]; then
+              echo "::error::Expected main, a vX.Y.Z tag or a full commit SHA for $2."
+              exit 1
+            fi
+            sha="$(gh api "$repo/commits/$ref" --jq .sha)"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+            # A public repository can also resolve commits contributed by forks.
+            if [[ "$ref" != main && "$(gh api "$repo/compare/$sha...main" --jq .merge_base_commit.sha)" != "$sha" ]]; then
+              echo "::error::The selected revision of $2 is outside main history."
+              exit 1
+            fi
+            echo "$key=$sha" >> "$GITHUB_OUTPUT"
+            echo "$2 at $sha"
+          }
+          resolve cli opsd-cli "$CLI_REF"
+          resolve modules modules-digitalocean "$MODULES_REF"
+          resolve tests integration-tests "$TESTS_REF"
+
+      - name: Create private workflow token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.OPSD_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.OPSD_RELEASE_APP_PRIVATE_KEY }}
+          owner: opsd-io
+          repositories: private-workflows
+          permission-actions: write
+
+      - name: Dispatch full integration and wait for its result
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          CLI_SHA: ${{ steps.refs.outputs.cli }}
+          MODULES_SHA: ${{ steps.refs.outputs.modules }}
+          TESTS_SHA: ${{ steps.refs.outputs.tests }}
+        run: |
+          set -euo pipefail
+          actions=repos/opsd-io/private-workflows/actions
+          # Never retry this POST. Each dispatch can create billable resources.
+          run_id="$(gh api --method POST -H "X-GitHub-Api-Version: 2026-03-10" \
+            "$actions/workflows/opsd-full-integration.yml/dispatches" -f ref=main \
+            -f "inputs[cli-ref]=$CLI_SHA" -f "inputs[modules-ref]=$MODULES_SHA" \
+            -f "inputs[integration-tests-ref]=$TESTS_SHA" --jq .workflow_run_id)"
+          if [[ ! "$run_id" =~ ^[0-9]+$ ]]; then
+            echo "::error::Missing private run ID. Check private runs before retrying."
+            exit 1
+          fi
+          echo "Private run: https://github.com/opsd-io/private-workflows/actions/runs/$run_id"
+          for attempt in {1..210}; do
+            result="$(gh api "$actions/runs/$run_id" --jq 'if .status == "completed" then .conclusion else "pending" end')"
+            case "$result" in
+              success) exit 0 ;;
+              pending) sleep 15 ;;
+              *) echo "::error::Private integration ended with result $result."; exit 1 ;;
+            esac
+          done
+          echo "::error::Timed out waiting. Check private run $run_id before retrying."
+          exit 1

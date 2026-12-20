@@ -33,9 +33,9 @@ build the portable release archive and unpack it. The build requires Ruby
 `3.4.10` and a relocatable Ruby installation:
 
 ```bash
-scripts/release/build_portable_bundle.sh
-tar -xzf dist/opsd_1.0.0_linux_amd64.tar.gz
-./opsd_1.0.0_linux_amd64/bin/opsd version
+bundle="$(scripts/release/build_portable_bundle.sh)" &&
+  tar -xzf "$bundle" &&
+  "./$(basename "$bundle" .tar.gz)/bin/opsd" version
 ```
 
 That bundle includes its own Ruby runtime under `runtime/`, so you do not need
