@@ -60,6 +60,23 @@ adjacent lock, OPSd uses the synchronized lock at `OPSD_WORKSPACE_ROOT`.
 Standard renders of synchronized modules use the full commit in Git sources.
 Platform renders continue to reference the verified local trees.
 
+Manifest validation, config verification, edits and rendering use the same
+provider revision for profiles, add-ons and blueprint rules. A release lock
+selects its own checkout and verifies the commit, even if the cache also
+contains `main`. A synchronized lock selects the verified workspace tree.
+Missing metadata in the selected tree cannot be supplied by another release.
+
+Without a lock, a local provider with a blueprint directory still takes
+precedence. For offline cache lookup, an explicit provider ref such as
+`OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0` requires that revision. Only an
+unqualified cache lookup can select `main` or another available revision.
+
+If the locked release is missing offline, CLI and MCP report
+`Provider modules for digitalocean at v0.3.0 are unavailable` for that
+example. Restore the matching cache or run `opsd modules sync demo.yaml`
+with network access, replacing `demo.yaml` with the manifest path.
+Keep the existing lock to reuse its pins. Retry validation before rendering.
+
 For a pinned render, the provider, repository, version and full commit in the
 lock must match `spec.provider` and `spec.origin.modules`. When upgrading,
 verify the new provider release and update the manifest's module fields

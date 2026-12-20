@@ -31,50 +31,75 @@ module OPSd
     end
 
     def load_manifest(path)
-      data = ManifestYaml.load_file(path)
-      provider = data["spec"]["provider"] if data.is_a?(Hash) && data["spec"].is_a?(Hash)
+      load_with_modules(path).first
+    end
+
+    # Resolve once per command. A workspace can contain both a synchronized
+    # tree and several cached releases with different profiles and rules.
+    def load_with_modules(path)
+      data = read_manifest(path)
+      spec = data["spec"] if data.is_a?(Hash)
+      provider = spec["provider"] if spec.is_a?(Hash)
       providers = @contract.active_provider_names
-      profiles = profile_catalog(provider) if providers.include?(provider)
-      Manifest.new(data, source_path: path, profile_catalog: profiles, supported_providers: providers)
-    rescue Errno::ENOENT
-      raise "Manifest file not found: #{path}"
-    rescue Psych::SyntaxError => e
-      raise "YAML syntax error in #{path}: #{e.message}"
+      if providers.include?(provider)
+        origin = spec["origin"]
+        modules = origin["modules"] if origin.is_a?(Hash)
+        resolution = @catalog.resolve(provider, lockfile_path: lock_path(path), origin: modules)
+        profiles = provider_store(resolution).profile_catalog(provider)
+      end
+      manifest = Manifest.new(data, source_path: path, profile_catalog: profiles, supported_providers: providers)
+      [manifest, resolution]
     end
 
     def validate(manifest_path:, platform: false, offline: false)
       raise "The --offline option requires --platform." if offline && !platform
 
-      manifest = validated_manifest(manifest_path)
+      manifest, resolution = validated_manifest(manifest_path)
       if platform
         raise "Platform validation is supported for Kubernetes manifests only." unless manifest.family == "kubernetes"
 
         require_relative "platform_validator"
         verify_modules(manifest_path)
         path = lock_path(manifest_path)
-        resolution = @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"])
         PlatformValidator.new(workspace_root: @workspace, app_root: @app_root, env: @env, stdout: @output).validate(
           manifest:, manifest_path:, module_resolution: resolution, offline:,
           module_lock: render_lock(ModuleLock.read(path), @catalog.lock_data_for(resolution))
         )
       else
-        path = lock_path(manifest_path)
-        @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"]) if ModuleLock.synchronized?(path)
-        verify_destroy_protection!(manifest, manifest_path)
+        verify_destroy_protection!(manifest, resolution)
       end
       manifest
     end
 
-    def verify_destroy_protection!(manifest, manifest_path)
+    def provider_store(resolution)
+      ProviderCatalogStore.new(workspace_root: resolution.fetch(:workspace_root), allow_cached: false)
+    end
+
+    def template_store(resolution)
+      raise "No profile selected. Use `opsd config profile use <profile>` or set OPSD_PROFILE to a profile with a provider configured." unless @provider
+
+      if resolution && @provider != resolution.fetch(:provider)
+        raise "Selected profile provider #{@provider} does not match manifest provider #{resolution.fetch(:provider)}."
+      end
+
+      # Config verification also reports malformed manifests without a supported provider.
+      root = resolution ? resolution.fetch(:workspace_root) : @workspace
+      TemplateStore.new(app_root: @app_root, workspace_root: root, contract_store: @contract, allow_cached: false)
+    end
+
+    def validate_capabilities!(manifest, resolution)
+      ManifestCapabilitiesValidator.new(template_store: template_store(resolution), provider: manifest.provider).validate!(manifest)
+    end
+
+    def verify_destroy_protection!(manifest, resolution)
       protection = DestroyProtection.new(manifest)
       return if protection.requests.empty?
 
-      resolution = @catalog.resolve(manifest.provider, lockfile_path: lock_path(manifest_path))
       protection.verify!(resolution.fetch(:workspace_root), source: resolution)
     end
 
     def render(manifest_path:, output_dir:, include_platform: false)
-      manifest = validated_manifest(manifest_path)
+      manifest, resolution = validated_manifest(manifest_path)
       path = lock_path(manifest_path)
       if include_platform
         raise "The --include-platform option is supported for Kubernetes manifests only." unless manifest.family == "kubernetes"
@@ -84,7 +109,6 @@ module OPSd
         verify_modules(manifest_path)
       end
 
-      resolution = @catalog.resolve(manifest.provider, lockfile_path: path, origin: manifest.origin["modules"])
       generated = @catalog.lock_data_for(resolution)
       existing = ModuleLock.read(path)
       ModuleLock.provider_pin!(generated, provider: manifest.provider, origin: manifest.origin["modules"], allow_preview: true)
@@ -119,23 +143,20 @@ module OPSd
     end
 
     def validated_manifest(path)
-      manifest = load_manifest(path)
+      manifest, resolution = load_with_modules(path)
       manifest.validate!
-      raise "No profile selected. Use `opsd config profile use <profile>` or set OPSD_PROFILE to a profile with a provider configured." unless @provider
-
-      templates = TemplateStore.new(app_root: @app_root, workspace_root: @catalog.workspace_root_for(@provider), contract_store: @contract)
-      ManifestCapabilitiesValidator.new(template_store: templates, provider: @provider).validate!(manifest)
+      validate_capabilities!(manifest, resolution)
       warning = manifest.doks_count_warning
       @output.puts "Warning: #{warning}" if warning
-      manifest
+      [manifest, resolution]
     end
 
-    def profile_catalog(provider)
-      ProviderCatalogStore.new(workspace_root: @workspace).profile_catalog(provider)
-    rescue RuntimeError => e
-      raise unless e.message.start_with?("Provider metadata not found for #{provider}:")
-
-      ProviderCatalogStore.new(workspace_root: @catalog.workspace_root_for(@provider || provider)).profile_catalog(provider)
+    def read_manifest(path)
+      ManifestYaml.load_file(path)
+    rescue Errno::ENOENT
+      raise "Manifest file not found: #{path}"
+    rescue Psych::SyntaxError => e
+      raise "YAML syntax error in #{path}: #{e.message}"
     end
 
     def lock_path(path)

@@ -19,10 +19,11 @@ module OPSd
       "kubernetes" => "examples/kubernetes-environment.yaml"
     }.freeze
 
-    def initialize(app_root:, workspace_root:, contract_store: nil)
+    def initialize(app_root:, workspace_root:, contract_store: nil, allow_cached: true)
       @app_root = Pathname(app_root)
       @workspace_root = Pathname(workspace_root)
       @contract_store = contract_store
+      @allow_cached = allow_cached
     end
 
     def providers
@@ -87,10 +88,7 @@ module OPSd
       path = @workspace_root.join("modules", provider.to_s, "blueprints")
       return path if path.directory?
 
-      cached = cached_blueprint_root(provider)
-      return cached if cached
-
-      nil
+      cached_blueprint_root(provider) if @allow_cached
     end
 
     def render_family_template(family, overrides = {}, provider: DEFAULT_PROVIDER)
@@ -136,7 +134,7 @@ module OPSd
     end
 
     def cached_provider_roots
-      discover_cached_provider_roots
+      @allow_cached ? discover_cached_provider_roots : {}
     end
 
     def discover_provider_roots

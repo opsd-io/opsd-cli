@@ -26,13 +26,6 @@ module OPSd
         end
       end
 
-      def config_verifier
-        @config_verifier ||= ConfigVerifier.new(
-          contract_store: contract_store,
-          template_store: template_store
-        )
-      end
-
       def plan_verifier
         @plan_verifier ||= PlanVerifier.new(contract_store: contract_store)
       end
@@ -89,14 +82,15 @@ module OPSd
         return puts(verify_usage) if help_requested?(manifest_path)
         raise "Usage: opsd verify config <manifest.yaml>" if missing_path?(manifest_path) || !@argv.empty?
 
-        manifest = load_manifest(manifest_path)
-        findings = config_verifier.verify(manifest)
+        manifest, resolution = manifest_operations.load_with_modules(manifest_path)
+        verifier = ConfigVerifier.new(contract_store:, template_store: manifest_operations.template_store(resolution))
+        findings = verifier.verify(manifest)
 
         if findings.any?(&:blocking?)
           raise OPSd::ConfigVerifier::VerificationError.new(findings, manifest_path: manifest_path)
         end
 
-        manifest_operations.verify_destroy_protection!(manifest, manifest_path)
+        manifest_operations.verify_destroy_protection!(manifest, resolution)
         print_verification_success(manifest_path, manifest, findings)
       end
 

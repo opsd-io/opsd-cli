@@ -427,10 +427,6 @@ module OPSd
       )
     end
 
-    def capability_validator_for(provider)
-      ManifestCapabilitiesValidator.new(template_store: template_store, provider: provider)
-    end
-
     def config_store
       @config_store ||= ConfigStore.new(
         workspace_root: @workspace,
