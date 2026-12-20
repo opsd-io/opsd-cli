@@ -17,7 +17,10 @@ local checks. For the installed CLI and support options, see the following guide
 
 ## Local Setup
 
-Use the supported local Ruby version from `.ruby-version`.
+Use the supported local Ruby version from `.ruby-version`. Run
+`ruby scripts/ci/check_setup.rb unit` to check the base test environment.
+See [Check your environment](./docs/getting-started/development-setup.md#check-your-environment)
+for the MCP, platform and packaging checks and their exit codes.
 
 Run the primary test suite with:
 

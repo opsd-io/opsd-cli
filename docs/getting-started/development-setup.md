@@ -79,6 +79,42 @@ workspace as the catalog commands. An exported `OPSD_PROFILE` takes precedence
 over the saved profile. If the catalog download fails, check Git access to
 the [pinned provider release](https://github.com/opsd-io/modules-digitalocean/tree/v0.3.0).
 
+## Check your environment
+
+From the repository root, choose the check for the suite you plan to run.
+For example, before the integration tests with real tools, run
+
+```bash
+ruby scripts/ci/check_setup.rb platform
+```
+
+| Argument | Local requirements |
+| --- | --- |
+| `unit` (default) | MRI from `.ruby-version`, Git, Bash and Minitest. No Python, Ruby OpenSSL or infrastructure tools required. |
+| `mcp` | MRI, Git, Ruby JSON and YAML, uv and a locally available Python satisfying `test/mcp/pyproject.toml`. |
+| `platform` | MCP prerequisites, Ruby OpenSSL, and the Terraform, OpenTofu (`tofu`), Helm and kubeconform versions in `.tool-versions`. |
+| `package` | Platform prerequisites, tar and the native tools listed under [Build a local bundle](#build-a-local-bundle). |
+
+Exit code `0` means the selected checks passed, `1` means a prerequisite
+or repository setting failed, and `2` means invalid arguments. Use
+`ruby scripts/ci/check_setup.rb --help` for usage. The check runs local
+probes with offline Python discovery. It installs nothing and leaves host
+configuration unchanged. Registry connectivity, cloud access and successful
+relocation of a bundle require separate verification.
+
+The real-tools runner checks `platform` before starting the integration
+suite. The portable build checks `package` before replacing build output.
+Both stop on a failed check. The source MCP checks honor `RUBY_BIN` and
+the build honors `OPSD_RUBY_BIN`. A source MCP server receives a limited
+environment, so its Ruby must find its libraries without an interactive
+shell's `RUBYLIB`.
+
+If Ruby OpenSSL fails, check `ruby --disable-gems -ropenssl -e 'puts OpenSSL::OPENSSL_VERSION'`
+with the same interpreter. Restore its linked libraries or rebuild the
+selected Ruby with OpenSSL support. If Python discovery fails, make the
+required Python available to uv and retry. The checker disables automatic
+Python downloads.
+
 ## Choose local checks
 
 Run commands from the repository root. Start with the narrowest applicable
@@ -96,10 +132,8 @@ test. Run the Ruby suite or its coverage driver before submitting CLI changes.
 
 Use the versions in [`.tool-versions`](https://github.com/opsd-io/opsd-cli/blob/main/.tool-versions) to match CI.
 The [MCP workflow](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-mcp-protocol.yml) pins Python
-and uv. Before checks that fetch HTTPS schemas, run
-`ruby -ropenssl -e 'puts OpenSSL::OPENSSL_VERSION'`. If it fails to load,
-repair the selected Ruby's OpenSSL linkage before retrying. A passing Ruby
-unit run alone cannot verify that linkage.
+and uv for CI. Locally, uv must support offline interpreter discovery and
+the locked MCP project.
 
 See the [CI checklist](https://github.com/opsd-io/opsd-cli/blob/main/docs/internal/ci-coverage-checklist.md) for workflow
 triggers and [MCP qualification](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/mcp-server.md#protocol-qualification)
