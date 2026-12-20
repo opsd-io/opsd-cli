@@ -5,6 +5,7 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 APP_ROOT="$(CDPATH='' cd -- "${SCRIPT_DIR}/../.." && pwd)"
 OUTPUT_DIR="${OUTPUT_DIR:-${APP_ROOT}/dist}"
 RUBY_BIN="${OPSD_RUBY_BIN:-ruby}"
+sh "$APP_ROOT/scripts/ci/prepare_runner_python.sh" >&2
 # Check the build environment before replacing an existing bundle. Keep stdout
 # reserved for the archive path consumed by release scripts.
 "$RUBY_BIN" --disable-gems "$APP_ROOT/scripts/ci/check_setup.rb" package >&2

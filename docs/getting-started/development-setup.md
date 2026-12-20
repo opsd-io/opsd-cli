@@ -104,7 +104,12 @@ relocation of a bundle require separate verification.
 
 The real-tools runner checks `platform` before starting the integration
 suite. The portable build checks `package` before replacing build output.
-Both stop on a failed check. The source MCP checks honor `RUBY_BIN` and
+Both stop on a failed check. In GitHub Actions, a separate preparation
+step makes the Python version selected by setup-uv available in the
+runner's temporary directory before the offline check. Local runs skip
+this preparation.
+
+The source MCP checks honor `RUBY_BIN` and
 the build honors `OPSD_RUBY_BIN`. A source MCP server receives a limited
 environment, so its Ruby must find its libraries without an interactive
 shell's `RUBYLIB`.

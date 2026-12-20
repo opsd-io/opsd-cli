@@ -8,6 +8,7 @@ require "tmpdir"
 class SetupCheckTest < Minitest::Test
   SOURCE = File.expand_path("..", __dir__)
   CHECK = "scripts/ci/check_setup.rb"
+  PREPARE = "scripts/ci/prepare_runner_python.sh"
   RUNNER = "scripts/ci/run_mcp_real_tools_tests.sh"
   BUILDER = "scripts/release/build_portable_bundle.sh"
   MARKER = "synthetic-sensitive-value"
@@ -16,7 +17,7 @@ class SetupCheckTest < Minitest::Test
     @root = Dir.mktmpdir("opsd setup ")
     @bin = File.join(@root, "bin")
     %w[bin home scripts/ci scripts/release test/mcp].each { |dir| FileUtils.mkdir_p(File.join(@root, dir)) }
-    [CHECK, RUNNER, BUILDER, ".ruby-version"].each { |file| FileUtils.cp(File.join(SOURCE, file), File.join(@root, file)) }
+    [CHECK, PREPARE, RUNNER, BUILDER, ".ruby-version"].each { |file| FileUtils.cp(File.join(SOURCE, file), File.join(@root, file)) }
     write("test/mcp/pyproject.toml", "requires-python = \">=3.10,<3.11\"\n")
     write(".tool-versions", "opentofu 2.0.0\nterraform 1.0.0\nhelm 3.0.0\nkubeconform 0.6.1\n")
     tool("fixture-ruby", %("#{RbConfig.ruby}" -I"#{@root}" "$@"))
@@ -24,6 +25,7 @@ class SetupCheckTest < Minitest::Test
     @env = { "HOME" => File.join(@root, "home"), "PATH" => @bin, "SECRET" => MARKER,
              "RUBY_BIN" => interpreter, "OPSD_RUBY_BIN" => interpreter }
     File.symlink("/bin/bash", File.join(@bin, "bash"))
+    File.symlink("/bin/sh", File.join(@bin, "sh"))
     File.symlink("/usr/bin/dirname", File.join(@bin, "dirname"))
     tool("git", 'echo "git version 2.0.0"')
     write("openssl.rb", 'module OpenSSL; OPENSSL_VERSION = "fixture"; end')
@@ -40,6 +42,17 @@ class SetupCheckTest < Minitest::Test
     refute_match(/OpenSSL|uv|Python|terraform|helm|tofu|kubeconform/, output)
     File.unlink(File.join(@bin, "git"))
     assert_includes check_setup("unit", status: 1), "Install Git"
+  end
+
+  def test_only_actions_prepares_python_and_only_in_runner_temp
+    tool("uv", 'echo "$*"')
+    @env.merge!("RUNNER_TEMP" => @root, "UV_PYTHON_INSTALL_DIR" => File.join(@root, "managed"), "UV_PYTHON" => "3.11.12")
+    command = ["/bin/sh", File.join(@root, PREPARE)]
+    assert_empty run_process(*command).first
+    @env["GITHUB_ACTIONS"] = "true"
+    assert_equal "python install --no-bin 3.11.12", run_process(*command).first.strip
+    @env["UV_PYTHON_INSTALL_DIR"] = "/outside-runner"
+    assert_empty run_process(*command).first
   end
 
   def test_mcp_uses_uv_offline_and_the_project_python_range
