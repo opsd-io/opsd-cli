@@ -122,7 +122,7 @@ before continuing. Blocking findings return exit 1.
 | Command | Input and expected result |
 | --- | --- |
 | `opsd verify config demo.yaml` | Read [manifest YAML](../manifest.md) and report configuration findings, including policy warnings that can remain after validation. |
-| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Review the change counts and any blocking actions, such as deletion or replacement. Keep both files private. See [Review the exact plan](../getting-started/review-changes.md#review-and-apply-the-exact-plan). |
+| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Deletions and replacements block verification. Each `update` must include both `before` and `after` as JSON objects or verification fails with `OPSD-PLAN-INVALID`. Keep both files private. See [Review the exact plan](../getting-started/review-changes.md#review-and-apply-the-exact-plan). |
 | `opsd verify lifecycle snapshot.json` | Check a JSON object with `provider`, `provider_version`, `tofu_version` and `policy_version` against the [lifecycle contract](../contract.yaml). Review each component's compatibility and any suggested upgrade. |
 
 #### Check the versions you actually use

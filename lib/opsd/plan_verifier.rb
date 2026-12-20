@@ -129,7 +129,9 @@ module OPSd
     def validate_update(change, address)
       before = change.dig("change", "before")
       after = change.dig("change", "after")
-      return [] unless before.is_a?(Hash) && after.is_a?(Hash)
+      unless before.is_a?(Hash) && after.is_a?(Hash)
+        return [finding("blocking", "OPSD-PLAN-INVALID", "An update requires JSON objects for both before and after", address: address)]
+      end
 
       findings = []
 
