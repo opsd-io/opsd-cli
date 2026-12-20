@@ -90,6 +90,15 @@ Real DigitalOcean apply tests run separately through the private workflow.
 They are used for a release candidate or changes that affect the lifecycle;
 never put cloud credentials in this repository or in a public workflow.
 
+To run **Private infrastructure integration tests** manually, select the
+`main` branch in Actions. This creates billable resources. The CLI, DigitalOcean
+modules and integration suite each default to `main`. You can also select a
+`vX.Y.Z` release tag or a full commit SHA from the respective main history.
+The workflow pins all three commits, then uses the release GitHub App to
+start `opsd-full-integration.yml` in `opsd-io/private-workflows`. The cloud
+token stays there. If the public job stops waiting, check the private run
+before starting another one. Cancelling the caller does not cancel the run.
+
 ## Good Changes
 
 Prefer changes that are:

@@ -45,7 +45,7 @@ or packaging validation scripts before tagging.
 
 Create a release tag in the form `vX.Y.Z`.
 
-For `1.0.0`, the tag should be `v1.0.0`.
+For example, the tag for CLI `0.4.1` is `v0.4.1`.
 
 Use the tag on the commit that contains the final release docs and changelog
 updates.
