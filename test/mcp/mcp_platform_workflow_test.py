@@ -117,6 +117,39 @@ class McpPlatformWorkflowTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.is_error, result.content)
         self.assertEqual(0, result.structured_content["exitCode"])
 
+    async def test_offline_validation_uses_the_locked_catalog_in_a_shared_cache(self):
+        with tempfile.TemporaryDirectory(prefix="opsd MCP pinned catalog ") as directory:
+            workspace = Path(directory)
+            write_workspace(workspace)
+            manifest = workspace / "valid.yaml"
+            data = read_manifest(manifest)
+            pin = data["spec"]["origin"]["modules"]
+            cache = workspace / ".opsd/cache/releases/digitalocean"
+            release = cache / pin["version"] / "modules/digitalocean"
+            release.parent.mkdir(parents=True)
+            (workspace / "modules/digitalocean").rename(release)
+            main = cache / "main/modules/digitalocean"
+            shutil.copytree(release, main)
+            (main / "opsd.yaml").write_text(json.dumps({
+                "profiles": {"compute": {"kubernetes": ["main-only"]}},
+            }))
+            pin["commit"] = commit_repo(release)
+            manifest.write_text(json.dumps(data))
+            (workspace / "opsd.lock.yaml").write_text(json.dumps({
+                "provider_modules": {"provider": "digitalocean", **pin},
+            }))
+
+            async with workspace_client(workspace, workspace) as client:
+                args = {"manifest_path": manifest.name}
+                self.assert_success(await client.call_tool("validate-manifest", args))
+                shutil.rmtree(release)
+                before = workspace_snapshot(workspace)
+                result = await client.call_tool("validate-manifest", args)
+                self.assertTrue(result.is_error)
+                self.assertIn(pin["version"], result.structured_content["stderr"])
+                self.assertIn("opsd modules sync", result.structured_content["stderr"])
+                self.assertEqual(before, workspace_snapshot(workspace))
+
     async def test_explicit_sync_platform_render_and_offline_failure_preserve_pins(self):
         async with platform_workspace() as (client, workspace, root, provider_commit, kube_commit):
             original = workspace_snapshot(workspace)

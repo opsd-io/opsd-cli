@@ -178,17 +178,17 @@ module OPSd
           detail = entry["role"]
         end
 
-        edit_manifest(path, "Added #{resource_label(target)}: #{entry['id']} (#{detail})") do |editor, provider|
-          ensure_provider_addon_supported!(provider, section_key: ManifestEditor::SECTIONS.fetch(target), value: addon) if addon
+        edit_manifest(path, "Added #{resource_label(target)}: #{entry['id']} (#{detail})") do |editor, resolution|
+          ensure_provider_addon_supported!(resolution, section_key: ManifestEditor::SECTIONS.fetch(target), value: addon) if addon
           editor.add(target, entry)
         end
       end
 
       def edit_manifest(path, summary)
-        manifest = load_manifest(path)
+        manifest, resolution = manifest_operations.load_with_modules(path)
         manifest.validate!
-        yield ManifestEditor.new(manifest), manifest.provider
-        capability_validator_for(manifest.provider).validate!(manifest)
+        yield ManifestEditor.new(manifest), resolution
+        manifest_operations.validate_capabilities!(manifest, resolution)
         manifest.validate!
         File.write(path, YAML.dump(manifest.data))
 
@@ -200,8 +200,9 @@ module OPSd
         puts "  opsd render manifest #{path} --output <directory>"
       end
 
-      def ensure_provider_addon_supported!(provider, section_key:, value:)
-        supported_values = Array(provider_catalog_store.addons_catalog(provider)[section_key])
+      def ensure_provider_addon_supported!(resolution, section_key:, value:)
+        provider = resolution.fetch(:provider)
+        supported_values = Array(manifest_operations.provider_store(resolution).addons_catalog(provider)[section_key])
         return if supported_values.include?(value)
 
         supported_display = supported_values.empty? ? "none" : supported_values.join(', ')

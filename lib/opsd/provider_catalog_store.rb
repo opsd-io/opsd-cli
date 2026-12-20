@@ -5,8 +5,9 @@ require "yaml"
 
 module OPSd
   class ProviderCatalogStore
-    def initialize(workspace_root:)
+    def initialize(workspace_root:, allow_cached: true)
       @workspace_root = Pathname(workspace_root)
+      @allow_cached = allow_cached
     end
 
     def profile_catalog(provider)
@@ -29,7 +30,7 @@ module OPSd
 
     def provider_metadata(provider)
       metadata_path = provider_metadata_path(provider)
-      raise "Provider metadata not found for #{provider}: #{metadata_path}" if metadata_path.nil?
+      raise "Provider metadata not found for #{provider}: #{metadata_path}" unless metadata_path.file?
 
       data = YAML.load_file(metadata_path)
       return data if data.is_a?(Hash)
@@ -40,14 +41,10 @@ module OPSd
     end
 
     def provider_metadata_path(provider)
-      metadata_path_for(provider) || cached_metadata_path_for(provider)
-    end
-
-    def metadata_path_for(provider)
       path = @workspace_root.join("modules", provider.to_s, "opsd.yaml")
-      return path if path.file?
+      return path if path.file? || !@allow_cached
 
-      nil
+      cached_metadata_path_for(provider) || path
     end
 
     def cached_metadata_path_for(provider)

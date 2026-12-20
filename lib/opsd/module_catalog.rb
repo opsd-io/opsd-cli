@@ -72,7 +72,7 @@ module OPSd
 
       requested_ref = repo_ref_for(provider)
       if offline?
-        return resolve_cached_release(provider, requested_ref: requested_ref) || raise(missing_modules_message(provider))
+        return resolve_cached_release(provider, requested_ref: requested_ref) || raise(missing_modules_message(provider, requested_ref))
       end
 
       repo_url = repo_url_for(provider)
@@ -138,8 +138,9 @@ module OPSd
       @env["OPSD_MODULES_OFFLINE"] == "1"
     end
 
-    def missing_modules_message(provider)
-      "Provider modules for #{provider} are unavailable in #{@workspace_root}. " \
+    def missing_modules_message(provider, version = nil)
+      target = version.to_s.empty? ? provider : "#{provider} at #{version}"
+      "Provider modules for #{target} are unavailable in #{@workspace_root}. " \
         "Automatic downloads are disabled; prepare this workspace with `opsd modules sync <manifest.yaml>` first."
     end
 
@@ -228,7 +229,7 @@ module OPSd
       repo_root = workspace_root.join("modules", provider)
 
       if offline? && !repo_root.directory?
-        raise missing_modules_message(provider)
+        raise missing_modules_message(provider, version)
       end
       sync_remote_release!(provider, repo_url, version, repo_root)
       commit = try_git(repo_root, "rev-parse", "HEAD").to_s.strip
@@ -351,7 +352,10 @@ module OPSd
       versions = cached_release_versions(provider)
       return nil if versions.empty?
 
-      return requested_ref if !requested_ref.nil? && !requested_ref.empty? && versions.include?(requested_ref)
+      # Only unpinned discovery may choose a different cached release.
+      unless requested_ref.to_s.empty?
+        return versions.include?(sanitize_ref(requested_ref)) ? requested_ref : nil
+      end
       return "main" if versions.include?("main")
 
       versions.sort.last
