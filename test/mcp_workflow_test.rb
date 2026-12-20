@@ -16,6 +16,7 @@ class McpWorkflowTest < Minitest::Test
     jobs = RELEASE.fetch("jobs")
     callers = jobs.select { |_, job| job["uses"] == "./.github/workflows/opsd-mcp-protocol.yml" }
     assert_equal ["mcp-qualification"], callers.keys
+    assert_equal true, jobs.dig("release", "with", "update-cli-coverage")
     assert_includes Array(jobs.dig("release", "needs")), "mcp-qualification"
     # Preserve the default success condition, including cancellation handling.
     assert_nil jobs.dig("release", "if")

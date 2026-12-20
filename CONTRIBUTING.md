@@ -32,6 +32,8 @@ Run the primary test suite with:
 sh scripts/ci/run_unit_cli_tests.sh
 ```
 
+## CLI unit coverage
+
 For the same suite with coverage, run `ruby scripts/ci/run_cli_coverage.rb`
 using the exact MRI version in `.ruby-version`. The MCP protocol workflow
 publishes the per-file table in the job summary and keeps the two reports
@@ -46,6 +48,22 @@ Keep application requires inside the launchers' Ruby code so the `RUBYOPT`
 probe runs before application loading. Processes killed before normal shutdown
 cannot report their counters. Separate SDK, packaging, real-tool and cloud
 runs do not contribute to these numbers.
+
+The README records a release snapshot. When Release Please prepares a
+version PR, the version commit also updates the marked coverage block
+from the Linux qualification for that same push to `main`. Both badges
+link to the measured run attempt. Check its Linux job summary and compare
+the two totals, UTC date and source commit with the README. The source link
+remains available after the artifact expires. To reproduce the figures,
+check out that commit and run the coverage driver with the pinned tools.
+
+The results describe the tested `main` revision used for the candidate.
+Ordinary PRs cannot publish coverage. A failed suite, missing report or
+mismatched source stops the update. If only a failed job was retried and
+the report belongs to a previous attempt, rerun the complete workflow
+on current `main`. Keep the `cli-coverage` markers when editing the README.
+
+## Additional checks
 
 The synchronized initialization regression uses local Git archives by default.
 To run it against the full public release, set `OPSD_TEST_MODULE_GIT` to a

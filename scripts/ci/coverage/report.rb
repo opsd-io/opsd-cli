@@ -49,11 +49,15 @@ module CliCoverage
     end
   end
 
+  def percentage(counts)
+    format("%.1f", 100.0 * counts.fetch("covered") / counts.fetch("total"))
+  end
+
   def metric(counts)
     covered, total = counts.values_at("covered", "total")
     return "n/a" if total.zero?
 
-    format("%.1f%% (%d/%d)", 100.0 * covered / total, covered, total)
+    "#{percentage(counts)}% (#{covered}/#{total})"
   end
 
   def markdown(report)
