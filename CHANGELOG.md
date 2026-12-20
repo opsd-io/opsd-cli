@@ -14,6 +14,24 @@
 
 - None yet.
 
+## [0.5.0](https://github.com/opsd-io/opsd-cli/compare/v0.4.1...v0.5.0) (2026-12-20)
+
+
+### Features
+
+* **ci:** check the local toolchain before integration tests and packaging ([#349](https://github.com/opsd-io/opsd-cli/issues/349)) ([2992fa4](https://github.com/opsd-io/opsd-cli/commit/2992fa4cf9e7d681afed4c3d46d17597046b1442))
+
+
+### Bug Fixes
+
+* **ci:** pin manual integration runs to valid revisions ([#347](https://github.com/opsd-io/opsd-cli/issues/347)) ([2d26f64](https://github.com/opsd-io/opsd-cli/commit/2d26f648df3686babb4e01e4198253662df97647))
+* **ci:** run MCP qualification once per push to main ([#350](https://github.com/opsd-io/opsd-cli/issues/350)) ([8189ce0](https://github.com/opsd-io/opsd-cli/commit/8189ce0a9cd52bd3c2ad89c74ebfdc45af0e59cb))
+* **cli:** distinguish missing provider metadata from invalid catalogs ([#343](https://github.com/opsd-io/opsd-cli/issues/343)) ([8a37285](https://github.com/opsd-io/opsd-cli/commit/8a37285974dd4bdd8a14b5aea29a00de2e81eea3)), closes [#332](https://github.com/opsd-io/opsd-cli/issues/332)
+* **cli:** keep cloud tokens out of profile setup ([#346](https://github.com/opsd-io/opsd-cli/issues/346)) ([d4135a0](https://github.com/opsd-io/opsd-cli/commit/d4135a0a14c6b89e0a5854b5c2c9aa24f6a2fc3e))
+* **cli:** reject incomplete updates in plan verification ([#355](https://github.com/opsd-io/opsd-cli/issues/355)) ([44035af](https://github.com/opsd-io/opsd-cli/commit/44035af4bff7331ebe2f11f9a1f8e571c0f1cec2))
+* **cli:** save manifest edits atomically ([#342](https://github.com/opsd-io/opsd-cli/issues/342)) ([84dc176](https://github.com/opsd-io/opsd-cli/commit/84dc176e0cc26a315440ea06cbc760823df07d84)), closes [#331](https://github.com/opsd-io/opsd-cli/issues/331)
+* **cli:** use the pinned provider catalog for manifest operations ([#340](https://github.com/opsd-io/opsd-cli/issues/340)) ([82f76a7](https://github.com/opsd-io/opsd-cli/commit/82f76a768f203e68ae4244af17f6bad472b614e0)), closes [#330](https://github.com/opsd-io/opsd-cli/issues/330)
+
 ## [0.4.1](https://github.com/opsd-io/opsd-cli/compare/v0.4.0...v0.4.1) (2026-12-19)
 
 
