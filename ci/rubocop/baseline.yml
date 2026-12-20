@@ -1,0 +1,85 @@
+# Reviewed against e5ed9d2. A method can keep its current score while it is
+# being split up. No whole file or common method name is exempt.
+complexity:
+  lib/opsd/blueprint_manifest.rb#manifest_dns_zone: 13
+  lib/opsd/blueprint_wizard.rb#prompt_integer_field: 12
+  lib/opsd/cli.rb#run: 26
+  lib/opsd/cli.rb#run_diff: 11
+  lib/opsd/cli.rb#run_help: 25
+  lib/opsd/cli.rb#run_validate: 12
+  lib/opsd/cli/blueprints.rb#print_blueprint_details: 19
+  lib/opsd/cli/blueprints.rb#summarize_variant_optional_addons: 14
+  lib/opsd/cli/mutations.rb#add_arguments: 16
+  lib/opsd/cli/mutations.rb#add_resource: 21
+  lib/opsd/cli/mutations.rb#run_mutation: 14
+  lib/opsd/commands.rb#argv: 12
+  lib/opsd/config_store.rb#values: 13
+  lib/opsd/config_verifier.rb#control_plane_firewall_warnings: 11
+  lib/opsd/config_verifier.rb#public_exposure?: 12
+  lib/opsd/config_verifier.rb#validate_contract_manifest: 12
+  lib/opsd/contract_store.rb#validate_contract: 24
+  lib/opsd/destroy_protection.rb#verify!: 18
+  lib/opsd/doks_capabilities.rb#validate!: 16
+  lib/opsd/exit_pack_exporter.rb#pinned_module_source: 11
+  lib/opsd/kubernetes_bootstrap.rb#build_gitops_repository_secret: 20
+  lib/opsd/kubernetes_layer_renderer.rb#helm_source: 11
+  lib/opsd/kubernetes_layer_renderer.rb#layer_readme: 12
+  lib/opsd/kubernetes_module.rb#validate_source: 13
+  lib/opsd/kubernetes_module.rb#validate_spec: 23
+  lib/opsd/kubernetes_module_values.rb#validate_rule!: 15
+  lib/opsd/managed_output.rb#read_index: 21
+  lib/opsd/manifest.rb#gitops_repository_url?: 12
+  lib/opsd/manifest.rb#validate_v2_compute_like: 17
+  lib/opsd/manifest.rb#validate_v2_gitops_delivery: 16
+  lib/opsd/manifest.rb#validate_v2_manifest: 15
+  lib/opsd/manifest.rb#validate_v2_references: 19
+  lib/opsd/manifest/layer_validation.rb#validate_gateway_network: 22
+  lib/opsd/manifest/layer_validation.rb#validate_v2_bastion_component: 15
+  lib/opsd/manifest/layer_validation.rb#validate_v2_bastion_keys: 11
+  lib/opsd/manifest/layer_validation.rb#validate_v2_component: 22
+  lib/opsd/manifest/layer_validation.rb#validate_v2_external_dns_component: 23
+  lib/opsd/manifest/layer_validation.rb#validate_v2_gateway_api_component: 36
+  lib/opsd/manifest/layer_validation.rb#validate_v2_layers: 17
+  lib/opsd/manifest/network_validation.rb#validate_v2_dns_records: 15
+  lib/opsd/manifest/network_validation.rb#validate_v2_load_balancer_tls: 20
+  lib/opsd/manifest/structure.rb#check: 43
+  lib/opsd/manifest/structure.rb#check_object: 11
+  lib/opsd/manifest_capabilities_validator.rb#validate_compute_group_scaling: 15
+  lib/opsd/manifest_capabilities_validator.rb#validate_section_entries: 15
+  lib/opsd/manifest_editor.rb#remove: 12
+  lib/opsd/mcp_server.rb#handle_message: 16
+  lib/opsd/mcp_server.rb#validate_arguments: 16
+  lib/opsd/module_catalog.rb#resolve: 20
+  lib/opsd/module_catalog.rb#resolve_local_workspace: 16
+  lib/opsd/module_lock.rb#path_for: 11
+  lib/opsd/module_lock.rb#provider_pin!: 20
+  lib/opsd/module_sources.rb#transform: 14
+  lib/opsd/platform_renderer.rb#validate_grafana_access!: 21
+  lib/opsd/platform_validator.rb#ensure_schemas: 19
+  lib/opsd/shell_completion.rb#file_fish_lines: 11
+  lib/opsd/template_store.rb#load_product_blueprint: 14
+
+# Each entry allows one occurrence of the given cop on that source line.
+# Bootstrap uses captured stdout in error messages and normalizes blank
+# credentials. Changing those expressions needs separate behavior review.
+lint:
+- - lib/opsd/kubernetes_bootstrap.rb
+  - Lint/UnderscorePrefixedVariableName
+  - _stdout, stderr, status = capture("git", "clone", "--no-checkout", "--depth", "1", repository, destination)
+- - lib/opsd/kubernetes_bootstrap.rb
+  - Lint/UnderscorePrefixedVariableName
+  - _stdout, stderr, status = capture(
+- - lib/opsd/kubernetes_bootstrap.rb
+  - Lint/SafeNavigationWithEmpty
+  - username = nil if username&.empty?
+- - lib/opsd/kubernetes_bootstrap.rb
+  - Lint/SafeNavigationWithEmpty
+  - password = nil if password&.empty?
+# The MCP CLI calls its zero-argument pretty printer directly.
+- - lib/opsd/mcp_config.rb
+  - Lint/ToJSON
+  - def to_json
+# The repeated private marker is redundant but harmless.
+- - lib/opsd/mcp_tool_catalog.rb
+  - Lint/UselessAccessModifier
+  - private

@@ -1,0 +1,12 @@
+AllCops:
+  TargetRubyVersion: 3.4
+  DisabledByDefault: true
+  NewCops: disable
+  SuggestExtensions: false
+
+Lint:
+  Enabled: true
+
+Metrics/CyclomaticComplexity:
+  Enabled: true
+  Max: 10

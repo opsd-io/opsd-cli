@@ -6,3 +6,7 @@
 tmp
 tmp-*.environment.yaml
 *.log
+.tmp/
+.rubocop.yml
+ci/rubocop/
+scripts/ci/run_rubocop.sh

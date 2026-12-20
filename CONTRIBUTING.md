@@ -22,6 +22,10 @@ Use the supported local Ruby version from `.ruby-version`. Run
 See [Check your environment](./docs/getting-started/development-setup.md#check-your-environment)
 for the MCP, platform and packaging checks and their exit codes.
 
+For changes under `lib/`, run `sh scripts/ci/run_rubocop.sh`. See
+[Ruby lint](./docs/getting-started/development-setup.md#check-ruby-code-with-rubocop)
+for prerequisites, the reviewed baseline and the CI examples.
+
 Run the primary test suite with:
 
 ```bash

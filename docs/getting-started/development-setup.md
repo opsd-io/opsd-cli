@@ -129,6 +129,7 @@ test. Run the Ruby suite or its coverage driver before submitting CLI changes.
 | --- | --- | --- |
 | This guide | `ruby -Ilib:test test/synchronized_init_test.rb -n /development_setup/` | Bash, Git and Ruby. Uses a local tagged fixture and an empty temporary home. |
 | Ruby suite | `sh scripts/ci/run_unit_cli_tests.sh` | Ruby with Minitest, Bash, Git and standard Unix utilities. Some tests skip if Terraform, OpenTofu or kubeconform is absent. |
+| [Ruby lint](#check-ruby-code-with-rubocop) | `sh scripts/ci/run_rubocop.sh` | Pinned MRI, Bundler 2.6.9, OpenSSL and build tools for native gems. The first run downloads locked gems from RubyGems. |
 | Ruby coverage | `ruby scripts/ci/run_cli_coverage.rb` | Same suite, exact MRI version. Read `.tmp/cli-coverage/summary.md` and `coverage.json`. |
 | MCP protocol | `sh scripts/ci/run_mcp_protocol_tests.sh` | Ruby, Git, Python 3.11 and uv. The first run may download locked SDK dependencies. |
 | MCP with real tools | `sh scripts/ci/run_mcp_real_tools_tests.sh` | MCP prerequisites, working Ruby OpenSSL, Terraform, OpenTofu, Helm, kubeconform and network access to repositories, registries and schemas. |
@@ -144,6 +145,44 @@ See the [CI checklist](https://github.com/opsd-io/opsd-cli/blob/main/docs/intern
 triggers and [MCP qualification](https://github.com/opsd-io/opsd-cli/blob/main/docs/reference/mcp-server.md#protocol-qualification)
 for the SDK and bundle checks. The [Quickstart workflow](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-quickstart.yml)
 runs the full published example on selected documentation and installer changes.
+
+## Check Ruby code with RuboCop
+
+From the repository root, run the same check as the
+[Ruby lint workflow](https://github.com/opsd-io/opsd-cli/blob/main/.github/workflows/opsd-ruby-lint.yml).
+
+```bash
+sh scripts/ci/run_rubocop.sh
+```
+
+Use the Ruby in `.ruby-version` and its bundled Bundler 2.6.9. The script
+installs RuboCop 1.93.0 and the dependencies locked in
+`ci/rubocop/Gemfile.lock` under `.tmp/rubocop/` in frozen mode. The normal
+CLI, Ruby tests and portable build run without this step. Keep lint gems
+out of the Ruby installation because packaging copies the Ruby prefix.
+
+`.rubocop.yml` enables `Lint` checks for common mistakes and limits cyclomatic
+complexity to 10 for new methods. The check covers `lib/**/*.rb`, including
+the CLI and MCP implementation. Tests and build scripts have separate
+responsibilities and are outside this first pass. Layout and style rules
+are off to keep formatting changes separate.
+
+A failure identifies the file, line, column and rule. Fix the reported code
+and rerun the command. For example, move unreachable code before a return
+or split a method with too many decision paths.
+
+`ci/rubocop/baseline.yml` records existing complexity limits by file and
+method. It also lists individual warnings by file, rule and source text.
+Each exception applies once, so moving a method within a file is safe and
+new findings in that file still fail. Lower a limit when the score improves.
+Remove the entry when the method meets the default limit or a warning is
+resolved. Review baseline changes alongside the code instead of regenerating
+exceptions for new violations.
+
+Run `sh scripts/ci/run_rubocop.sh --self-test` to exercise the baseline
+against temporary Ruby examples. When updating RuboCop, change the pin in
+`ci/rubocop/Gemfile`, update its lockfile with checksums and run both checks
+to verify diagnostics and review changes to the enabled rules.
 
 ## Find the code for a change
 

@@ -1,0 +1,29 @@
+name: Ruby lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rubocop:
+    name: RuboCop
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up repository Ruby
+        uses: ruby/setup-ruby@651ff0d62c5c79bed6d53ec518387aae20e72c1a # v1
+        with:
+          bundler: '2.6.9'
+
+      - name: Check CLI code against the reviewed baseline
+        run: sh scripts/ci/run_rubocop.sh
+
+      - name: Verify clean and failing lint examples
+        run: sh scripts/ci/run_rubocop.sh --self-test
