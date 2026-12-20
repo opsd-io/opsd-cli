@@ -252,8 +252,17 @@ Use `config profile` when you need a named local CLI profile.
 - `config profile show` prints one profile.
 - `config profile create` adds a new profile.
 - `config profile edit` changes an existing profile.
+- `config profile remove-token <profile>` removes a locally stored legacy token without revoking it at the provider.
 - `config profile use` saves the workspace selection.
 - `config profile current` prints the effective profile, provider and configured region.
+
+In this checkout, `create`, `edit` and `configure` ask only for a provider and
+region. Press Enter to accept each default. After saving, OPSd prints
+deployment instructions. Scripts can send two lines or keep the empty
+middle line used by older CI runners. OPSd rejects unlisted region input
+without printing it or saving the profile. Never pass a token to OPSd.
+See [Protect local profiles](../getting-started/setup.md#protect-local-profiles)
+for deployment and migration from CLI 0.4.1.
 
 A nonempty `OPSD_PROFILE` takes precedence over the saved selection. While it
 is set, both `use` and `current` show the effective and saved names separately.

@@ -49,9 +49,10 @@ export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
 For a checkout, activate Ruby `3.4.10` before these commands. The provider pin
 above matches the current contract; the latest published module release still
 generates obsolete layer names through `init blueprint`.
-Choose `digitalocean` when creating the profile and leave the token blank for
-this cloud-free check. For a cloud-free smoke check,
-copy the shipped example and explicitly prepare its dependencies:
+Choose `digitalocean` and accept the default region. On CLI 0.4.1, leave
+the API token blank. This checkout prints deployment instructions after saving.
+For a cloud-free smoke check, copy
+the shipped example and explicitly prepare its dependencies.
 
 ```bash
 cp "$OPSD_APP_ROOT/examples/kubernetes-environment.yaml" "$OPSD_WORKSPACE_ROOT/demo.yaml"

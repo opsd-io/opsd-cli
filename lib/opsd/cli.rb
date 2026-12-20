@@ -301,6 +301,9 @@ module OPSd
       puts "Check the rendered module versions in #{rendered.join('opsd.lock.yaml')}. You can stop here."
       puts
       puts "Deployment is separate. The first apply can create billable resources."
+      if resolution[:provider] == "digitalocean"
+        puts "For local and CI examples using TF_VAR_digitalocean_token, see #{rendered.join('README.md')}."
+      end
       puts "Use durable state and credentials, review costs and confirm the target cluster before installing Argo CD."
     end
 
@@ -560,6 +563,7 @@ module OPSd
               ["show", "Show profile details and status"],
               ["create", "Create a new profile"],
               ["edit", "Edit an existing profile"],
+              ["remove-token", "Remove a legacy token from the local profile"],
               ["use", "Select the current profile"],
               ["current", "Show the current profile"]
             ]
