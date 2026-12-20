@@ -24,9 +24,14 @@ all three to succeed. A failure or cancellation blocks it.
 The Linux coverage step runs [the coverage driver](../../scripts/ci/run_cli_coverage.rb),
 which calls [the Ruby suite](../../scripts/ci/run_unit_cli_tests.sh) for
 `test/*_test.rb`. The job summary and seven-day `cli-unit-coverage` artifact
-report line and branch coverage under `lib/`. See [Contributing](../../CONTRIBUTING.md#local-setup)
+report line and branch coverage under `lib/`. See [Contributing](../../CONTRIBUTING.md#cli-unit-coverage)
 for the denominator and subprocess handling. SDK, packaging and cloud runs
 are outside those numbers.
+
+When Release Please updates a version PR, check the README badges in
+the version commit against the Linux summary for the linked `main` run.
+Both percentages, the UTC date and the measured SHA should agree. Only
+merging the release PR changes the badges on the default branch.
 
 ## Regression checks by change
 

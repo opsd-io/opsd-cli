@@ -1,8 +1,11 @@
 # opsd-cli
 
+<!-- cli-coverage:start -->
 [![CLI lines covered 90.5%](https://img.shields.io/badge/CLI%20lines-90.5%25-007c70)](https://github.com/opsd-io/opsd-cli/actions/runs/50494895772)
 [![CLI branches covered 69.7%](https://img.shields.io/badge/CLI%20branches-69.7%25-306ca5)](https://github.com/opsd-io/opsd-cli/actions/runs/50494895772)
 [CLI unit tests · 2026-12-19](https://github.com/opsd-io/opsd-cli/actions/runs/50494895772)
+<!-- cli-coverage:end -->
+[Coverage methodology](./CONTRIBUTING.md#cli-unit-coverage)
 
 Generate a DigitalOcean Kubernetes project, review the infrastructure as code
 and hand the files to your team. You can try it without a cloud account,

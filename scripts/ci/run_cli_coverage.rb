@@ -2,7 +2,7 @@
 
 require "fileutils"
 require "tmpdir"
-require_relative "coverage/report"
+require_relative "coverage/release"
 
 root = File.realpath("../..", __dir__)
 version = File.read(File.join(root, ".ruby-version")).strip
@@ -33,6 +33,9 @@ Dir.mktmpdir("opsd-coverage") do |dir|
   summary = CliCoverage.summarize(files)
   report = { "ruby" => RUBY_VERSION, "suite" => "cli-unit", "passed" => passed,
              "processes" => snapshots.size, "files" => summary, "totals" => CliCoverage.totals(summary) }
+  if ENV["GITHUB_ACTIONS"] == "true"
+    report["source"] = CliCoverage::Release.source(ENV).merge("date" => Time.now.utc.strftime("%F"))
+  end
   File.write(File.join(output, "coverage.json"), JSON.pretty_generate(report) + "\n")
   File.write(File.join(output, "summary.md"), CliCoverage.markdown(report))
   report["totals"].each { |kind, counts| puts "#{kind}: #{CliCoverage.metric(counts)}" }
