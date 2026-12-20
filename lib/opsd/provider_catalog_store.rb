@@ -5,61 +5,72 @@ require "yaml"
 
 module OPSd
   class ProviderCatalogStore
+    class MissingMetadataError < RuntimeError; end
+
     def initialize(workspace_root:, allow_cached: true)
       @workspace_root = Pathname(workspace_root)
       @allow_cached = allow_cached
     end
 
     def profile_catalog(provider)
-      data = provider_metadata(provider)
-      profiles = data["profiles"]
-      return profiles if profiles.is_a?(Hash)
-
-      raise "Provider metadata for #{provider} does not define a valid profiles catalog in #{provider_metadata_path(provider)}"
+      catalog(provider, "profiles")
     end
 
     def addons_catalog(provider)
-      data = provider_metadata(provider)
-      addons = data["addons"]
-      return addons if addons.is_a?(Hash)
-
-      raise "Provider metadata for #{provider} does not define a valid addons catalog in #{provider_metadata_path(provider)}"
+      catalog(provider, "addons")
     end
 
     private
 
-    def provider_metadata(provider)
-      metadata_path = provider_metadata_path(provider)
-      raise "Provider metadata not found for #{provider}: #{metadata_path}" unless metadata_path.file?
+    def catalog(provider, section)
+      path = @workspace_root.join("modules", provider.to_s, "opsd.yaml")
+      read_catalog(path, provider, section)
+    rescue MissingMetadataError
+      # Manifest operations already selected a revision and must stay in that tree.
+      raise unless @allow_cached
 
-      data = YAML.load_file(metadata_path)
-      return data if data.is_a?(Hash)
+      cached = cached_metadata_path_for(provider)
+      raise unless cached
 
-      raise "Provider metadata for #{provider} is not a valid mapping: #{metadata_path}"
-    rescue Psych::SyntaxError
-      raise "Provider metadata for #{provider} contains invalid YAML: #{metadata_path}"
+      read_catalog(cached, provider, section)
     end
 
-    def provider_metadata_path(provider)
-      path = @workspace_root.join("modules", provider.to_s, "opsd.yaml")
-      return path if path.file? || !@allow_cached
+    def read_catalog(path, provider, section)
+      raise "Expected a regular file for provider metadata: #{path}" unless path.stat.file?
 
-      cached_metadata_path_for(provider) || path
+      data = YAML.load_file(path)
+      raise "Provider metadata for #{provider} is not a valid mapping: #{path}" unless data.is_a?(Hash)
+      return data[section] if data[section].is_a?(Hash)
+
+      raise "Provider metadata for #{provider} does not define a valid #{section} catalog in #{path}"
+    rescue Errno::ENOENT
+      raise MissingMetadataError, "Provider metadata not found for #{provider}: #{path}. Restore opsd.yaml for this revision."
+    rescue Psych::SyntaxError
+      raise "Provider metadata for #{provider} contains invalid YAML: #{path}"
     end
 
     def cached_metadata_path_for(provider)
-      releases_root = @workspace_root.join(".opsd", "cache", "releases", provider.to_s)
-      return nil unless releases_root.directory?
+      root = @workspace_root.join(".opsd", "cache", "releases", provider.to_s)
+      preferred = root.join("main", "modules", provider.to_s, "opsd.yaml")
+      return preferred if present?(preferred)
 
-      preferred = releases_root.join("main", "modules", provider.to_s, "opsd.yaml")
-      return preferred if preferred.file?
+      root.children.sort_by(&:basename).reverse_each do |release|
+        next if release.basename.to_s == "main" || !release.directory?
 
-      releases_root.children.select(&:directory?).sort_by(&:basename).reverse_each do |version_root|
-        path = version_root.join("modules", provider.to_s, "opsd.yaml")
-        return path if path.file?
+        path = release.join("modules", provider.to_s, "opsd.yaml")
+        return path if present?(path)
       end
-
       nil
+    rescue Errno::ENOENT
+      nil
+    end
+
+    # Pathname#file? also returns false for access errors and non-regular files.
+    def present?(path)
+      path.stat
+      true
+    rescue Errno::ENOENT
+      false
     end
   end
 end
