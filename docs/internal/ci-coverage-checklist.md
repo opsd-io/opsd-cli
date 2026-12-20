@@ -12,6 +12,7 @@ path filters and job conditions.
 | [MCP protocol](../../.github/workflows/opsd-mcp-protocol.yml) | Every pull request, manual run and reusable call. Release Please calls it on pushes to main. | `protocol` runs the SDK and schema suite on Linux. `qualification` tests real tools and the extracted portable bundle on Linux and macOS. Linux runs the full Ruby suite with coverage and checks glibc. macOS runs the node label test separately. |
 | [Public infrastructure plan](../../.github/workflows/opsd-public-plan.yml) | Every pull request, push to main and manual run | The shared workflow uses the compatibility matrix and integration suite. Check the generated render scenarios and both Terraform and OpenTofu plans. It does not apply the stack. |
 | [Published CLI Quickstart](../../.github/workflows/opsd-quickstart.yml) | Pull requests matching the listed paths and manual runs | `preview` runs `ruby scripts/ci/quickstart_smoke.rb --platform` against the published bundle. It checks installation, the worker change, the exit pack and platform validation. A change only to Development Setup uses the Ruby regression suite. |
+| [Publish CLI coverage](../../.github/workflows/opsd-cli-coverage.yml) | After a successful Release Please push run on main | Check [the source run and totals](../../CONTRIBUTING.md#cli-unit-coverage) on the separate `cli-coverage` branch. |
 | [Ruby lint](../../.github/workflows/opsd-ruby-lint.yml) | Every pull request and push to main | Run [RuboCop](../getting-started/development-setup.md#check-ruby-code-with-rubocop) against the reviewed baseline and verify the clean and failing examples. |
 | [Workflow lint](../../.github/workflows/opsd-workflow-lint.yml) and [Conventional Commits](../../.github/workflows/opsd-conventional-commits.yml) | Both on pull requests, workflow lint also on main | Check Actions definitions, PR titles and every commit title. |
 
@@ -24,7 +25,7 @@ all three to succeed. A failure or cancellation blocks it.
 The Linux coverage step runs [the coverage driver](../../scripts/ci/run_cli_coverage.rb),
 which calls [the Ruby suite](../../scripts/ci/run_unit_cli_tests.sh) for
 `test/*_test.rb`. The job summary and seven-day `cli-unit-coverage` artifact
-report line and branch coverage under `lib/`. See [Contributing](../../CONTRIBUTING.md#local-setup)
+report line and branch coverage under `lib/`. See [Contributing](../../CONTRIBUTING.md#cli-unit-coverage)
 for the denominator and subprocess handling. SDK, packaging and cloud runs
 are outside those numbers.
 

@@ -128,7 +128,7 @@ test. Run the Ruby suite or its coverage driver before submitting CLI changes.
 | Check | Command | Prerequisites and result |
 | --- | --- | --- |
 | This guide | `ruby -Ilib:test test/synchronized_init_test.rb -n /development_setup/` | Bash, Git and Ruby. Uses a local tagged fixture and an empty temporary home. |
-| Ruby suite | `sh scripts/ci/run_unit_cli_tests.sh` | Ruby with Minitest, Bash, Git and standard Unix utilities. Some tests skip if Terraform, OpenTofu or kubeconform is absent. |
+| Ruby suite | `sh scripts/ci/run_unit_cli_tests.sh` | Ruby with Minitest, Bash, Git, unzip and standard Unix utilities. Some tests skip if Terraform, OpenTofu or kubeconform is absent. |
 | [Ruby lint](#check-ruby-code-with-rubocop) | `sh scripts/ci/run_rubocop.sh` | Pinned MRI, Bundler 2.6.9, OpenSSL and build tools for native gems. The first run downloads locked gems from RubyGems. |
 | Ruby coverage | `ruby scripts/ci/run_cli_coverage.rb` | Same suite, exact MRI version. Read `.tmp/cli-coverage/summary.md` and `coverage.json`. |
 | MCP protocol | `sh scripts/ci/run_mcp_protocol_tests.sh` | Ruby, Git, Python 3.11 and uv. The first run may download locked SDK dependencies. |

@@ -32,6 +32,8 @@ Run the primary test suite with:
 sh scripts/ci/run_unit_cli_tests.sh
 ```
 
+## CLI unit coverage
+
 For the same suite with coverage, run `ruby scripts/ci/run_cli_coverage.rb`
 using the exact MRI version in `.ruby-version`. The MCP protocol workflow
 publishes the per-file table in the job summary and keeps the two reports
@@ -46,6 +48,33 @@ Keep application requires inside the launchers' Ruby code so the `RUBYOPT`
 probe runs before application loading. Processes killed before normal shutdown
 cannot report their counters. Separate SDK, packaging, real-tool and cloud
 runs do not contribute to these numbers.
+
+### Verify the README badges
+
+The [coverage publisher](.github/workflows/opsd-cli-coverage.yml) runs after
+a successful Release Please push workflow on `main`. It reads that run's
+Linux `cli-unit-coverage` artifact. It checks the source repository, commit,
+attempt window, archive digest and suite result, then recomputes both totals
+from the per-file counters. Percentages use the same formatter as the suite.
+
+Click the badge to open the [coverage history branch](https://github.com/opsd-io/opsd-cli/tree/cli-coverage).
+Match the displayed run ID and UTC report date with `report.json`. Follow
+the linked run attempt and compare both counts in the Linux qualification
+summary. After the artifact expires, the branch retains the counts, source
+commit and run attempt. To reproduce them, run `ruby scripts/ci/run_cli_coverage.rb`
+at that commit on Linux with the tools from `.tool-versions`. Compare
+`totals` in `.tmp/cli-coverage/coverage.json`.
+
+The publisher writes the SVG, source links and counters in one fast-forward
+commit on `cli-coverage`. It never pushes to `main`. PRs and failed runs
+are ineligible. A missing, expired or inconsistent artifact leaves the last
+snapshot intact. An older run or a repeat of the same attempt does nothing.
+If a cached image still shows a previous run ID, use the matching commit in
+[the report history](https://github.com/opsd-io/opsd-cli/commits/cli-coverage/).
+Run `ruby -Ilib:test test/coverage_publication_test.rb` with Git and unzip
+to exercise publication against a temporary local remote.
+
+## Additional checks
 
 The synchronized initialization regression uses local Git archives by default.
 To run it against the full public release, set `OPSD_TEST_MODULE_GIT` to a
