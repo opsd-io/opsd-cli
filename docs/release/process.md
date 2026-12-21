@@ -11,9 +11,9 @@ OPSd CLI releases are versioned with git tags in the form `vX.Y.Z`.
 
 Each release should publish:
 
-- a portable CLI bundle
+- Linux amd64 and macOS arm64 archives with a SHA-256 file for each
 - an `asdf` install path
-- a docs snapshot for the same tag
+- website documentation for the same tag
 
 ## What Gets Updated
 
@@ -28,13 +28,13 @@ Before tagging a release, update:
 Use this sequence for a normal versioned release:
 
 1. Confirm the release scope and target version.
-2. Update `lib/opsd/version.rb` to the new version.
-3. Update `CHANGELOG.md` with a short summary of what changed.
+2. Check the version in the Release Please PR against `lib/opsd/version.rb`.
+3. Review the matching release heading and changes in `CHANGELOG.md`.
 4. Run the unit suite and require the [website rehearsal](#website-release-checks) and module qualification.
-5. Create the git tag `vX.Y.Z` on the release commit.
-6. Let CI build and publish the release artifacts to the GitHub Release.
+5. After release approval, merge the release PR. Release Please creates the `vX.Y.Z` tag and GitHub Release.
+6. CI [qualifies the native bundles and the pair](#validation) before uploading any release assets.
 7. Verify the website publication job for the exact tag after the bundles are available.
-8. Let the post-release verification download the public assets, verify checksums, and run the asdf install smoke.
+8. Download the public assets, verify checksums and test installation with asdf.
 9. [Review the published developer journey](#review-the-published-developer-journey).
 10. Mirror any important release note on the website if public-facing messaging needs to stay aligned.
 
@@ -257,17 +257,43 @@ A passing automated run provides no evidence of unaided comprehension.
 
 ## Validation
 
-Release validation should confirm:
+Run `scripts/ci/qualify_candidate.rb` from the exact candidate checkout with
+Ruby from `.ruby-version`. Set `RELEASE_TAG` to the reviewed `vX.Y.Z` tag.
+Each native CI job places its archive and corresponding `.tar.gz.sha256`
+file in `dist/`. For a local build, follow the
+[packaging instructions](./packaging.md) and generate a checksum immediately
+after building. Set `PLATFORM` to `linux_amd64` or `darwin_arm64`.
 
-- `bin/opsd version`
-- portable bundle build
-- checksum generation
-- `asdf` install smoke
-- shell completion smoke
+```bash
+archive="opsd_${RELEASE_TAG#v}_${PLATFORM}.tar.gz"
+(cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+```
 
-The CI pipeline already covers these checks in the release jobs, so the main
-goal before tagging is to make sure the release commit is ready for those jobs
-to run cleanly.
+Keep the original checksum when checking a downloaded artifact. Run the
+same qualification command on each platform.
+
+```bash
+ruby scripts/ci/qualify_candidate.rb "$RELEASE_TAG" "$PLATFORM" dist
+```
+
+The check compares the exact tag with the source version, the changelog
+heading (including Release Please links), the archive name, `release.json`,
+the extracted launcher and the installation examples. It verifies the
+checksum and runs the Quickstart through diff and Exit Pack in a temporary
+workspace. The module tag and commit are checked separately from the CLI
+version. No cloud credentials are required.
+
+After both native checks pass on the same revision, collect the two archives
+and their checksum files in one `dist/` directory. The publishing job repeats
+the file and documentation checks without executing foreign binaries.
+
+```bash
+ruby scripts/ci/qualify_candidate.rb "$RELEASE_TAG" all dist
+```
+
+Missing or inconsistent artifacts block upload. The
+[published developer journey](#review-the-published-developer-journey)
+continues to use a downloadable release while the candidate is being built.
 
 ## After Release
 
@@ -275,18 +301,13 @@ After the tag is published:
 
 - confirm the GitHub Release exists and links to the release assets
 - confirm the assets download correctly
-- confirm the package registry URLs remain available independently of CI job artifacts
-- confirm the post-release verification job is successful
 - confirm `asdf install opsd <version>` works from the release bundle
 - confirm the website or release notes reference the same version
 
-The website can also consume the tagged docs snapshot asset directly so the
-published docs match the release tag rather than the default branch.
+Review the automatic website publication for the same tag.
 
 ## macOS runner contract
 
-The macOS bundle job requires the protected CI variable
-`OPSD_MACOS_RUBY_BIN`. It must point to a runner-managed Ruby `3.4.10` binary;
-the job verifies the exact version and rejects the macOS system Ruby. The
-runner image or provisioning procedure must keep this path stable and be
-documented alongside the runner configuration.
+GitHub-hosted runners use `ruby/setup-ruby` with `.ruby-version`. The shared
+workflow selects rbenv on self-hosted runners and exports `OPSD_RUBY_BIN`.
+The bundle build rejects the macOS system Ruby.

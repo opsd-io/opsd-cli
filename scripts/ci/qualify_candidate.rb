@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "quickstart_smoke"
+require_relative "../../lib/opsd/version"
 
 # Exercise the exact extracted CLI on its native runner before publishing.
 # Reuse the fixed Quickstart commands, never the installer or a published binary.
@@ -23,10 +24,19 @@ end
 class CandidateQualification
   PLATFORMS = %w[linux_amd64 darwin_arm64].freeze
 
-  def initialize(tag, directory)
+  def initialize(tag, directory, source_version: OPSd::VERSION, changelog: PublishedJourney::ROOT.join("CHANGELOG.md"))
     raise "Expected a vX.Y.Z tag" unless tag.match?(/\Av\d+\.\d+\.\d+\z/)
 
     @version = tag.delete_prefix("v")
+    raise "source version #{source_version} disagrees with #{tag}" unless source_version == @version
+
+    # An older matching entry must not hide a different release at the top.
+    heading = changelog.each_line.find { |line| line.match?(/^## \[?\d/) }
+    version = Regexp.escape(@version)
+    unless heading&.match?(%r{^## (?:#{version}|\[#{version}\]\(\S+(?:/|\.\.\.)v#{version}\))(?=\s|$)})
+      raise "CHANGELOG.md must start its release history with #{@version}"
+    end
+
     @directory = Pathname(directory).realpath
   end
 
@@ -73,7 +83,8 @@ class CandidateQualification
 
   def verify_metadata(bundle, platform)
     os, arch = platform.split("_")
-    expected = { "version" => @version, "os" => os, "arch" => arch, "ruby_runtime" => "runtime" }
+    expected = { "name" => "opsd", "version" => @version, "os" => os, "arch" => arch,
+                 "ruby_version" => PublishedJourney::ROOT.join(".ruby-version").read.strip, "ruby_runtime" => "runtime" }
     metadata = JSON.parse(bundle.join("release.json").read)
     raise "release.json does not match #{expected.inspect}" unless metadata.slice(*expected.keys) == expected
 

@@ -9,20 +9,11 @@ For the public release documentation, see:
 
 ## Release Runbook
 
-Use this sequence for a normal versioned release.
-
-1. Confirm the release scope and target version.
-2. Update `lib/opsd/version.rb` to the new version.
-3. Update `CHANGELOG.md` with a short summary of what changed.
-4. Review `README.md`, `SUPPORT.md`, `SECURITY.md`, and `CONTRIBUTING.md` for
-   any release-specific wording that should match the new version.
-5. Run the unit test suite.
-6. Create the git tag `vX.Y.Z` on the release commit.
-7. Let CI build and publish the release artifacts.
-8. Verify the published bundle and install smoke.
-9. Confirm the docs snapshot asset was published for the same tag.
-10. Mirror any important release note on the website if public-facing messaging
-    needs to stay aligned.
+Review the version, changelog, and rendered guides in the Release Please PR.
+Follow the [release sequence](./docs/release/process.md#release-sequence),
+including the website rehearsal and module qualification. Merge the release
+PR only after explicit release approval. Release Please creates the version
+tag and GitHub Release.
 
 ## Preflight
 
@@ -41,28 +32,11 @@ sh scripts/ci/run_unit_cli_tests.sh
 If you changed render paths or release artifacts, also run the relevant smoke
 or packaging validation scripts before tagging.
 
-## Tagging
+## Archive checks
 
-Create a release tag in the form `vX.Y.Z`.
-
-For example, the tag for CLI `0.4.1` is `v0.4.1`.
-
-Use the tag on the commit that contains the final release docs and changelog
-updates.
-
-## Validation
-
-Release validation should confirm:
-
-- `bin/opsd version`
-- portable bundle build
-- checksum generation
-- `asdf` install smoke
-- shell completion smoke
-
-The CI pipeline already covers these checks in the release jobs, so the main
-goal before tagging is to make sure the release commit is ready for those jobs
-to run cleanly.
+Use the [candidate qualification commands](./docs/release/process.md#validation)
+to check each native archive and the pair before publication. Test the public
+installer, shell completion and asdf installation separately after publication.
 
 ## Linux compatibility
 
@@ -81,10 +55,9 @@ exercise the legacy installer path on both sides of that boundary.
 
 The release should publish:
 
-- `opsd_<version>_docs.tar.gz`
 - `opsd_<version>_linux_amd64.tar.gz`
 - `opsd_<version>_darwin_arm64.tar.gz`
-- `checksums.txt`
+- a matching `.tar.gz.sha256` file for each archive
 
 If the release is intended for external consumption, make sure the download
 URLs and version references in the public docs match the tag.
@@ -101,8 +74,7 @@ After the tag is published:
 If the website needs a public note, mirror the release summary there so the
 public support and documentation pages stay aligned with the code release.
 
-The website can also consume the tagged docs snapshot asset directly so the
-published docs match the release tag rather than the default branch.
+Check the automatic website job and the public documentation for the same tag.
 
 ## Verify the published release
 
