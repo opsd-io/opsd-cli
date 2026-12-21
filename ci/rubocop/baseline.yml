@@ -33,7 +33,6 @@ complexity:
   lib/opsd/manifest.rb#validate_v2_gitops_delivery: 16
   lib/opsd/manifest.rb#validate_v2_manifest: 15
   lib/opsd/manifest.rb#validate_v2_references: 19
-  lib/opsd/manifest/layer_validation.rb#validate_gateway_network: 22
   lib/opsd/manifest/layer_validation.rb#validate_v2_bastion_component: 15
   lib/opsd/manifest/layer_validation.rb#validate_v2_bastion_keys: 11
   lib/opsd/manifest/layer_validation.rb#validate_v2_component: 22

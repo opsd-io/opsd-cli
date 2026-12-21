@@ -28,7 +28,7 @@ module OPSd
       ensure_provider_supported!(provider, manifest)
 
       scenario_id = scenario_id_for(manifest)
-      manifest.validate_doks_names!
+      manifest.validate_blueprint_metadata!
       DoksCapabilities.validate!(manifest)
       protection = DestroyProtection.new(manifest)
       protection.verify!(@workspace_root, source: module_source, pin: module_lock&.fetch("provider_modules", nil))

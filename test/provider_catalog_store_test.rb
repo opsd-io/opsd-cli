@@ -3,9 +3,12 @@
 require "fileutils"
 require "tmpdir"
 require "minitest/autorun"
+require_relative "support/cached_checkout"
 require "opsd/provider_catalog_store"
 
 class ProviderCatalogStoreTest < Minitest::Test
+  include CachedCheckout
+
   def test_profile_catalog_reads_profiles_from_provider_metadata
     Dir.mktmpdir("opsd-provider-catalog") do |workspace|
       provider_root = File.join(workspace, "modules", "digitalocean")
@@ -56,6 +59,7 @@ class ProviderCatalogStoreTest < Minitest::Test
       assert_equal({ "databases" => ["postgres"] }, store.addons_catalog("digitalocean"))
 
       preferred.write("profiles: {main: {}}\naddons: {databases: [mysql]}\n")
+      commit_cached_provider(preferred.dirname)
       assert_equal({ "main" => {} }, store.profile_catalog("digitalocean"))
       assert_equal({ "databases" => ["mysql"] }, store.addons_catalog("digitalocean"))
 
@@ -122,6 +126,7 @@ class ProviderCatalogStoreTest < Minitest::Test
   def test_a_broken_preferred_cache_is_not_skipped_for_an_older_release
     with_cached_catalog do |store, _, preferred|
       preferred.write("profiles: [")
+      commit_cached_provider(preferred.dirname)
       error = assert_raises(RuntimeError) { store.profile_catalog("digitalocean") }
       assert_includes error.message, preferred.to_s
       assert_includes error.message, "invalid YAML"
@@ -141,6 +146,7 @@ class ProviderCatalogStoreTest < Minitest::Test
       cached = releases.join("v0.3.0/modules/digitalocean/opsd.yaml")
       cached.dirname.mkpath
       cached.write("profiles: {compute: {}}\naddons: {databases: [postgres]}\n")
+      commit_cached_provider(cached.dirname)
       yield OPSd::ProviderCatalogStore.new(workspace_root: root, allow_cached:), local, preferred
     end
   end

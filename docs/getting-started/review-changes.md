@@ -39,8 +39,12 @@ Exit 0 means the configured local checks passed. Exit 1 requires review.
 In strict mode even the working directory and provider lock from `tofu init`
 cause exit 1. CLI 0.3.0 reports the individual paths. The updated command
 groups ordinary downloads under `working` and shows `provider-lock` separately.
-The `input "lock"` line refers to the adjacent OPSd lock. Investigate changes
-after a module sync before continuing. Exit 2 means the comparison failed.
+The `input "lock"` line refers to the adjacent OPSd lock or, for nested
+manifests without their own lock, the synchronized workspace lock.
+Investigate changes after a module sync before continuing. Exit 2 means
+the comparison failed. With `--manifest`, duplicate YAML keys or a second
+document in the source or lock cause exit 2. File-only comparisons skip
+these inputs.
 Resolve missing files and reconcile hand edits in the source or a reviewed
 team override. Keep unrelated files with their owner.
 
@@ -115,6 +119,15 @@ tofu show -json review.tfplan > review.json
 opsd verify plan review.json
 tofu show review.tfplan
 ```
+
+`opsd verify plan` checks resource changes. If present, `complete` must be
+the JSON boolean `true` and `errored` must be `false`. A missing
+`resource_changes` array blocks verification. An empty array with no output
+changes passes. Terraform and OpenTofu can omit the array for output-only
+plans. OPSd returns exit 1 with `OPSD-PLAN-INVALID` for plans with output
+changes and no resource entries, even if the array is present but empty.
+Stop and review the saved plan with `tofu show` or `terraform show`. Keep
+the original JSON intact.
 
 Ask a teammate to check the revision, account, state, costs and the intended
 node pool change. Stop for unexpected creates, deletion, replacement,

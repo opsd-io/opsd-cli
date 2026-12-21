@@ -111,6 +111,33 @@ class SynchronizedInitTest < Minitest::Test
     end
   end
 
+  def test_diff_rejects_ambiguous_adjacent_and_inherited_locks
+    with_synced_workspace do
+      init("nested/env.yaml")
+      cli("render", "manifest", "nested/env.yaml", "--output", "live")
+      original = @lock.read
+      diff = %w[diff live --manifest nested/env.yaml]
+      ambiguous = {
+        "second document" => original + "---\nextra: true\n",
+        "duplicate key" => original.sub("provider_modules:\n", "provider_modules:\n  commit: #{@commit}\n")
+      }
+
+      [@lock, @workspace.join("nested/opsd.lock.yaml")].each do |lock|
+        ambiguous.each do |diagnostic, contents|
+          lock.write(contents)
+          assert_includes cli(*diff, status: 2), diagnostic
+          assert_includes cli("diff", "live"), "No changes"
+          assert_equal contents, lock.read
+        end
+        lock.write(original)
+        assert_includes cli(*diff), "No changes"
+        lock.write(original + "extra: true\n")
+        assert_includes cli(*diff, status: 1), 'input "lock"'
+        lock.write(original)
+      end
+    end
+  end
+
   def test_standard_and_platform_publication_verify_every_pin
     with_synced_workspace do
       original = @lock.binread

@@ -123,6 +123,9 @@ class McpPlatformWorkflowTest(unittest.IsolatedAsyncioTestCase):
                 "profiles": {"compute": {"kubernetes": ["main-only"]}},
             }))
             pin["commit"] = commit_repo(release)
+            git(release, "remote", "add", "origin", pin["repo"])
+            git(release, "tag", pin["version"])
+            git(release, "checkout", "--detach", pin["version"])
             manifest.write_text(json.dumps(data))
             (workspace / "opsd.lock.yaml").write_text(json.dumps({
                 "provider_modules": {"provider": "digitalocean", **pin},
