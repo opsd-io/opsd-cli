@@ -162,10 +162,14 @@ module OPSd
         raise "Expected a profile name with no additional options." if name.start_with?("--") || !@argv.empty?
 
         profile = config_store.profile(name) || {}
-        provider = prompt_profile_field("Provider", profile["provider"] || "digitalocean")
+        default_provider = profile["provider"] || "digitalocean"
+        print "Provider [#{default_provider}]: "
+        provider = $stdin.gets.to_s.strip
         region_field = WizardCatalog.field("region")
         puts "Available regions: #{region_field.fetch(:choices).join(', ')}"
-        region = prompt_profile_region(profile["region"] || region_field.fetch(:default), region_field.fetch(:choices))
+        region = prompt_profile_region(profile["region"] || region_field.fetch(:default), region_field.fetch(:choices),
+                                       explicit_provider: !provider.empty?)
+        provider = default_provider if provider.empty?
         config_store.set_profile_values(name, { "provider" => provider, "region" => region })
 
         puts legacy_configure ? "Profile configured: #{name}" : (create_default ? "Profile created: #{name}" : "Profile updated: #{name}")
@@ -242,18 +246,12 @@ module OPSd
         %w[name profile-name].include?(value)
       end
 
-      def prompt_profile_field(label, default)
-        print "#{label} [#{default}]: "
-        value = $stdin.gets.to_s.strip
-        value.empty? ? default : value
-      end
-
-      def prompt_profile_region(default, choices)
+      def prompt_profile_region(default, choices, explicit_provider:)
         print "Region [#{default}]: "
         region = $stdin.gets.to_s.strip
-        # Older CI runners send provider, a blank token line and then region.
-        # Do not wait for a third answer when a pipe stays open after two defaults.
-        if region.empty? && !$stdin.tty? && (!$stdin.is_a?(IO) || IO.select([$stdin], nil, nil, 0))
+        # Legacy CI sends an explicit provider, a blank line and a region.
+        # EOF selects the default. Two blank defaults and TTY input finish immediately.
+        if region.empty? && explicit_provider && !$stdin.tty?
           region = $stdin.gets.to_s.strip
         end
         return default if region.empty?

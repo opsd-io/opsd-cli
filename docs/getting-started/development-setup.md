@@ -37,6 +37,12 @@ the workspace and environment overrides from your shell. The two lines
 piped into profile creation supply the provider and region. Selecting the
 profile lets `list blueprints` find the provider catalog.
 
+In automation, send the provider and an explicit region on separate lines.
+Remove the old token line. For compatibility, an explicit provider followed
+by a blank line waits for the region or end of input. Close the pipe to use
+the default in that case. Two blank lines select both defaults immediately.
+Interactive use still asks only for the provider and region.
+
 ```bash
 (
   set -eu
