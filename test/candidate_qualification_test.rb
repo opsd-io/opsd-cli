@@ -31,6 +31,16 @@ class CandidateQualificationTest < Minitest::Test
     assert_raises(RuntimeError) { CandidateQualification.new("v#{VERSION}-rc1", @dist) }
   end
 
+  def test_release_pr_detects_a_skipped_source_update_before_cloud_tests
+    title = "chore(main): release #{VERSION}"
+    check = CandidateQualification.method(:check_release_pr!)
+    assert_equal VERSION, check.call(title, source_version: VERSION, changelog: @heading)
+    error = assert_raises(RuntimeError) { check.call(title, source_version: PREVIOUS, changelog: @heading) }
+    assert_includes error.message, "source version"
+    assert_raises(RuntimeError) { check.call(title, source_version: VERSION, changelog: "## #{PREVIOUS}") }
+    assert_raises(RuntimeError) { check.call("#{title}-rc1", source_version: VERSION, changelog: @heading) }
+  end
+
   def test_missing_platform_stops_publication
     package("linux_amd64")
     error = assert_raises(RuntimeError) { capture_io { @candidate.run("all") } }

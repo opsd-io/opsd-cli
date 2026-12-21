@@ -91,6 +91,18 @@ Resolve conflicts through the release maintainer. Check that the version
 and changelog still match the release, then repeat the comparison on the new
 head. Reopening an old head only repeats qualification of that old commit.
 
+If another change reached `main` while the release PR was being written,
+the coverage guard may have stopped the source version update. An unchanged
+PR can then cause Release Please to skip both the coverage download and
+the version update. Check those steps and the README coverage source before
+approving cloud tests. On the candidate checkout, run the same preflight as
+the release integration workflow with the actual PR title.
+
+```bash
+export RELEASE_TITLE="$(gh pr view "$pr" -R "$repo" --json title --jq .title)"
+ruby -r./scripts/ci/qualify_candidate -e 'CandidateQualification.check_release_pr!(ENV.fetch("RELEASE_TITLE"))'
+```
+
 For `action_required` with zero jobs, inspect the merge box on the PR
 and open the matching Actions run. [GitHub requires approval](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow)
 for pull request workflows triggered by a bot creating or updating the PR
