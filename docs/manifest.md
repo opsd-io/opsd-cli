@@ -77,7 +77,9 @@ repository cannot supply the provider revision.
 
 A manifest uses its adjacent lock first. For a nested manifest with no
 adjacent lock, OPSd uses the synchronized lock at `OPSD_WORKSPACE_ROOT`.
-Standard renders of synchronized modules use the full commit in Git sources.
+Standard remote renders use the full locked commit in every Git source,
+including when built from synchronized modules. The lock retains the release
+tag for reference. Unversioned workspace previews use local paths.
 Platform renders continue to reference the verified local trees.
 
 Manifest validation, config verification, edits and rendering use the same
