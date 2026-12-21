@@ -14,6 +14,26 @@
 
 - None yet.
 
+## [0.5.1](https://github.com/opsd-io/opsd-cli/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ci:** consolidate release checks in archive qualification ([#397](https://github.com/opsd-io/opsd-cli/issues/397)) ([631c510](https://github.com/opsd-io/opsd-cli/commit/631c510278e2ce258b935345a6ddc98b4cd286d4))
+* **ci:** qualify native Quickstarts and both archives before upload ([#395](https://github.com/opsd-io/opsd-cli/issues/395)) ([f88f140](https://github.com/opsd-io/opsd-cli/commit/f88f140759a85b85e3ed3fc60bb7134e662ce96a))
+* **ci:** reject stale CLI versions before release integration ([#398](https://github.com/opsd-io/opsd-cli/issues/398)) ([005043f](https://github.com/opsd-io/opsd-cli/commit/005043feb513055a61d453cca155be5e03a0575a))
+* **ci:** require website rehearsal before CLI release qualification ([#356](https://github.com/opsd-io/opsd-cli/issues/356)) ([40e6d10](https://github.com/opsd-io/opsd-cli/commit/40e6d10491e006a64cc0f5333f11a30adce115bf))
+* **cli:** isolate cached releases by repository and exact ref ([#394](https://github.com/opsd-io/opsd-cli/issues/394)) ([d14aac0](https://github.com/opsd-io/opsd-cli/commit/d14aac01ef2ce02ab3fd7487e0c162cf7b6535fb))
+* **cli:** pin rendered Git modules to the locked commit ([#384](https://github.com/opsd-io/opsd-cli/issues/384)) ([e1c4b3d](https://github.com/opsd-io/opsd-cli/commit/e1c4b3d0a6bc3ce5d13825506f75604908b21a2a))
+* **cli:** read piped profile regions deterministically ([#387](https://github.com/opsd-io/opsd-cli/issues/387)) ([4947af4](https://github.com/opsd-io/opsd-cli/commit/4947af470a6f963f0fd042b1e91f972c841403cf))
+* **cli:** reject ambiguous module locks in manifest comparisons ([#386](https://github.com/opsd-io/opsd-cli/issues/386)) ([b12668f](https://github.com/opsd-io/opsd-cli/commit/b12668fa40614e4caf428e56a1e36fd35aa40d9f))
+* **cli:** validate DigitalOcean regions consistently offline ([#390](https://github.com/opsd-io/opsd-cli/issues/390)) ([133d491](https://github.com/opsd-io/opsd-cli/commit/133d49191933ed2990fec337a54ebedaff632b0c))
+* **cli:** validate DOKS names and escape generated HCL strings ([#382](https://github.com/opsd-io/opsd-cli/issues/382)) ([113884e](https://github.com/opsd-io/opsd-cli/commit/113884e501f7887f95066f9e65e604a1adbb8633))
+* **cli:** validate DOKS subnet pairs independently of Gateway API ([#388](https://github.com/opsd-io/opsd-cli/issues/388)) ([882b096](https://github.com/opsd-io/opsd-cli/commit/882b0960d04ad0d2391de12f3a6b623331acf390))
+* **cli:** validate plan flags and explain output-only plans ([#389](https://github.com/opsd-io/opsd-cli/issues/389)) ([931ebf9](https://github.com/opsd-io/opsd-cli/commit/931ebf997a7e2be449ec7b4f175f965e6bb472ce))
+* **cli:** verify cached provider checkouts before reading them ([#383](https://github.com/opsd-io/opsd-cli/issues/383)) ([5876d12](https://github.com/opsd-io/opsd-cli/commit/5876d1258cd75d150dae1e2c596d52bc1dd11c23))
+* **release:** select the CLI version in packaged guides ([#391](https://github.com/opsd-io/opsd-cli/issues/391)) ([3f9f6c3](https://github.com/opsd-io/opsd-cli/commit/3f9f6c3aa0b25ca834d4f7e0c4c7e2bbc33f1166))
+
 ## [0.5.0](https://github.com/opsd-io/opsd-cli/compare/v0.4.1...v0.5.0) (2026-12-20)
 
 
