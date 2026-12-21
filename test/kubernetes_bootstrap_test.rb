@@ -301,9 +301,10 @@ class KubernetesBootstrapTest < Minitest::Test
     end
 
     Dir.mktmpdir("opsd-bootstrap-workspace-") do |workspace|
-      # Manifest loading needs provider metadata, independent of any developer module cache.
-      metadata_path = File.join(workspace, "modules", "digitalocean", "opsd.yaml")
-      FileUtils.mkdir_p(File.dirname(metadata_path))
+      # The catalog recognizes a local provider by its blueprints directory.
+      provider_root = File.join(workspace, "modules", "digitalocean")
+      FileUtils.mkdir_p(File.join(provider_root, "blueprints"))
+      metadata_path = File.join(provider_root, "opsd.yaml")
       File.write(metadata_path, YAML.dump("profiles" => { "compute" => { "kubernetes" => ["s-2vcpu-4gb"] } }))
       ENV["OPSD_APP_ROOT"] = File.expand_path("..", __dir__)
       ENV["OPSD_WORKSPACE_ROOT"] = workspace
