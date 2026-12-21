@@ -32,10 +32,6 @@ module OPSd
       DoksCapabilities.validate!(manifest)
       protection = DestroyProtection.new(manifest)
       protection.verify!(@workspace_root, source: module_source, pin: module_lock&.fetch("provider_modules", nil))
-      if module_source && !protection.requests.empty?
-        # Keep the protected source tied to the exact revision checked above, even for moving tags.
-        module_source = module_source.merge(version: module_source[:commit] || module_source["commit"])
-      end
 
       RenderOutput.publish(output_dir, lock_update:) do |output_path|
         generate_scenario(output_path, manifest, scenario_id, provider:, module_source:, destination: output_dir)
@@ -70,7 +66,7 @@ module OPSd
       root = @workspace_root.join("modules", pin.fetch("provider")).relative_path_from(Pathname(output_dir).expand_path) if local
       sources = ModuleSources.new(pin)
       sources.transform(content) do |value, path|
-        expected = local ? "#{root}/#{path}" : "git::#{sources.repo}//#{path}?ref=#{source[:version] || source['version']}"
+        expected = local ? "#{root}/#{path}" : "git::#{sources.repo}//#{path}?ref=#{pin.fetch('commit')}"
         raise "Unexpected module source in main.tf for opsd.lock.yaml" unless value == expected
 
         value
@@ -251,17 +247,17 @@ module OPSd
       return main_tf if module_source.nil?
 
       repo = normalize_repo_url(module_source[:repo] || module_source["repo"])
-      version = module_source[:version] || module_source["version"]
-      return main_tf if repo.nil? || repo.to_s.empty? || version.nil? || version.to_s.empty?
-
       local_root = Regexp.escape(module_package_root.to_s)
       if module_source[:synced] || module_source["synced"]
         relative_root = Pathname(module_package_root).relative_path_from(Pathname(output_path).expand_path).to_s
         return main_tf.gsub(/#{local_root}\/\/(modules\/[^"\s]+)/) { "#{relative_root}/#{$1}" }
       end
 
+      commit = module_source[:commit] || module_source["commit"]
+      raise "Remote modules require a repository and full commit" if repo.empty? || !Manifest::GIT_COMMIT_PATTERN.match?(commit.to_s)
+
       main_tf.gsub(/#{local_root}\/\/(modules\/[^\"\s]+)/) do
-        "git::#{repo}//#{$1}?ref=#{version}"
+        "git::#{repo}//#{$1}?ref=#{commit}"
       end
     end
 

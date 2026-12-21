@@ -52,10 +52,13 @@ class PinnedProviderCatalogTest < Minitest::Test
     add_main(profile: "s-2vcpu-4gb")
     pin = YAML.safe_load_file(@lock)["provider_modules"]
     cli("verify config demo.yaml")
-    cli("render manifest demo.yaml --output live")
-    refs = @root.join("live/main.tf").read.scan(/\?ref=([^"]+)"/).flatten
-    assert_equal [VERSION], refs.uniq
-    assert_equal pin, YAML.safe_load_file(@root.join("live/opsd.lock.yaml"))["provider_modules"]
+    %w[live repeated].each do |output|
+      cli("render manifest demo.yaml --output #{output}")
+      refs = @root.join(output, "main.tf").read.scan(/\?ref=([^"]+)"/).flatten
+      assert_equal [pin.fetch("commit")], refs.uniq
+      assert_equal pin, YAML.safe_load_file(@root.join(output, "opsd.lock.yaml"))["provider_modules"].except("resolved_at")
+    end
+    assert_equal VERSION, YAML.safe_load_file(@lock).dig("provider_modules", "version")
   end
 
   def test_edit_uses_locked_addons_and_capabilities
