@@ -27,10 +27,9 @@ The workspace holds your files, profile selection in `.opsd/config`, caches
 and synchronized modules. Keep its absolute path separate from `OPSD_APP_ROOT`.
 For an existing Quickstart workspace, skip creation and return to it with
 `cd "$OPSD_WORKSPACE_ROOT"`. Otherwise start fresh with Git and network access.
-Use a fresh shell with CLI 0.4.1. The examples pin the public modules
+Use a fresh shell with CLI 0.5.0. The examples pin the public modules
 for this session. Close the shell when finished. At the prompts, accept
-DigitalOcean and `fra1`. In CLI 0.4.1, leave the API token blank. This
-checkout asks only for the provider and region, then shows how to supply
+DigitalOcean and `fra1`. OPSd asks only for the provider and region, then shows how to supply
 credentials when you run OpenTofu or Terraform.
 
 ```bash
@@ -96,7 +95,7 @@ opsd validate manifest demo.yaml
 opsd render manifest demo.yaml --output live
 ```
 
-Check `live/opsd.lock.yaml` for CLI `0.4.1` and DigitalOcean modules
+Check `live/opsd.lock.yaml` for CLI `0.5.0` and DigitalOcean modules
 `v0.3.0` at commit `43831065adb68e6a4464da1d7686e5fb89c974ae`.
 Inspect `live/main.tf` and `live/opsd.auto.tfvars`. The default manifest has a
 placeholder GitHub source. Layer directories may contain only README files.
@@ -161,7 +160,7 @@ not passed a schema check.
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
-**Optional Gateway check.** CLI 0.4.1 includes the Gateway API v1.3.0
+**Optional Gateway check.** CLI 0.5.0 includes the Gateway API v1.3.0
 schema. Validate online first, then repeat offline. Copy
 `platform-demo.yaml` to `gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
 `service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
@@ -191,7 +190,7 @@ opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
 ```
 
-#### Expected results for CLI 0.4.1
+#### Expected results for CLI 0.5.0
 
 For the pinned DigitalOcean v0.3.0 and Kubernetes `e94e9f1` examples with
 Kubernetes schemas 1.33.0, kubeconform 0.7.0, Helm 4.3.0, Terraform 1.15.7
@@ -212,7 +211,7 @@ behavior separately on the target cluster.
 | --- | --- |
 | `Offline validation cache is missing` or `Offline Kubernetes schema cache is missing` | Run `--platform` online with the same manifest and workspace to populate the provider or built-in schema cache. Retry offline. |
 | `Offline validation schema is missing` | Read the API version and kind in the error. For a chart resource, check that an enabled chart serves that CRD version with an OpenAPI schema. |
-| `gateway.networking.k8s.io/v1 Gateway` | Check the API version and the CLI installation. CLI 0.4.1 bundles this schema. |
+| `gateway.networking.k8s.io/v1 Gateway` | Check the API version and the CLI installation. CLI 0.5.0 bundles this schema. |
 | Exit 0 with skipped resources | Review the skipped kinds before approving a deployment. In CI, fail the check if any required resource lacks validation. |
 
 ## 5. Connect Through MCP
@@ -242,7 +241,7 @@ and troubleshooting.
 
 The published CLI check runs the local preview and Exit Pack handoff in a
 fresh workspace. It checks the platform with empty caches, then repeats the
-validation offline. For CLI 0.4.1 the check requires the bundled Gateway
+validation offline. For CLI 0.5.0 the check requires the bundled Gateway
 schema and the [same counts](#check-offline-validation-coverage) in both runs.
 
 When changing the setup guide, keep these checks in sync.
