@@ -202,7 +202,7 @@ class PublishedJourney
     raise "#{before.basename} -> #{after.basename}: expected changes in #{expected.inspect}, got #{changed.inspect}"
   end
 
-  def check_render(path, workers)
+  def check_render(path, workers, version: VERSION)
     check_files(path, CONFIG_FILES + %w[opsd.manifest.yaml opsd.lock.yaml])
     spec = YAML.safe_load_file(path.join("opsd.manifest.yaml")).fetch("spec")
     groups = spec.fetch("compute_groups").map { |group| [group["id"], group.dig("config", "node_count")] }
@@ -212,7 +212,7 @@ class PublishedJourney
 
     lock = YAML.safe_load_file(path.join("opsd.lock.yaml"))
     pin = lock.fetch("provider_modules").values_at("version", "commit")
-    raise "#{path.basename} CLI #{lock['opsd_cli'].inspect}" unless lock.dig("opsd_cli", "version") == VERSION
+    raise "#{path.basename} CLI #{lock['opsd_cli'].inspect}" unless lock.dig("opsd_cli", "version") == version
     raise "#{path.basename} module pin #{pin.inspect}" unless pin == [MODULE_TAG, MODULE_SHA]
 
     main = path.join("main.tf").read
@@ -227,7 +227,7 @@ class PublishedJourney
     vars
   end
 
-  def preview
+  def preview(version: VERSION)
     @step = "Quickstart and demo / one and two workers"
     # On macOS mktemp can ignore TMPDIR. Keep all output inside the disposable home.
     preview = PREVIEW.sub("mktemp -d", 'mktemp -d "$HOME/preview.XXXXXXXX"')
@@ -256,13 +256,14 @@ class PublishedJourney
     compare("fra1", spec.dig("metadata", "region").to_s)
     compare("cluster", spec.dig("spec", "compute_groups", 0, "id").to_s)
     check_scaled_manifest(spec, YAML.safe_load_file(@workspace.join("two-nodes.yaml")))
+    compare(MODULE_TAG, spec.dig("spec", "origin", "modules", "version").to_s)
     compare(MODULE_SHA, spec.dig("spec", "origin", "modules", "commit").to_s)
     lock = YAML.safe_load_file(@workspace.join("opsd.lock.yaml"))
-    compare(VERSION, lock.dig("opsd_cli", "version").to_s)
+    compare(version, lock.dig("opsd_cli", "version").to_s)
     compare(MODULE_TAG, lock.dig("provider_modules", "version").to_s)
     compare(MODULE_SHA, lock.dig("provider_modules", "commit").to_s)
-    original = check_render(@workspace.join("live"), 1)
-    proposed = check_render(@workspace.join("two-nodes"), 2)
+    original = check_render(@workspace.join("live"), 1, version:)
+    proposed = check_render(@workspace.join("two-nodes"), 2, version:)
     check_delta(@workspace.join("live"), @workspace.join("two-nodes"), %w[opsd.auto.tfvars])
     compare(original.sub(/^node_count\s+= 1$/) { |line| line.sub(/1$/, "2") }, proposed)
     puts "Demo: only node_count changed (1 to 2)"
@@ -387,7 +388,7 @@ class PublishedJourney
     raise "#{path.basename}/opsd.manifest.yaml: expected #{collection} #{expected.inspect}, got #{actual.inspect}"
   end
 
-  def handoff
+  def export_handoff(version: VERSION)
     @step = "Quickstart / validate an Exit Pack without OPSd"
     raise "reused handoff.tar.gz" if @workspace.join("handoff.tar.gz").exist?
     opsd("export", "exit-pack", "two-nodes", "--output", "handoff.tar.gz")
@@ -395,11 +396,14 @@ class PublishedJourney
     handoff.mkdir
     command("tar", "-xzf", "handoff.tar.gz", "-C", handoff.to_s)
     pack = handoff.join("exit-pack")
-    check_render(pack, 2)
+    check_render(pack, 2, version:)
     check_files(pack, %w[HANDOFF.md README.md opsd.exit-pack.json scenario.json tofu.tfvars.example])
     project = @workspace.join("two-nodes")
-    check_delta(project, pack, %w[main.tf])
-    expected = project.join("main.tf").read.gsub("?ref=#{MODULE_TAG}", "?ref=#{MODULE_SHA}")
+    # Older published releases convert a tag to a SHA during export.
+    # Newer renders already pin the commit, so main.tf stays identical.
+    original = project.join("main.tf").read
+    expected = original.gsub("?ref=#{MODULE_TAG}", "?ref=#{MODULE_SHA}")
+    check_delta(project, pack, original == expected ? [] : %w[main.tf])
     compare(expected, pack.join("main.tf").read)
     metadata = JSON.parse(pack.join("opsd.exit-pack.json").read)
     compare(MODULE_SHA, metadata.dig("module_release", "commit").to_s)
@@ -408,6 +412,12 @@ class PublishedJourney
       raise "unexpected module sources: #{sources.inspect}"
     end
 
+    pack
+  end
+
+  def handoff
+    pack = export_handoff
+    handoff = pack.dirname
     # Keep only the tools needed by the recipient, even if the caller installed opsd globally.
     bin = handoff.join("bin")
     bin.mkdir
