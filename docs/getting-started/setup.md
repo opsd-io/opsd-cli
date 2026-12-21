@@ -56,9 +56,9 @@ the saved profile. Rendering an existing manifest uses its `metadata.region`.
 
 ### Protect local profiles
 
-The profile wizard in this checkout asks whether to show instructions for
-deployment. Press Enter for help or answer `n` to skip it. The CLI saves the
-provider and region. Local generation and validation need no cloud token.
+The profile wizard in this checkout saves the provider and region, then
+prints deployment instructions automatically. Local generation and
+validation need no cloud token.
 
 OpenTofu and Terraform use `TF_VAR_digitalocean_token` for the DigitalOcean
 API token. In this checkout, the wizard prints a Bash and Zsh example.

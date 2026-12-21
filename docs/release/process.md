@@ -30,13 +30,43 @@ Use this sequence for a normal versioned release:
 1. Confirm the release scope and target version.
 2. Update `lib/opsd/version.rb` to the new version.
 3. Update `CHANGELOG.md` with a short summary of what changed.
-4. Run the unit test suite and qualify the candidate with the published modules.
+4. Run the unit suite and require the [website rehearsal](#website-release-checks) and module qualification.
 5. Create the git tag `vX.Y.Z` on the release commit.
 6. Let CI build and publish the release artifacts to the GitHub Release.
-7. Let the website trigger consume the exact CLI tag after bundle publication.
+7. Verify the website publication job for the exact tag after the bundles are available.
 8. Let the post-release verification download the public assets, verify checksums, and run the asdf install smoke.
 9. [Review the published developer journey](#review-the-published-developer-journey).
 10. Mirror any important release note on the website if public-facing messaging needs to stay aligned.
+
+## Website release checks
+
+The required `release-integration / qualified` check sends the release PR
+head SHA to the website's `main` pipeline before dispatching cloud tests.
+The `verify:release-rehearsal` job checks that SHA against the release
+branch, builds historical guides and the candidate in a temporary directory,
+then tests onboarding with and without the pinned DigitalOcean catalog.
+It simulates candidate downloads and cannot publish documentation.
+
+The GitHub summary records the CLI revision, website revision, pipeline ID
+and successful job ID. A missing, skipped or failed job, an unreadable
+pipeline or a timeout blocks qualification. Check the GitLab job log.
+For version mismatches, review the DOKS guide's supported release range,
+the installation commands, Setup and Quickstart links. Fix candidate
+sources before tagging. Re-run qualification after either revision changes.
+
+After bundle publication, GitHub waits for `build:release-docs` on a
+separate tag pipeline. If this fails, inspect the existing job and the
+website's publication commit before retrying **Publish website documentation**
+on `main` with the original tag. Check the deployed URLs separately.
+A website failure does not roll back an existing CLI release.
+
+Configure the numeric project variable `OPSD_WEBSITE_GITLAB_PROJECT_ID`,
+the pipeline trigger secret `OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN` and a
+separate `OPSD_WEBSITE_GITLAB_READ_TOKEN` secret with project-scoped
+`read_api` access to pipelines and jobs. Enable the website trigger rules
+and provision both secrets before enabling these checks. To exercise the
+workflow locally with mock responses, install jq and run
+`ruby -Ilib:test test/website_pipeline_test.rb`.
 
 ## Recover a stale release PR
 
