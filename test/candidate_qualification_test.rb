@@ -11,11 +11,41 @@ class CandidateQualificationTest < Minitest::Test
 
   def setup
     @dist = Pathname(Dir.mktmpdir("opsd candidate test "))
-    @candidate = CandidateQualification.new("v#{VERSION}", @dist)
+    @heading = "## [#{VERSION}](https://github.com/opsd-io/opsd-cli/compare/v#{PREVIOUS}...v#{VERSION}) (2026-12-21)"
+    @candidate = candidate
   end
 
   def teardown
     FileUtils.remove_entry(@dist)
+  end
+
+  def test_source_and_changelog_must_match_the_exact_tag
+    candidate(changelog: "## #{VERSION} - 2026-12-21")
+    candidate(changelog: "## Unreleased\n\n#{@heading}")
+    ["## Unreleased", "### #{VERSION}", "## #{VERSION}0", @heading.sub(VERSION, "#{VERSION}0"),
+     @heading.sub(VERSION, PREVIOUS), @heading.sub("...v#{VERSION}", "...v#{PREVIOUS}"),
+     "## #{VERSION}0\n#{@heading}"].each do |text|
+      assert_includes assert_raises(RuntimeError) { candidate(changelog: text) }.message, "CHANGELOG.md"
+    end
+    assert_includes assert_raises(RuntimeError) { candidate(source_version: PREVIOUS) }.message, "source version"
+    assert_raises(RuntimeError) { CandidateQualification.new("v#{VERSION}-rc1", @dist) }
+  end
+
+  def test_missing_platform_stops_publication
+    package("linux_amd64")
+    error = assert_raises(RuntimeError) { capture_io { @candidate.run("all") } }
+    assert_includes error.message, "darwin_arm64.tar.gz: missing archive"
+  end
+
+  def test_archive_version_and_platform_must_match_metadata
+    { "version" => PREVIOUS, "os" => "darwin", "arch" => "arm64", "ruby_version" => "2.7.0" }.each do |field, wrong|
+      package("linux_amd64") do |root|
+        file = root.join("release.json")
+        file.write(JSON.generate(JSON.parse(file.read).merge(field => wrong)))
+      end
+      error = assert_raises(RuntimeError) { @candidate.run("linux_amd64") }
+      assert_includes error.message, "release.json"
+    end
   end
 
   def test_both_archives_must_carry_the_candidate_quickstart
@@ -50,6 +80,10 @@ class CandidateQualificationTest < Minitest::Test
 
   private
 
+  def candidate(source_version: VERSION, changelog: @heading)
+    CandidateQualification.new("v#{VERSION}", @dist, source_version:, changelog:)
+  end
+
   def package(platform)
     root = @dist.join("opsd_#{VERSION}_#{platform}")
     FileUtils.rm_rf(root)
@@ -63,7 +97,8 @@ class CandidateQualificationTest < Minitest::Test
       file.chmod(0o755)
     end
     os, arch = platform.split("_")
-    root.join("release.json").write(JSON.generate(version: VERSION, os:, arch:, ruby_runtime: "runtime"))
+    ruby_version = PublishedJourney::ROOT.join(".ruby-version").read.strip
+    root.join("release.json").write(JSON.generate(name: "opsd", version: VERSION, os:, arch:, ruby_version:, ruby_runtime: "runtime"))
     yield root if block_given?
     archive = @dist.join("#{root.basename}.tar.gz")
     assert system("tar", "-czf", archive.to_s, "-C", @dist.to_s, root.basename.to_s)
