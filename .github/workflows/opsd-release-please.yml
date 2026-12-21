@@ -32,3 +32,4 @@ jobs:
       release-tag: ${{ needs.release.outputs.released-tag }}
     secrets:
       OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN }}
+      OPSD_WEBSITE_GITLAB_READ_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_READ_TOKEN }}

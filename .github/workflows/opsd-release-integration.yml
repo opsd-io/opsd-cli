@@ -67,7 +67,7 @@ jobs:
     # self-hosted runner. Keep the polling job off that runner to avoid a
     # queue deadlock.
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 120
     env:
       CHECK_MODE: ${{ vars.OPSD_RELEASE_QUALIFICATION_MODE }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -83,6 +83,21 @@ jobs:
             echo "::error::Module or test revision verification failed. No qualification was dispatched."
             exit 1
           fi
+
+      # Only the trusted base revision supplies code for the credentialed runner.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Require website rehearsal for the release head
+        timeout-minutes: 18
+        env:
+          GITLAB_PROJECT_ID: ${{ vars.OPSD_WEBSITE_GITLAB_PROJECT_ID }}
+          GITLAB_TRIGGER_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN }}
+          GITLAB_READ_TOKEN: ${{ secrets.OPSD_WEBSITE_GITLAB_READ_TOKEN }}
+        run: bash scripts/ci/website_pipeline.sh rehearse "$HEAD_SHA"
 
       # This also runs when a maintainer retries just the failed dispatch job.
       - name: Check that the release head includes main before private integration
