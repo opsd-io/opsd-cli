@@ -17,6 +17,15 @@
 ## [0.5.0](https://github.com/opsd-io/opsd-cli/compare/v0.4.1...v0.5.0) (2026-12-20)
 
 
+Profiles now ask only for the provider and region. Remove saved tokens
+from older profiles and supply credentials when deploying with OpenTofu or Terraform.
+
+### Migrating profiles
+
+- Run `opsd config profile remove-token work` for the `work` profile in each affected workspace. This deletes the local copy without revoking the token at DigitalOcean.
+- Revoke any exposed token at the provider. Supply a replacement through `TF_VAR_digitalocean_token` only when planning or applying infrastructure.
+- Use the [corrected 0.5.0 installation guide](https://opsd.io/docs/releases/0.5.0/installation) if an archived guide points to 0.4.1.
+
 ### Features
 
 * **ci:** check the local toolchain before integration tests and packaging ([#349](https://github.com/opsd-io/opsd-cli/issues/349)) ([2992fa4](https://github.com/opsd-io/opsd-cli/commit/2992fa4cf9e7d681afed4c3d46d17597046b1442))
