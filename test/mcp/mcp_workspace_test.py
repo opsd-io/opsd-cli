@@ -175,6 +175,9 @@ class McpWorkspaceTest(unittest.IsolatedAsyncioTestCase):
                     metadata = cached / "opsd.yaml"
                     metadata.write_text(json.dumps({"profiles": {"compute": {"kubernetes": ["obsolete-profile"]}}, "addons": {}}))
                 commit_repo(cached)
+                git(cached, "remote", "add", "origin", "https://github.com/opsd-io/modules-digitalocean.git")
+                git(cached, "tag", version)
+                git(cached, "checkout", "--detach", version)
             shutil.rmtree(workspace / "modules")
             async with workspace_client(workspace, workspace) as client:
                 catalog = await self.read_json(client, "opsd://catalog/blueprints/digitalocean")

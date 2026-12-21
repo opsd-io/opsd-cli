@@ -63,8 +63,8 @@ alone does not establish that the selected module version supports a policy.
 
 For an active provider, the catalog reads product blueprint YAML files from
 the workspace's `modules/<provider>/blueprints` directory first. If that
-directory is absent, it checks `.opsd/cache/releases/<provider>/main`
-and then other cached revisions in reverse directory-name order. A local
+directory is absent, offline discovery checks the selected repository's
+cached `main` and then other refs in reverse lexical order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
 
@@ -73,6 +73,14 @@ or modules, including offline. If the cache has changed, save your edits
 and move the reported checkout outside the cache. Retry online with the
 same ref to download a clean copy. OPSd never resets local changes for you.
 Keep development edits in a workspace checkout under `modules/<provider>`.
+
+Each new checkout under `.opsd/cache/releases/<provider>/` uses a key
+derived from the provider, normalized repository URL and exact Git ref.
+For example, `release/qa` and `release-qa` have independent entries.
+An older checkout can be reused when its Git origin and checked-out
+branch, tag or commit confirm the requested identity. Otherwise, retry
+online with the same repository and ref to populate a separate entry.
+OPSd leaves the old directory in place.
 
 After `opsd modules sync`, a new `init blueprint` verifies the synchronized
 provider files against `opsd.lock.yaml` and records the pinned repository,

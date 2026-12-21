@@ -3,10 +3,13 @@
 require "fileutils"
 require "tmpdir"
 require "minitest/autorun"
+require_relative "support/cached_checkout"
 require "opsd/contract_store"
 require "opsd/template_store"
 
 class TemplateStoreTest < Minitest::Test
+  include CachedCheckout
+
   def test_kubernetes_template_uses_ordered_layer_contract
     Dir.mktmpdir("opsd-template-store") do |workspace|
       FileUtils.mkdir_p(File.join(workspace, "modules", "digitalocean", "blueprints"))
@@ -43,6 +46,7 @@ class TemplateStoreTest < Minitest::Test
             title: Kubernetes Runtime
       YAML
 
+      commit_cached_provider(File.dirname(cached_blueprint_root))
       store = OPSd::TemplateStore.new(app_root: File.expand_path("..", __dir__), workspace_root: workspace)
 
       assert store.provider_supported?("digitalocean")
@@ -72,6 +76,7 @@ class TemplateStoreTest < Minitest::Test
             title: VM Runtime
       YAML
 
+      [main_root, alt_root].each { |root| commit_cached_provider(File.dirname(root)) }
       store = OPSd::TemplateStore.new(app_root: File.expand_path("..", __dir__), workspace_root: workspace)
 
       assert_equal "Main Release Blueprint", store.blueprint(provider: "digitalocean", id: "kubernetes-foundation")[:title]
@@ -110,6 +115,7 @@ class TemplateStoreTest < Minitest::Test
       [cached, local].each do |root|
         root.mkpath
         root.join("foundation.yaml").write("id: foundation\n")
+        commit_cached_provider(root.parent) if root == cached
         assert_equal root.join("foundation.yaml"), store.blueprint(id: "foundation")[:path]
       end
     end
