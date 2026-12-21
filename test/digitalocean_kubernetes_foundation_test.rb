@@ -167,8 +167,8 @@ class KubernetesFoundationTest < Minitest::Test
       tfvars = File.read(File.join(output_path, "opsd.auto.tfvars"))
       refute_match(/^\s*digitalocean_token\s*=/, tfvars)
       main_tf = File.read(File.join(output_path, "main.tf"))
-      assert_includes main_tf, "modules-digitalocean.git//modules/kubernetes?ref=v1.0.0"
-      assert_includes main_tf, "modules-digitalocean.git//modules/vpc?ref=v1.0.0"
+      assert_includes main_tf, "modules-digitalocean.git//modules/kubernetes?ref=abcdef1234567890abcdef1234567890abcdef12"
+      assert_includes main_tf, "modules-digitalocean.git//modules/vpc?ref=abcdef1234567890abcdef1234567890abcdef12"
       assert_includes main_tf, 'module "bastion"'
       assert_includes main_tf, "count  = 0"
       refute_includes main_tf, "module.vpc[0].urn"
@@ -425,7 +425,7 @@ class KubernetesFoundationTest < Minitest::Test
 
       main_tf = File.read(File.join(output_path, "main.tf"))
       assert_includes main_tf, 'module "bastion"'
-      assert_includes main_tf, "modules-digitalocean.git//modules/bastion?ref=v1.0.0"
+      assert_includes main_tf, "modules-digitalocean.git//modules/bastion?ref=abcdef1234567890abcdef1234567890abcdef12"
       assert_includes main_tf, '"do-key-id"'
       assert_includes main_tf, 'description = "Alice laptop"'
       assert_includes main_tf, '"203.0.113.10/32"'
@@ -470,7 +470,7 @@ class KubernetesFoundationTest < Minitest::Test
 
       main_tf = File.read(File.join(output_path, "main.tf"))
       assert_includes main_tf, 'module "valkey"'
-      assert_includes main_tf, "modules-digitalocean.git//modules/managed-valkey?ref=v1.0.0"
+      assert_includes main_tf, "modules-digitalocean.git//modules/managed-valkey?ref=abcdef1234567890abcdef1234567890abcdef12"
       assert_includes main_tf, "project_resource_urns = concat"
       assert_includes main_tf, 'module "project_resources"'
       assert_includes main_tf, "module.valkey.urn"
@@ -504,7 +504,7 @@ class KubernetesFoundationTest < Minitest::Test
 
       main_tf = File.read(File.join(output_path, "main.tf"))
       assert_includes main_tf, 'module "postgres"'
-      assert_includes main_tf, "modules-digitalocean.git//modules/managed-postgres?ref=v1.0.0"
+      assert_includes main_tf, "modules-digitalocean.git//modules/managed-postgres?ref=abcdef1234567890abcdef1234567890abcdef12"
       assert_includes main_tf, "module.postgres.urn"
       assert_includes main_tf, 'postgres_version     = "16"'
     end
@@ -572,7 +572,7 @@ class KubernetesFoundationTest < Minitest::Test
 
       main_tf = File.read(File.join(output_path, "main.tf"))
       assert_includes main_tf, 'module "mysql"'
-      assert_includes main_tf, "modules-digitalocean.git//modules/managed-mysql?ref=v1.0.0"
+      assert_includes main_tf, "modules-digitalocean.git//modules/managed-mysql?ref=abcdef1234567890abcdef1234567890abcdef12"
       assert_includes main_tf, "module.mysql.urn"
       assert_includes main_tf, 'mysql_version        = "8"'
     end
