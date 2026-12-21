@@ -256,7 +256,7 @@ module OPSd
         if region.empty? && !$stdin.tty? && (!$stdin.is_a?(IO) || IO.select([$stdin], nil, nil, 0))
           region = $stdin.gets.to_s.strip
         end
-        return default if region.empty?
+        region = default if region.empty?
 
         # Never echo or persist a credential sent in the old token position.
         raise "Choose a listed region. Profiles do not accept API tokens." unless choices.include?(region)
