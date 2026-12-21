@@ -248,7 +248,7 @@ kind: Environment
 metadata:
   name: <environment-name>
   environment: <development|staging|production>
-  region: <provider-region>
+  region: fra1  # DigitalOcean example. Select a region supported by your provider.
   tags: []
   labels: {}
 
