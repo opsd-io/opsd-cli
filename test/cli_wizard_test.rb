@@ -69,6 +69,42 @@ class CliWizardTest < Minitest::Test
     assert_match(/^region\s+= "ams3"$/, File.read(File.join(@root, "live/opsd.auto.tfvars")))
   end
 
+  def test_additional_region_is_explicit_in_both_wizards_and_on_reuse
+    command = [CLI, "config", "profile", "create", "new"]
+    @env["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = nil
+    _out, error, status = Open3.capture3(@env, *command, stdin_data: "digitalocean\nxyz1\n")
+    refute status.success?
+    assert_includes error, "Choose a listed region"
+    @env["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = "xyz1"
+    out, error, status = Open3.capture3(@env, *command, stdin_data: "digitalocean\nxyz1\n")
+    assert status.success?, out + error
+    @env["OPSD_PROFILE"] = "new"
+    assert_includes wizard(""), "Current: xyz1"
+    assert_equal "xyz1", YAML.safe_load_file(@output).dig("metadata", "region")
+
+    @env["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = nil
+    before = File.binread(@config)
+    _out, error, status = Open3.capture3(@env, CLI, "config", "profile", "edit", "new", stdin_data: "\n\n")
+    refute status.success?
+    assert_includes error, "Choose a listed region"
+    assert_equal before, File.binread(@config)
+    args = %w[init blueprint kubernetes-foundation other.yaml --variant kubernetes]
+    out, error, status = Open3.capture3(@env, CLI, *args, chdir: @root)
+    refute status.success?
+    assert_includes out + error, "metadata.region"
+    refute File.exist?(File.join(@root, "other.yaml"))
+  end
+
+  def test_invalid_extra_region_list_does_not_echo_input_or_write_a_profile
+    @env["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = "xyz1,synthetic-marker"
+    before = File.binread(@config)
+    out, error, status = Open3.capture3(@env, CLI, "config", "profile", "create", "new", stdin_data: "\n\n")
+    refute status.success?
+    assert_includes error, "OPSD_DIGITALOCEAN_EXTRA_REGIONS"
+    refute_includes out + error, "synthetic-marker"
+    assert_equal before, File.binread(@config)
+  end
+
   def test_invalid_input_leaves_no_file_and_command_can_be_retried
     fields("region", "replicas")
     assert_includes wizard("bad", exit_code: 1), "Invalid choice for Region"

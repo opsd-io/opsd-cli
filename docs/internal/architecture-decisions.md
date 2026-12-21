@@ -144,7 +144,7 @@ implementation work.
 - The intended local state root is `<workspace>/.opsd/`.
 - Provider config should be stored in `<workspace>/.opsd/config`.
 - Resolved provider module releases should be cached under
-  `<workspace>/.opsd/cache/releases/<provider>/<version>`.
+  `<workspace>/.opsd/cache/releases/<provider>/<identity-key>`, keyed by provider, repository and exact ref.
 - This keeps one workspace self-contained and avoids mixing state across
   unrelated environments handled by the same CLI installation.
 - Workspace-local modules and workspace-local lockfiles should remain first-class

@@ -3,6 +3,7 @@
 require "uri"
 
 require_relative "destroy_protection"
+require_relative "digitalocean_regions"
 
 require_relative "manifest/layer_validation"
 require_relative "manifest/network_validation"
@@ -89,6 +90,7 @@ module OPSd
 
       if data["spec"].is_a?(Hash)
         errors.concat(validate_v2_manifest)
+        errors.concat(region_errors)
         errors.concat(validate_doks_config) if doks?
         errors.concat(validate_provider_v2_scope)
         errors.concat(DestroyProtection.new(self).unsupported_fields)
@@ -243,10 +245,9 @@ module OPSd
     end
 
     # Blueprint creation can write a draft before full manifest validation.
-    def validate_doks_names!
-      return unless doks?
-
-      errors = doks_name_errors
+    def validate_blueprint_metadata!
+      errors = region_errors
+      errors.concat(doks_name_errors) if doks?
       raise ValidationError.new(errors) unless errors.empty?
     end
 
@@ -686,6 +687,16 @@ module OPSd
       errors
     end
 
+    def region_errors
+      return [] unless provider == "digitalocean" && region.is_a?(String)
+
+      choices = DigitalOceanRegions.choices
+      return [] if choices.include?(region)
+
+      ["metadata.region must be a known DigitalOcean region. Choose from #{choices.join(', ')} " \
+       "or add a confirmed new region to #{DigitalOceanRegions::EXTRA}."]
+    end
+
     def doks_name_errors
       names = { "metadata.name" => metadata_name,
                 "spec.compute_groups[0].config.node_pool_name" => primary_kubernetes_config["node_pool_name"] }
@@ -701,6 +712,7 @@ module OPSd
       config = primary_kubernetes_config
       prefix = "spec.compute_groups[0].config"
       errors = doks_name_errors
+      errors.concat(validate_doks_subnets(config, prefix))
       if config["node_auto_scale"] == true
         minimum, maximum = Manifest.doks_node_bounds(config)
         # The schema reports invalid types separately.

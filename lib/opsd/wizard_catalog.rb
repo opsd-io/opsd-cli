@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "digitalocean_regions"
+
 module OPSd
   module WizardCatalog
     FIELDS = {
@@ -16,8 +18,7 @@ module OPSd
         description: "DigitalOcean region slug where resources will be created.",
         type: :enum,
         required: true,
-        default: "fra1",
-        choices: %w[nyc1 nyc2 nyc3 ams3 sfo2 sfo3 sgp1 lon1 fra1 tor1 blr1 syd1 atl1 ric1],
+        default: DigitalOceanRegions::DEFAULT,
         targets: [%w[metadata region]]
       },
       "source_mode" => {
@@ -161,7 +162,10 @@ module OPSd
     }.freeze
 
     def self.field(field_id)
-      FIELDS.fetch(field_id)
+      definition = FIELDS.fetch(field_id)
+      return definition unless field_id == "region"
+
+      definition.merge(choices: DigitalOceanRegions.choices)
     end
   end
 end

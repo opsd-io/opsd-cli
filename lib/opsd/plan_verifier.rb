@@ -27,9 +27,8 @@ module OPSd
     end
 
     def verify(plan)
-      unless plan.is_a?(Hash) && plan["resource_changes"].is_a?(Array) && !plan["errored"] && plan["complete"] != false
-        return [finding("blocking", "OPSD-PLAN-INVALID", "Expected a complete plan with resource_changes", address: nil)]
-      end
+      error = plan_error(plan)
+      return [finding("blocking", "OPSD-PLAN-INVALID", error, address: nil)] if error
 
       plan["resource_changes"].each_with_index.flat_map do |change, index|
         unless valid_change?(change)
@@ -76,6 +75,30 @@ module OPSd
     end
 
     private
+
+    def plan_error(plan)
+      invalid = "Expected a complete plan with resource_changes"
+      return invalid unless plan.is_a?(Hash)
+
+      %w[complete errored].each do |flag|
+        next unless plan.key?(flag)
+        next if [true, false].include?(plan[flag])
+
+        return "Expected #{flag} to be a JSON boolean (true or false)"
+      end
+      return invalid if plan["errored"] || plan["complete"] == false
+      if output_only?(plan)
+        return "Cannot verify output-only plans without resource_changes entries. Review the saved plan with tofu show or terraform show."
+      end
+      return invalid unless plan["resource_changes"].is_a?(Array)
+
+      nil
+    end
+
+    def output_only?(plan)
+      outputs = plan["output_changes"]
+      outputs.is_a?(Hash) && !outputs.empty? && (!plan.key?("resource_changes") || plan["resource_changes"] == [])
+    end
 
     def valid_change?(entry)
       return false unless entry.is_a?(Hash) && entry["address"].is_a?(String) && !entry["address"].empty?

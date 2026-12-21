@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "digitalocean_regions"
+
 module OPSd
   class BlueprintManifest
     def build(blueprint, variant, provider:, resolution:, region: nil)
@@ -45,7 +47,7 @@ module OPSd
     private
 
     def default_metadata(name)
-      { "name" => name, "environment" => "development", "region" => "fra1",
+      { "name" => name, "environment" => "development", "region" => DigitalOceanRegions::DEFAULT,
         "tags" => ["managed-by-opsd"], "labels" => {} }
     end
 
