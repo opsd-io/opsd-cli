@@ -13,7 +13,7 @@ require "yaml"
 class PublishedJourney
   ROOT = Pathname(__dir__).join("../..").realpath
   # The commands checked in the guides must run on this exact published CLI.
-  VERSION = "0.4.1"
+  VERSION = "0.5.0"
   INSTALLER_SHA = "2ce7811acba2aaf6332b17b74abfc4df886d70556b55e22be0186a1c187c2aac"
   MODULE_TAG = "v0.3.0"
   MODULE_SHA = "43831065adb68e6a4464da1d7686e5fb89c974ae"
@@ -99,11 +99,12 @@ class PublishedJourney
     raise "line #{i + 1} expected #{left[i].inspect}, got #{right[i].inspect}"
   end
 
-  def check_examples(root = ROOT, bundled: false)
-    source = bundled ? "published bundle" : "checkout"
-    # Only the immutable 0.4.1 archives contain the preceding patch's guide text.
-    # This exception never selects the executable, installer digest or lock version.
-    guide_version = bundled && VERSION == "0.4.1" ? "0.4.0" : VERSION
+  def check_examples(root = ROOT, version: nil, bundled: false)
+    source = version ? "candidate" : (bundled ? "published bundle" : "checkout")
+    # The immutable 0.5.0 bundles still describe 0.4.1. Only tolerate those
+    # labels in the published archive, never when checking candidate artifacts.
+    archived = bundled && !version && VERSION == "0.5.0"
+    guide_version = version || (archived ? "0.4.1" : VERSION)
     examples = ->(file) { root.join(file).read.scan(/^```(?:bash|sh)\n(.*?)^```/m).flatten }
     verify = lambda do |file, *markers|
       @step = "#{source} / #{file}"
@@ -118,8 +119,18 @@ class PublishedJourney
     compare(INSTALL.sub("version=#{VERSION}", "version=#{guide_version}"),
             examples.call("docs/getting-started/install.md").first.to_s)
     verify.call("docs/release/packaging.md", "/v#{guide_version}/scripts/install.sh",
-                "sh install-opsd.sh --version #{guide_version}", "asdf install opsd #{guide_version}")
-    verify.call("README.md", "target CLI #{guide_version}")
+                "sh install-opsd.sh --version #{guide_version}", "asdf install opsd #{guide_version}",
+                "asdf set --home opsd #{guide_version}")
+    if archived
+      verify.call("README.md", "target CLI #{guide_version}")
+    else
+      link = version ? "[Install CLI #{version}](./docs/getting-started/install.md)" : "[Install OPSd](https://opsd.io/docs/installation)"
+      verify.call("README.md", link, "[Coverage methodology](./CONTRIBUTING.md#cli-unit-coverage)")
+      verify.call("CONTRIBUTING.md", "## CLI unit coverage")
+      %w[README.md docs/getting-started/quickstart.md docs/getting-started/setup.md].each do |guide|
+        verify.call(guide, "only for the provider and region")
+      end
+    end
     compare(PROFILE + FOUNDATION, examples.call("README.md").first.to_s)
     verify.call("docs/getting-started/quickstart.md", "Install CLI #{guide_version}",
                 "CLI `#{guide_version}`, provider modules `#{MODULE_TAG}`",
@@ -231,7 +242,7 @@ class PublishedJourney
       pwd -P > "$HOME/workspace"
       printf '%s' "$OPSD_APP_ROOT" > "$HOME/bundle"
     BASH
-    output = command("bash", "-ec", script, input: "\n\n\n")
+    output = command("bash", "-ec", script, input: "\n\n")
     raise "missing work profile" unless output.include?("Current profile: work")
 
     @workspace = Pathname(@home.join("workspace").read.strip)
@@ -308,7 +319,7 @@ class PublishedJourney
 
   def check_initialized_diff(render, changes)
     # The pinned DigitalOcean checkout includes protected-v1 symlinks. CLI
-    # 0.4.1 groups regular files but deliberately reports each link separately.
+    # 0.5.0 groups regular files but deliberately reports each link separately.
     links = render.glob(".terraform/modules/*/modules/protected-v1/*/*.tf").select(&:symlink?)
     expected = ['provider-lock ".terraform.lock.hcl"', 'working ".terraform/"']
     expected.concat(links.map { |path| "unmanaged #{path.relative_path_from(render).to_s.dump}" })

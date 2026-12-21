@@ -152,10 +152,12 @@ the checkout and in the published bundle. It downloads
 the tagged installer, checks its SHA-256 digest and checks `opsd version`
 before using that binary. Keep any older compatibility job separate.
 An unpublished candidate needs its own qualification.
+The reviewed provider for the Quickstart is DigitalOcean v0.3.0 at commit
+`43831065adb68e6a4464da1d7686e5fb89c974ae`. Check this pin separately from the CLI tag.
 
-The published 0.4.1 archives contain guides written for 0.4.0. The smoke
+The published 0.5.0 archives contain guides written for 0.4.1. The smoke
 test checks those archived version labels and their installer example as
-shipped. It executes only the verified 0.4.1 installer and requires 0.4.1
+shipped. It executes only the verified 0.5.0 installer and requires 0.5.0
 in the binary and generated locks. Both sets of guides must match the same
 preview, scaling and export commands. Remove the archive exception when
 advancing the smoke test to a release with matching guides.
@@ -187,7 +189,7 @@ ruby scripts/ci/quickstart_smoke.rb --platform
    configuration and replace module tags with commit hashes in `main.tf`.
    Validate the extracted project without OPSd. The plan checks use synthetic
    creation and deletion records. Never supply a customer plan.
-3. Check the [published 0.4.1 validation counts](https://opsd.io/docs/releases/0.4.1/setup#check-offline-validation-coverage).
+3. Check the [published validation counts](https://opsd.io/docs/releases/0.5.0/setup#check-offline-validation-coverage).
    Require the same results online and offline. Basic GitOps should report
    68 valid and 3 skipped. HTTPS should report 116 valid and 9 skipped.
    Independently verify that only CRD definitions were skipped. Require
@@ -225,7 +227,7 @@ record the page, elapsed time and wording before continuing. Mark each task
 as completed independently, completed with help or incomplete.
 
 After the session, check their answers against the
-[DOKS evaluation](https://opsd.io/docs/releases/0.4.1/doks-evaluation)
+[DOKS evaluation](https://opsd.io/docs/releases/0.5.0/doks-evaluation)
 for this release. Listen for the distinction between local configuration
 and a running cluster. The first `tofu apply` can create billable resources.
 The team keeps the state and credentials. For an existing environment,

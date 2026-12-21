@@ -9,9 +9,9 @@ Do not confuse the release bundle with an `exit-pack`.
 
 ## Release Bundle
 
-These examples target [CLI 0.4.1](https://github.com/opsd-io/opsd-cli/releases/tag/v0.4.1).
+These examples target [CLI 0.5.0](https://github.com/opsd-io/opsd-cli/releases/tag/v0.5.0).
 
-The Linux x86-64 archive for 0.4.1 requires glibc 2.38 or newer.
+The Linux x86-64 archive for 0.5.0 requires glibc 2.38 or newer.
 Check with `getconf GNU_LIBC_VERSION`. On older glibc or musl, use
 a compatible Linux host or VM. Switching to asdf uses the same archive.
 
@@ -19,7 +19,7 @@ The portable installer selects the archive for your OS/architecture, verifies
 the published SHA-256 checksum and checks the embedded runtime before installing:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/v0.4.1/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh --version 0.4.1
+curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/v0.5.0/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh --version 0.5.0
 ```
 
 Open a new terminal or run the printed activation command to use OPSd and its
@@ -31,7 +31,7 @@ settings. Reinstallation refreshes its setup without duplicate hooks. Use
 `--shell` to select a shell explicitly or `--no-shell-setup` to skip these changes.
 
 From a checkout, `sh scripts/install.sh --local` installs a local archive.
-Use `sh scripts/install.sh --version 0.4.1` to select a specific version.
+Use `sh scripts/install.sh --version 0.5.0` to select a specific version.
 Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
 the archive and its matching `.sha256` file for your platform.
 Use `--prefix` to choose another installation parent directory and `--help`
@@ -45,8 +45,8 @@ Add the OPSd plugin and choose a release with assets for your platform:
 
 ```bash
 asdf plugin add opsd https://github.com/opsd-io/opsd-asdf.git
-asdf install opsd 0.4.1
-asdf set --home opsd 0.4.1
+asdf install opsd 0.5.0
+asdf set --home opsd 0.5.0
 opsd version
 ```
 
@@ -72,10 +72,12 @@ provider/schema caches, but needs no cloud credentials.
 ## Recover Missing Release Assets
 
 Use the [Release bundle workflow](https://github.com/opsd-io/opsd-cli/actions/workflows/opsd-release-bundle.yml)
-to rebuild from an existing tag. For `v0.2.0`, enter `v0.2.0` for
-`release-tag` and `refs/tags/v0.2.0` for `checkout-ref`. Once both jobs succeed,
-check that the release lists an archive and its checksum for Linux x64 and
-macOS ARM64. Run the public installer on both platforms to verify the upload.
+to recover missing assets for an existing tag. For releases starting with
+0.5.1, replace `X.Y.Z` with that exact release version. Enter `vX.Y.Z` for
+`release-tag` and `refs/tags/vX.Y.Z` for `checkout-ref`. Keep the original
+tag and previously verified assets intact. Verify the archive and checksum
+for Linux amd64 and macOS arm64, then test the installer on each platform.
+A manual bundle recovery does not trigger a second website deployment.
 
 ## Bundle Qualification
 
@@ -92,6 +94,7 @@ The bundle contains:
 
 - `bin/opsd`
 - `bin/opsd-mcp`
+- `README.md` and `CONTRIBUTING.md` with the CLI coverage methodology
 - repository runtime assets such as `lib/` and `composer/`
 - `docs/` (including `contract.yaml`) and shipped `examples/` for MCP resources
 - an embedded Ruby runtime and its required non-system native libraries under `runtime/`

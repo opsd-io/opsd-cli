@@ -36,6 +36,35 @@ class PinnedProviderCatalogTest < Minitest::Test
     FileUtils.remove_entry(@root)
   end
 
+  def test_changed_cached_catalog_is_rejected_without_discarding_work
+    cli("render manifest demo.yaml --output live")
+    metadata = @provider.join("opsd.yaml")
+    metadata.write(metadata.read.gsub("s-2vcpu-4gb", "custom-size"))
+    @env["OPSD_MODULES_DIGITALOCEAN_REF"] = VERSION
+    before = snapshot
+    ["init blueprint kubernetes-foundation new.yaml --variant kubernetes", "validate manifest demo.yaml",
+     "verify config demo.yaml", "add database postgres demo.yaml --id db",
+     "render manifest demo.yaml --output live"].each do |command|
+      error = cli(command, success: false)
+      assert_includes error, "Cached provider modules"
+      assert_includes error, "move"
+      assert_equal before, snapshot
+    end
+  end
+
+  def test_online_and_offline_use_the_same_files_and_reject_staged_changes
+    @env["OPSD_MODULES_OFFLINE"] = "0"
+    cli("render manifest demo.yaml --output online")
+    @env["OPSD_MODULES_OFFLINE"] = "1"
+    cli("render manifest demo.yaml --output offline")
+    assert_equal @root.join("online/opsd.auto.tfvars").read, @root.join("offline/opsd.auto.tfvars").read
+    @provider.join("blueprints/extra.yaml").write("id: extra\n")
+    assert_includes cli("validate manifest demo.yaml", success: false), "Cached provider modules"
+    git("add", ".")
+    @env["OPSD_MODULES_OFFLINE"] = "0"
+    assert_includes cli("validate manifest demo.yaml", success: false), "Cached provider modules"
+  end
+
   def test_unrelated_main_cannot_change_acceptance_or_rejection_of_a_locked_profile
     invalid = @root.join("invalid.yaml")
     invalid.write(@manifest.read.sub("profile: s-2vcpu-4gb", "profile: main-only"))
@@ -52,10 +81,13 @@ class PinnedProviderCatalogTest < Minitest::Test
     add_main(profile: "s-2vcpu-4gb")
     pin = YAML.safe_load_file(@lock)["provider_modules"]
     cli("verify config demo.yaml")
-    cli("render manifest demo.yaml --output live")
-    refs = @root.join("live/main.tf").read.scan(/\?ref=([^"]+)"/).flatten
-    assert_equal [VERSION], refs.uniq
-    assert_equal pin, YAML.safe_load_file(@root.join("live/opsd.lock.yaml"))["provider_modules"]
+    %w[live repeated].each do |output|
+      cli("render manifest demo.yaml --output #{output}")
+      refs = @root.join(output, "main.tf").read.scan(/\?ref=([^"]+)"/).flatten
+      assert_equal [pin.fetch("commit")], refs.uniq
+      assert_equal pin, YAML.safe_load_file(@root.join(output, "opsd.lock.yaml"))["provider_modules"].except("resolved_at")
+    end
+    assert_equal VERSION, YAML.safe_load_file(@lock).dig("provider_modules", "version")
   end
 
   def test_edit_uses_locked_addons_and_capabilities

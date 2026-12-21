@@ -1,19 +1,61 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require_relative "../scripts/ci/quickstart_smoke"
+require_relative "../scripts/release/version_guides"
 
 class SetupDocumentationTest < Minitest::Test
   def test_candidate_docs_keep_cli_and_provider_versions_separate
     install, quickstart, setup = %w[install quickstart setup].map do |name|
       File.read(path("docs/getting-started/#{name}.md"))
     end
-    assert_includes install, "version=0.4.1"
-    assert_includes quickstart, "Install CLI 0.4.1"
-    assert_includes quickstart, "/docs/releases/0.4.1/doks-evaluation"
-    assert_includes setup, "fresh shell with CLI 0.4.1"
+    assert_includes install, "version=#{PublishedJourney::VERSION}"
+    assert_includes quickstart, "Install CLI #{PublishedJourney::VERSION}"
+    assert_includes quickstart, "/docs/releases/#{PublishedJourney::VERSION}/doks-evaluation"
+    assert_includes setup, "fresh shell with CLI #{PublishedJourney::VERSION}"
     assert_includes quickstart, "cp demo.yaml two-nodes.yaml\nopsd scale compute-group two-nodes.yaml cluster --replicas 2"
     [File.read(path("README.md")), quickstart, setup].each do |guide|
       assert_includes guide, "export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0"
+    end
+  end
+
+  def test_release_guides_select_the_candidate_without_modifying_history
+    Dir.mktmpdir do |directory|
+      root = Pathname(directory)
+      version = "8.7.6"
+      %w[docs README.md CONTRIBUTING.md].each { |name| FileUtils.cp_r(path(name), root) }
+      readme = root.join("README.md")
+      coverage = readme.read.partition("<!-- cli-coverage:end -->").first
+      ReleaseGuides.render(root, version)
+      PublishedJourney.new(root).send(:check_examples, root, version:)
+      assert_equal coverage, readme.read.partition("<!-- cli-coverage:end -->").first
+      assert_includes readme.read, "/docs/releases/#{version}/quickstart"
+      assert_includes readme.read, "/docs/releases/0.5.0/installation"
+      assert_includes root.join("docs/getting-started/setup.md").read, "CLI 0.4.1 saved"
+      assert_includes root.join("docs/release/process.md").read, "/docs/releases/#{version}/setup"
+      assert_includes root.join("docs/release/process.md").read, "published 0.5.0 archives"
+    end
+  end
+
+  def test_docs_snapshot_selects_the_same_release
+    Dir.mktmpdir do |directory|
+      version = "8.7.6"
+      env = { "OPSD_RELEASE_VERSION" => version, "OUTPUT_DIR" => directory, "RUBY_BIN" => RbConfig.ruby }
+      output, status = Open3.capture2e(env, "sh", path("scripts/release/build_docs_snapshot.sh"))
+      assert status.success?, output
+      snapshot = Pathname(directory).join("opsd_#{version}_docs")
+      assert_includes snapshot.join("docs/getting-started/install.md").read, "version=#{version}\n"
+      assert_includes snapshot.join("docs/release/packaging.md").read, "asdf install opsd #{version}"
+    end
+  end
+
+  def test_mcp_setup_matches_the_shipped_example
+    example = YAML.safe_load_file(path("examples/kubernetes-environment.yaml"))
+    version = example.dig("spec", "origin", "modules", "version")
+    %w[docs/getting-started/mcp-setup.md docs/reference/mcp-hosts.md].each do |file|
+      guide = File.read(path(file))
+      assert_includes guide, "export OPSD_MODULES_DIGITALOCEAN_REF=#{version}\n"
+      refute_includes guide, "/main/scripts/install.sh"
     end
   end
 
@@ -28,7 +70,8 @@ class SetupDocumentationTest < Minitest::Test
       indexes = steps.map { |step| commands.index(step) || flunk("#{file} is missing #{step}") }
       assert_equal indexes.sort, indexes, file
       assert_equal 1, commands.scan("export OPSD_WORKSPACE_ROOT=").size, file
-      assert_match(/token\s+blank/i, guide, file)
+      assert_includes guide, "only for the provider and region", file
+      refute_match(/token\s+blank/i, guide, file)
     end
   end
 
@@ -67,7 +110,7 @@ class SetupDocumentationTest < Minitest::Test
     end
     assert_includes setup, "gateway.networking.k8s.io/v1 Gateway"
     assert_includes setup, "116 valid and 9 skipped"
-    assert_includes setup, "CLI 0.4.1 bundles this schema"
+    assert_includes setup, "CLI #{PublishedJourney::VERSION} bundles this schema"
     refute_includes setup, "Public HTTPS is unsupported offline in CLI 0.3.0"
   end
 
