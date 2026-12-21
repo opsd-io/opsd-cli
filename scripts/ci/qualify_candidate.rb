@@ -24,19 +24,31 @@ end
 class CandidateQualification
   PLATFORMS = %w[linux_amd64 darwin_arm64].freeze
 
-  def initialize(tag, directory, source_version: OPSd::VERSION, changelog: PublishedJourney::ROOT.join("CHANGELOG.md"))
+  def self.check_source!(tag, source_version: OPSd::VERSION, changelog: PublishedJourney::ROOT.join("CHANGELOG.md"))
     raise "Expected a vX.Y.Z tag" unless tag.match?(/\Av\d+\.\d+\.\d+\z/)
 
-    @version = tag.delete_prefix("v")
-    raise "source version #{source_version} disagrees with #{tag}" unless source_version == @version
+    expected = tag.delete_prefix("v")
+    raise "source version #{source_version} disagrees with #{tag}" unless source_version == expected
 
     # An older matching entry must not hide a different release at the top.
     heading = changelog.each_line.find { |line| line.match?(/^## \[?\d/) }
-    version = Regexp.escape(@version)
+    version = Regexp.escape(expected)
     unless heading&.match?(%r{^## (?:#{version}|\[#{version}\]\(\S+(?:/|\.\.\.)v#{version}\))(?=\s|$)})
-      raise "CHANGELOG.md must start its release history with #{@version}"
+      raise "CHANGELOG.md must start its release history with #{expected}"
     end
 
+    expected
+  end
+
+  def self.check_release_pr!(title, **source)
+    version = title[/\brelease (\d+\.\d+\.\d+)\z/, 1]
+    raise "Expected a Release Please title ending in release X.Y.Z" unless version
+
+    check_source!("v#{version}", **source)
+  end
+
+  def initialize(tag, directory, **source)
+    @version = self.class.check_source!(tag, **source)
     @directory = Pathname(directory).realpath
   end
 
