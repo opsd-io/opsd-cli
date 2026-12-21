@@ -120,6 +120,15 @@ opsd verify plan review.json
 tofu show review.tfplan
 ```
 
+`opsd verify plan` checks resource changes. If present, `complete` must be
+the JSON boolean `true` and `errored` must be `false`. A missing
+`resource_changes` array blocks verification. An empty array with no output
+changes passes. Terraform and OpenTofu can omit the array for output-only
+plans. OPSd returns exit 1 with `OPSD-PLAN-INVALID` for plans with output
+changes and no resource entries, even if the array is present but empty.
+Stop and review the saved plan with `tofu show` or `terraform show`. Keep
+the original JSON intact.
+
 Ask a teammate to check the revision, account, state, costs and the intended
 node pool change. Stop for unexpected creates, deletion, replacement,
 unrelated changes or blocking findings. If the plan fails, resolve the cause
