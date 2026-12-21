@@ -125,6 +125,17 @@ jobs:
           set -euo pipefail
           sh scripts/release/build_portable_bundle.sh 2>&1 | tee .tmp/mcp-diagnostics/bundle.log
 
+      - name: Qualify the native candidate Quickstart before publication
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.os == 'ubuntu-latest' && 'linux_amd64' || 'darwin_arm64' }}
+        run: |
+          set -euo pipefail
+          version="$(ruby -Ilib -ropsd/version -e 'print OPSd::VERSION')"
+          archive="opsd_${version}_${PLATFORM}.tar.gz"
+          (cd dist && shasum -a 256 "$archive" > "$archive.sha256")
+          ruby scripts/ci/qualify_candidate.rb "v$version" "$PLATFORM" dist
+
       - name: Check packaged glibc requirement and Linux installer compatibility
         if: matrix.os == 'ubuntu-latest'
         run: |

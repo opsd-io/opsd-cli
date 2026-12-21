@@ -17,15 +17,16 @@ before you grant cloud access.
 
 ## Quick start
 
-The [Setup](./docs/getting-started/setup.md) and [Quickstart](./docs/getting-started/quickstart.md)
-in this checkout target CLI 0.4.1. The archived 0.4.1 guides still mention the previous patch.
-
-[Install CLI 0.4.1](./docs/getting-started/install.md) and open a new Bash or
+[Install OPSd](https://opsd.io/docs/installation) and open a new Bash or
 Zsh session with Git on your PATH. This example pins the public DigitalOcean
 modules for the session. Close the terminal when you finish the example.
-Press Enter to accept DigitalOcean and `fra1`. On CLI 0.4.1, leave the API
-token blank. This checkout asks only for the provider and region, then
+Press Enter to accept DigitalOcean and `fra1`. OPSd asks only for the provider and region, then
 prints deployment instructions. Never paste a token into OPSd.
+
+For local instructions, see [Setup](./docs/getting-started/setup.md)
+and [Quickstart](./docs/getting-started/quickstart.md).
+The original 0.5.0 archives mistakenly point to 0.4.1. If you have one,
+follow the [corrected 0.5.0 installation guide](https://opsd.io/docs/releases/0.5.0/installation).
 
 ```bash
 export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0

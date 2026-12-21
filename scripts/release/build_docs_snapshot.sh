@@ -50,6 +50,8 @@ for file in README.md SUPPORT.md CONTRIBUTING.md SECURITY.md RELEASE.md CHANGELO
   fi
 done
 
+"${RUBY_BIN:-ruby}" --disable-gems "${SCRIPT_DIR}/version_guides.rb" "${SNAPSHOT_ROOT}" "${VERSION}"
+
 cat > "${SNAPSHOT_ROOT}/release.json" <<EOF
 {
   "name": "opsd-cli-docs",

@@ -2,10 +2,10 @@
 
 Use the portable bundle for **macOS on Apple silicon** or **Linux x86-64**.
 Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
-0.4.1 and the checksum for your platform. The bundle includes Ruby. You need Git and
+0.5.0 and the checksum for your platform. The bundle includes Ruby. You need Git and
 access to public GitHub repositories for the first preview.
 
-The Linux x86-64 bundle for 0.4.1 needs **glibc 2.38 or newer**. Run
+The Linux x86-64 bundle for 0.5.0 needs **glibc 2.38 or newer**. Run
 `getconf GNU_LIBC_VERSION` before installing. On older glibc or musl,
 use a compatible Linux host or VM and keep your current installation.
 The asdf plugin uses the same bundle. The macOS bundle is unaffected.
@@ -17,7 +17,7 @@ Run this in a writable directory with curl, tar and a SHA-256 tool
 installs under `~/opsd` and configures your shell's PATH and completion.
 
 ```bash
-version=0.4.1
+version=0.5.0
 curl -fsSL "https://raw.githubusercontent.com/opsd-io/opsd-cli/v$version/scripts/install.sh" -o install-opsd.sh &&
   sh install-opsd.sh --version "$version"
 ```
@@ -30,12 +30,12 @@ Use Bash or Zsh for the examples below.
 opsd version
 ```
 
-Expect `0.4.1`. If another version appears, check `command -v opsd` and
+Expect `0.5.0`. If another version appears, check `command -v opsd` and
 activate the intended installation again. An extracted bundle also works
 directly via its absolute `bin/opsd` path. See [Setup](./setup.md).
 
-Continue with the [local Kubernetes preview](./quickstart.md). If the CLI asks for an API
-token, leave it blank. You can compare two worker counts before installing OpenTofu.
+Continue with the [local Kubernetes preview](./quickstart.md). OPSd asks only
+for the provider and region. You can compare two worker counts before installing OpenTofu.
 
 ## Other ways to use OPSd
 

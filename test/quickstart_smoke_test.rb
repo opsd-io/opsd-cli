@@ -33,28 +33,29 @@ class QuickstartSmokeTest < Minitest::Test
   def test_checkout_examples_use_the_published_scale_command
     @journey.send(:check_examples)
     assert_includes PublishedJourney::PREVIEW, "opsd scale compute-group two-nodes.yaml cluster --replicas 2"
-    assert_includes PublishedJourney::INSTALL, "version=0.4.1"
+    assert_includes PublishedJourney::INSTALL, "version=0.5.0"
   end
 
   def test_stale_checkout_names_the_mismatched_guide
     copy_guides
     guide = @home.join("docs/getting-started/quickstart.md")
-    guide.write(guide.read.sub("/releases/0.4.1/doks-evaluation", "/releases/0.4.0/doks-evaluation"))
+    guide.write(guide.read.sub("/releases/0.5.0/doks-evaluation", "/releases/0.4.1/doks-evaluation"))
 
     error = assert_raises(RuntimeError) { @journey.send(:check_examples, @home) }
     assert_includes error.message, "docs/getting-started/quickstart.md"
-    assert_includes error.message, "/releases/0.4.1/doks-evaluation"
+    assert_includes error.message, "/releases/0.5.0/doks-evaluation"
   end
 
   def test_archived_labels_do_not_relax_checkout_or_runtime_checks
     copy_guides
-    @home.glob("**/*.md").each { |file| file.write(file.read.gsub("0.4.1", "0.4.0")) }
+    @home.glob("**/*.md").each { |file| file.write(file.read.gsub("0.5.0", "0.4.1")) }
+    @home.join("README.md").open("a") { |file| file.puts "These examples target CLI 0.4.1" }
     @journey.send(:check_examples, @home, bundled: true)
     error = assert_raises(RuntimeError) { @journey.send(:check_examples, @home) }
     assert_includes error.message, "docs/getting-started/install.md"
 
     lock = @live.join("opsd.lock.yaml")
-    lock.write(lock.read.sub("0.4.1", "0.4.0"))
+    lock.write(lock.read.sub("0.5.0", "0.4.1"))
     assert_raises(RuntimeError) { @journey.send(:check_render, @live, 1) }
   end
 
@@ -143,7 +144,7 @@ class QuickstartSmokeTest < Minitest::Test
   private
 
   def copy_guides
-    %w[README.md docs/getting-started/install.md docs/getting-started/quickstart.md
+    %w[README.md CONTRIBUTING.md docs/getting-started/install.md docs/getting-started/quickstart.md
        docs/getting-started/setup.md docs/release/packaging.md docs/reference/commands.md
        docs/exit-pack.md].each do |file|
       target = @home.join(file)
