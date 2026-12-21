@@ -68,6 +68,12 @@ and then other cached revisions in reverse directory-name order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
 
+OPSd checks cached Git checkouts before using their profiles, blueprints
+or modules, including offline. If the cache has changed, save your edits
+and move the reported checkout outside the cache. Retry online with the
+same ref to download a clean copy. OPSd never resets local changes for you.
+Keep development edits in a workspace checkout under `modules/<provider>`.
+
 After `opsd modules sync`, a new `init blueprint` verifies the synchronized
 provider files against `opsd.lock.yaml` and records the pinned repository,
 release and full Git commit. The provider's own checkout can also supply a

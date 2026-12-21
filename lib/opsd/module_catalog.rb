@@ -15,6 +15,8 @@ require_relative "contract_store"
 
 module OPSd
   class ModuleCatalog
+    class InvalidCache < RuntimeError; end
+
     DEFAULT_REPOS = {
       "digitalocean" => "https://github.com/opsd-io/modules-digitalocean.git"
     }.freeze
@@ -83,6 +85,8 @@ module OPSd
       end
 
       resolve_cached_release(provider, requested_ref: requested_ref) || raise("Provider #{provider} is not supported yet.")
+    rescue InvalidCache
+      raise
     rescue StandardError => e
       # A cache fallback must never bypass a failed lock or synchronized tree check.
       raise e if offline? || (lockfile_path && (File.file?(lockfile_path) || File.symlink?(lockfile_path)))
@@ -232,8 +236,7 @@ module OPSd
         raise missing_modules_message(provider, version)
       end
       sync_remote_release!(provider, repo_url, version, repo_root)
-      commit = try_git(repo_root, "rev-parse", "HEAD").to_s.strip
-      raise "Missing Git revision for cached provider modules at #{repo_root}" if commit.empty?
+      commit = verified_cache_commit(repo_root)
 
       if expected_commit && commit != expected_commit
         raise "Locked module commit mismatch for provider=#{provider}. Expected #{expected_commit}, got #{commit}."
@@ -335,8 +338,7 @@ module OPSd
       repo = normalize_repo_url(repo_url_for(provider).to_s.strip) if repo.empty?
       repo = "cached-release" if repo.empty?
 
-      commit = try_git(repo_root, "rev-parse", "HEAD").to_s.strip
-      commit = "unknown" if commit.empty?
+      commit = verified_cache_commit(repo_root)
 
       {
         provider: provider,
@@ -346,6 +348,20 @@ module OPSd
         resolved_at: Time.now.utc.iso8601,
         workspace_root: workspace_root
       }
+    end
+
+    def verified_cache_commit(root)
+      commit = try_git(root, "rev-parse", "--verify", "HEAD^{commit}").to_s.strip
+      # Include ignored files because blueprint discovery reads the filesystem.
+      # Disable index writes and reject flags that can hide local modifications.
+      status = try_git(root, "--no-optional-locks", "-c", "core.fsmonitor=false", "status",
+                       "--porcelain=v1", "--ignored", "--untracked-files=all")
+      tracked = try_git(root, "ls-files", "-v", "-z")
+      return commit if Manifest::GIT_COMMIT_PATTERN.match?(commit) && status == "" &&
+                       tracked && tracked.each_line("\0").all? { |file| file.start_with?("H ") }
+
+      raise InvalidCache, "Cached provider modules at #{root} have changed or cannot be verified. " \
+                          "Save your edits and move the checkout aside, then retry online to restore the release."
     end
 
     def cached_release_version(provider, requested_ref: nil)
@@ -394,7 +410,7 @@ module OPSd
       # Git otherwise walks up from an unpacked module to the client's repo.
       return unless root.join(".git").exist?
 
-      env = { "GIT_DIR" => nil, "GIT_WORK_TREE" => nil, "GIT_COMMON_DIR" => nil }
+      env = { "GIT_DIR" => nil, "GIT_WORK_TREE" => nil, "GIT_COMMON_DIR" => nil, "GIT_INDEX_FILE" => nil }
       stdout, _stderr, status = Open3.capture3(env, "git", "-C", root.to_s, "--git-dir=.git", *args)
       return stdout if status.success?
 
