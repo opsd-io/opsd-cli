@@ -16,18 +16,7 @@ from jsonschema import Draft202012Validator, ValidationError
 
 from mcp_protocol_test import TIMEOUT, WireServer, request
 from mcp_tool_execution_test import read_manifest, workspace_snapshot, write_workspace
-from mcp_workspace_test import workspace_client
-
-
-def git(repo, *args):
-    return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.PIPE, timeout=TIMEOUT).decode().strip()
-
-
-def commit_repo(repo):
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "add", ".")
-    git(repo, "-c", "user.name=OPSd Test", "-c", "user.email=opsd@example.test", "commit", "-qm", "test fixture")
-    return git(repo, "rev-parse", "HEAD")
+from mcp_workspace_test import commit_repo, git, workspace_client
 
 
 def git_source_redirect(url, checkout):
@@ -134,6 +123,9 @@ class McpPlatformWorkflowTest(unittest.IsolatedAsyncioTestCase):
                 "profiles": {"compute": {"kubernetes": ["main-only"]}},
             }))
             pin["commit"] = commit_repo(release)
+            git(release, "remote", "add", "origin", pin["repo"])
+            git(release, "tag", pin["version"])
+            git(release, "checkout", "--detach", pin["version"])
             manifest.write_text(json.dumps(data))
             (workspace / "opsd.lock.yaml").write_text(json.dumps({
                 "provider_modules": {"provider": "digitalocean", **pin},

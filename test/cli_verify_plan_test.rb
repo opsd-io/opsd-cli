@@ -27,6 +27,34 @@ class CliVerifyPlanTest < Minitest::Test
     assert_empty @verifier.verify(plan)
   end
 
+  def test_optional_plan_flags_are_json_booleans
+    %w[complete errored].each do |flag|
+      ["false", "true", 0, 1, nil, [], {}].each do |value|
+        assert_invalid_plan(plan.merge(flag => value), "Expected #{flag} to be a JSON boolean (true or false)")
+      end
+      out, = verify_plan(plan.merge(flag => "false"), status: 1)
+      assert_includes out, "[OPSD-PLAN-INVALID] Expected #{flag} to be a JSON boolean"
+      refute_includes out, "Plan is supported"
+    end
+    assert_empty @verifier.verify(plan.merge("errored" => false))
+    assert_empty @verifier.verify(plan.merge("complete" => true, "errored" => false))
+  end
+
+  def test_output_only_plans_explain_why_verification_stops
+    # Saved plans from output "example" { value = "review" }, exported
+    # with show -json by the engines in .tool-versions. Timestamps omitted.
+    %w[terraform tofu].each do |engine|
+      data = JSON.parse(File.read(File.join(ROOT, "test/fixtures/plans/#{engine}-output-only.json")))
+      refute data.key?("resource_changes")
+      out, = verify_plan(data, status: 1)
+      assert_includes out, "[OPSD-PLAN-INVALID] Cannot verify output-only plans"
+      assert_includes out, "resource_changes"
+      refute_includes out, "Plan is supported"
+      assert @verifier.verify(data.merge("resource_changes" => [])).first.blocking?
+      assert_empty @verifier.verify(data.merge("resource_changes" => [change(["create"])]))
+    end
+  end
+
   def test_malformed_change_identifies_its_index_even_after_valid_changes
     valid = change(["create"])
     [nil, valid.merge("address" => ""), valid.merge("address" => 1), valid.merge("change" => nil),

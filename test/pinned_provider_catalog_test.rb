@@ -23,6 +23,9 @@ class PinnedProviderCatalogTest < Minitest::Test
     @manifest = @root.join("demo.yaml")
     data = YAML.safe_load_file(APP.join("examples/kubernetes-environment.yaml"))
     pin = data.dig("spec", "origin", "modules")
+    git("remote", "add", "origin", pin.fetch("repo"))
+    git("tag", VERSION)
+    git("checkout", "--detach", VERSION)
     pin["commit"] = git("rev-parse", "HEAD")
     @manifest.write(YAML.dump(data))
     @lock = @root.join("opsd.lock.yaml")
@@ -34,6 +37,35 @@ class PinnedProviderCatalogTest < Minitest::Test
 
   def teardown
     FileUtils.remove_entry(@root)
+  end
+
+  def test_changed_cached_catalog_is_rejected_without_discarding_work
+    cli("render manifest demo.yaml --output live")
+    metadata = @provider.join("opsd.yaml")
+    metadata.write(metadata.read.gsub("s-2vcpu-4gb", "custom-size"))
+    @env["OPSD_MODULES_DIGITALOCEAN_REF"] = VERSION
+    before = snapshot
+    ["init blueprint kubernetes-foundation new.yaml --variant kubernetes", "validate manifest demo.yaml",
+     "verify config demo.yaml", "add database postgres demo.yaml --id db",
+     "render manifest demo.yaml --output live"].each do |command|
+      error = cli(command, success: false)
+      assert_includes error, "Cached provider modules"
+      assert_includes error, "move"
+      assert_equal before, snapshot
+    end
+  end
+
+  def test_online_and_offline_use_the_same_files_and_reject_staged_changes
+    @env["OPSD_MODULES_OFFLINE"] = "0"
+    cli("render manifest demo.yaml --output online")
+    @env["OPSD_MODULES_OFFLINE"] = "1"
+    cli("render manifest demo.yaml --output offline")
+    assert_equal @root.join("online/opsd.auto.tfvars").read, @root.join("offline/opsd.auto.tfvars").read
+    @provider.join("blueprints/extra.yaml").write("id: extra\n")
+    assert_includes cli("validate manifest demo.yaml", success: false), "Cached provider modules"
+    git("add", ".")
+    @env["OPSD_MODULES_OFFLINE"] = "0"
+    assert_includes cli("validate manifest demo.yaml", success: false), "Cached provider modules"
   end
 
   def test_unrelated_main_cannot_change_acceptance_or_rejection_of_a_locked_profile

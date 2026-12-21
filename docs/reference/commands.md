@@ -37,11 +37,15 @@ Bootstrap changes a live cluster. Stop after rendering for the local preview.
 For a deployment, use an isolated kubeconfig and check the cluster and account
 against the deployment record. Remove any `HELM_KUBEAPISERVER` override.
 
-With CLI 0.4.1, run `opsd bootstrap --manifest demo.yaml` in a terminal.
-Read the context name and type it exactly to proceed. Enter cancels. To
-upgrade scripts from 0.3.0, pass a reviewed context name explicitly.
-Set `EXPECTED_CONTEXT` from deployment configuration, never by accepting
-whatever `kubectl config current-context` prints.
+In an interactive terminal, run `opsd bootstrap --manifest demo.yaml`.
+Compare the displayed context with the reviewed target and type the name
+exactly to proceed. Press Enter without a name to cancel. An incorrect
+name or end of input also cancels.
+
+For noninteractive use, pass `--context` explicitly. This includes scripts
+that redirect either standard input or standard output. Set `EXPECTED_CONTEXT`
+from reviewed deployment configuration. Copying the result of
+`kubectl config current-context` into that variable would bypass the check.
 
 ```bash
 opsd bootstrap --context "${EXPECTED_CONTEXT:?Set the reviewed Kubernetes context}" --manifest demo.yaml
@@ -105,7 +109,7 @@ records this setting in its index. Run the CI check in a fresh render directory
 before initializing it. OpenTofu initialization alone can cause exit
 code 1 by adding `.terraform/` and the provider lock file `.terraform.lock.hcl`.
 The current CLI groups downloaded files under `working` and labels the provider
-lock as `provider-lock`. CLI 0.4.1 still reports symlinks individually as
+lock as `provider-lock`. It reports symlinks individually as
 `unmanaged`, including the links in `modules/protected-v1` from the pinned
 DigitalOcean checkout. Inspect unexpected entries before continuing.
 CLI 0.3.0 lists downloaded files individually as
@@ -256,13 +260,16 @@ Use `config profile` when you need a named local CLI profile.
 - `config profile use` saves the workspace selection.
 - `config profile current` prints the effective profile, provider and configured region.
 
-In this checkout, `create`, `edit` and `configure` ask only for a provider and
-region. Press Enter to accept each default. After saving, OPSd prints
-deployment instructions. Scripts can send two lines or keep the empty
-middle line used by older CI runners. OPSd rejects unlisted region input
-without printing it or saving the profile. Never pass a token to OPSd.
-See [Protect local profiles](../getting-started/setup.md#protect-local-profiles)
-for deployment and migration from CLI 0.4.1.
+The `create`, `edit` and `configure` commands ask only for the provider and
+region. Press Enter to accept each default. Scripts should send an explicit
+provider and region on two lines and omit the former token line. Never pass
+a token to OPSd. After saving, the CLI prints deployment instructions.
+
+If an older profile contains a token, run `opsd config profile remove-token work`
+in that workspace, substituting your profile name. This preserves the saved
+selection and removes the local value. Revoke exposed credentials separately
+at the provider. See [Protect local profiles](../getting-started/setup.md#protect-local-profiles)
+for deployment and migration steps.
 
 A nonempty `OPSD_PROFILE` takes precedence over the saved selection. While it
 is set, both `use` and `current` show the effective and saved names separately.

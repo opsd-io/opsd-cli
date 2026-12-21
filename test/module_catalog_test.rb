@@ -8,6 +8,59 @@ require "minitest/autorun"
 require "opsd/module_catalog"
 
 class ModuleCatalogTest < Minitest::Test
+  def test_repository_and_exact_ref_have_distinct_online_and_offline_entries
+    Dir.mktmpdir do |root|
+      repos = %w[one two].map { |name| File.join(root, name) }
+      env = {}
+      catalog = OPSd::ModuleCatalog.new(workspace_root: root, env:)
+      pins = {}
+      repos.each do |repo|
+        create_untagged_remote_repo(repo)
+        env["OPSD_MODULES_DIGITALOCEAN_REPO"] = repo
+        %w[release/qa release-qa].each do |ref|
+          run!("git", "-C", repo, "commit", "--allow-empty", "-m", "#{repo} #{ref}")
+          run!("git", "-C", repo, "tag", ref)
+          env["OPSD_MODULES_DIGITALOCEAN_REF"] = ref
+          pins[[repo, ref]] = git_output("git", "-C", repo, "rev-parse", "HEAD").strip
+          assert_equal pins[[repo, ref]], catalog.resolve("digitalocean").fetch(:commit)
+        end
+      end
+      env["OPSD_MODULES_OFFLINE"] = "1"
+      pins.each do |(repo, ref), commit|
+        env["OPSD_MODULES_DIGITALOCEAN_REPO"] = repo
+        env["OPSD_MODULES_DIGITALOCEAN_REF"] = ref
+        result = catalog.resolve("digitalocean")
+        assert_equal [repo, ref, commit], result.values_at(:repo, :version, :commit)
+      end
+      env["OPSD_MODULES_DIGITALOCEAN_REF"] = "release+qa"
+      assert_includes assert_raises(RuntimeError) { catalog.resolve("digitalocean") }.message, "release+qa"
+      env.delete("OPSD_MODULES_DIGITALOCEAN_REF")
+      assert_equal pins[[repos.last, "release/qa"]], catalog.resolve("digitalocean").fetch(:commit)
+    end
+  end
+
+  def test_legacy_checkout_needs_a_matching_origin_and_ref
+    Dir.mktmpdir do |root|
+      repo = File.join(root, "origin")
+      create_untagged_remote_repo(repo)
+      run!("git", "-C", repo, "branch", "release/qa")
+      folder = File.join(root, ".opsd/cache/releases/digitalocean/release-qa/modules/digitalocean")
+      run!("git", "clone", "--branch", "release/qa", repo, folder)
+      env = { "OPSD_MODULES_DIGITALOCEAN_REPO" => repo, "OPSD_MODULES_OFFLINE" => "1",
+              "OPSD_MODULES_DIGITALOCEAN_REF" => "release-qa" }
+      catalog = OPSd::ModuleCatalog.new(workspace_root: root, env:)
+      assert_raises(RuntimeError) { catalog.resolve("digitalocean") }
+      env["OPSD_MODULES_DIGITALOCEAN_REF"] = "release/qa"
+      assert_equal "release/qa", catalog.resolve("digitalocean").fetch(:version)
+      run!("git", "-C", folder, "remote", "remove", "origin")
+      assert_raises(RuntimeError) { catalog.resolve("digitalocean") }
+      env.delete("OPSD_MODULES_OFFLINE")
+      fresh = catalog.resolve("digitalocean")
+      refute_equal folder, fresh.fetch(:workspace_root).join("modules/digitalocean").to_s
+      assert File.directory?(folder)
+    end
+  end
+
   def test_uses_local_workspace_when_provider_modules_are_present
     Dir.mktmpdir("opsd-workspace") do |workspace|
       provider_root = File.join(workspace, "modules", "digitalocean", "blueprints")
@@ -40,6 +93,7 @@ class ModuleCatalogTest < Minitest::Test
       cached_blueprint_root = File.join(workspace, ".opsd", "cache", "releases", "digitalocean", "main", "modules", "digitalocean", "blueprints")
       FileUtils.mkdir_p(cached_blueprint_root)
       File.write(File.join(cached_blueprint_root, "kubernetes-foundation.yaml"), base_blueprint("Cached Release"))
+      commit_cache(File.dirname(cached_blueprint_root), File.join(workspace, "unavailable-repository"))
 
       catalog = OPSd::ModuleCatalog.new(
         workspace_root: workspace,
@@ -79,6 +133,7 @@ class ModuleCatalogTest < Minitest::Test
     Dir.mktmpdir("opsd-offline-cache") do |workspace|
       release = File.join(workspace, ".opsd", "cache", "releases", "digitalocean", "main")
       FileUtils.mkdir_p(File.join(release, "modules", "digitalocean", "blueprints"))
+      commit_cache(File.join(release, "modules", "digitalocean"))
       catalog = OPSd::ModuleCatalog.new(workspace_root: workspace, env: { "OPSD_MODULES_OFFLINE" => "1" })
       def catalog.run_git!(_args)
         raise "Unexpected remote Git command"
@@ -114,8 +169,8 @@ class ModuleCatalogTest < Minitest::Test
       resolved = catalog.resolve("digitalocean")
 
       assert_equal "v1.1.0", resolved.fetch(:version)
-      assert_equal File.join(cache, "releases", "digitalocean", "v1.1.0"), resolved.fetch(:workspace_root).to_s
-      assert File.file?(File.join(cache, "releases", "digitalocean", "v1.1.0", "modules", "digitalocean", "blueprints", "kubernetes-foundation.yaml"))
+      assert_equal File.join(cache, "releases", "digitalocean"), resolved.fetch(:workspace_root).dirname.to_s
+      assert File.file?(resolved.fetch(:workspace_root).join("modules/digitalocean/blueprints/kubernetes-foundation.yaml"))
     end
   end
 
@@ -137,6 +192,7 @@ class ModuleCatalogTest < Minitest::Test
             - postgres
       YAML
 
+      commit_cache(cached_release, File.join(root, "missing-remote"))
       catalog = OPSd::ModuleCatalog.new(
         workspace_root: workspace,
         cache_root: cache,
@@ -282,8 +338,8 @@ class ModuleCatalogTest < Minitest::Test
       resolved = catalog.resolve("digitalocean")
 
       assert_equal "main", resolved.fetch(:version)
-      assert_equal File.join(cache, "releases", "digitalocean", "main"), resolved.fetch(:workspace_root).to_s
-      assert_includes File.read(File.join(cache, "releases", "digitalocean", "main", "modules", "digitalocean", "blueprints", "kubernetes-foundation.yaml")), "Main Branch Blueprint"
+      assert_equal File.join(cache, "releases", "digitalocean"), resolved.fetch(:workspace_root).dirname.to_s
+      assert_includes File.read(resolved.fetch(:workspace_root).join("modules/digitalocean/blueprints/kubernetes-foundation.yaml")), "Main Branch Blueprint"
     end
   end
 
@@ -305,12 +361,20 @@ class ModuleCatalogTest < Minitest::Test
       resolved = catalog.resolve("digitalocean")
 
       assert_equal "main", resolved.fetch(:version)
-      assert_equal File.join(cache, "releases", "digitalocean", "main"), resolved.fetch(:workspace_root).to_s
-      assert_includes File.read(File.join(cache, "releases", "digitalocean", "main", "modules", "digitalocean", "blueprints", "kubernetes-foundation.yaml")), "Main Only Blueprint"
+      assert_equal File.join(cache, "releases", "digitalocean"), resolved.fetch(:workspace_root).dirname.to_s
+      assert_includes File.read(resolved.fetch(:workspace_root).join("modules/digitalocean/blueprints/kubernetes-foundation.yaml")), "Main Only Blueprint"
     end
   end
 
   private
+
+  def commit_cache(path, repo = OPSd::ModuleCatalog::DEFAULT_REPOS.fetch("digitalocean"))
+    run!("git", "init", "-b", "main", path)
+    run!("git", "-C", path, "remote", "add", "origin", repo)
+    run!("git", "-C", path, "add", ".")
+    run!("git", "-C", path, "-c", "user.name=OPSd Test", "-c", "user.email=test@example.com",
+         "commit", "--allow-empty", "-m", "cache fixture")
+  end
 
   def create_tagged_remote_repo(path)
     FileUtils.mkdir_p(File.join(path, "blueprints"))

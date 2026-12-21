@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       checkout-ref:
-        description: Git ref to build.
+        description: Same tag as release-tag, optionally prefixed by refs/tags/.
         required: true
         type: string
 
@@ -20,12 +20,16 @@ permissions:
 
 jobs:
   bundle:
-    uses: opsd-io/public-workflows/.github/workflows/cli-release-bundle.yml@main
+    name: Release bundle (public-workflows af3f1e1ffe25)
+    uses: opsd-io/public-workflows/.github/workflows/cli-release-bundle.yml@af3f1e1ffe253195e57f8e6540fa31fa0ba5e0c8
     with:
+      qualify-candidate: true
       checkout-ref: ${{ inputs.checkout-ref || github.ref }}
       release-tag: ${{ inputs.release-tag || github.ref_name }}
 
   website-docs:
+    # Manual recovery only restores missing assets. A separate workflow retries docs.
+    if: github.event_name == 'push'
     needs: bundle
     uses: ./.github/workflows/opsd-website-docs.yml
     with:

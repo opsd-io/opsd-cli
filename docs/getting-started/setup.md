@@ -27,10 +27,9 @@ The workspace holds your files, profile selection in `.opsd/config`, caches
 and synchronized modules. Keep its absolute path separate from `OPSD_APP_ROOT`.
 For an existing Quickstart workspace, skip creation and return to it with
 `cd "$OPSD_WORKSPACE_ROOT"`. Otherwise start fresh with Git and network access.
-Use a fresh shell with CLI 0.4.1. The examples pin the public modules
+Use a fresh shell with CLI 0.5.0. The examples pin the public modules
 for this session. Close the shell when finished. At the prompts, accept
-DigitalOcean and `fra1`. In CLI 0.4.1, leave the API token blank. This
-checkout asks only for the provider and region, then shows how to supply
+DigitalOcean and `fra1`. OPSd asks only for the provider and region, then shows how to supply
 credentials when you run OpenTofu or Terraform.
 
 ```bash
@@ -56,28 +55,30 @@ the saved profile. Rendering an existing manifest uses its `metadata.region`.
 
 ### Protect local profiles
 
-The profile wizard in this checkout saves the provider and region, then
-prints deployment instructions automatically. Local generation and
-validation need no cloud token.
+The profile wizard saves the provider and region, then prints deployment
+instructions. Local generation and validation need no cloud token.
 
-OpenTofu and Terraform use `TF_VAR_digitalocean_token` for the DigitalOcean
-API token. In this checkout, the wizard prints a Bash and Zsh example.
-Run it only in the initialized deployment directory after checking the
-backend and workspace. Enter the token at the hidden prompt. The example
-uses a subshell so the new value expires when the plan command finishes.
+OpenTofu and Terraform read the DigitalOcean token from
+`TF_VAR_digitalocean_token`. For a local plan, use the Bash or Zsh example
+printed by the wizard after checking the deployment directory, backend
+and workspace. Enter the token at the hidden prompt. The example uses a
+subshell so the value expires when the plan command finishes.
 
-After rendering, see **Supply the DigitalOcean token** in `live/README.md`
-for local, GitHub Actions and GitLab CI examples. The same instructions ship
-in the Exit Pack. In CI, let the runner set the environment variable from a
-protected secret only for the trusted deployment step. Keep the token out
-of manifests, variable files, shell history and Git.
+In CI, map a protected secret such as `DIGITALOCEAN_TOKEN` to
+`TF_VAR_digitalocean_token` only in the trusted plan or apply step. See
+**Supply the DigitalOcean token** in the generated `live/README.md` or
+Exit Pack for GitHub Actions and GitLab CI examples. Keep credentials
+out of manifests, variable files, shell history and Git.
+
+#### Remove a token saved by an older CLI
 
 CLI 0.4.1 saved nonempty tokens in plain text in `.opsd/config`. Exclude
-`.opsd/` from Git, shared archives and CI logs. This checkout ignores existing
-tokens and warns about them on `show` and `edit`. After arranging credentials
-for deployment, run `opsd config profile remove-token work` in a version
-that lists `remove-token` under `opsd config profile --help`. This removes
-only the local copy. It preserves the profile and its selection.
+`.opsd/` from Git, shared archives and CI logs. The current CLI
+ignores these tokens and warns on `show` and `edit`. In each affected
+workspace, run `opsd config profile remove-token work` for the `work`
+profile. Substitute the actual profile name as needed. This removes only
+the local copy and preserves your selection. It does not revoke the token
+at DigitalOcean.
 
 On Linux and macOS, the CLI restricts the workspace `.opsd` directory to
 its owner (0700) and the config file to owner read/write (0600). Reading an
@@ -96,7 +97,7 @@ opsd validate manifest demo.yaml
 opsd render manifest demo.yaml --output live
 ```
 
-Check `live/opsd.lock.yaml` for CLI `0.4.1` and DigitalOcean modules
+Check `live/opsd.lock.yaml` for CLI `0.5.0` and DigitalOcean modules
 `v0.3.0` at commit `43831065adb68e6a4464da1d7686e5fb89c974ae`.
 Inspect `live/main.tf` and `live/opsd.auto.tfvars`. The default manifest has a
 placeholder GitHub source. Layer directories may contain only README files.
@@ -161,7 +162,7 @@ not passed a schema check.
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/platform-demo.yaml" --platform --offline
 ```
 
-**Optional Gateway check.** CLI 0.4.1 includes the Gateway API v1.3.0
+**Optional Gateway check.** CLI 0.5.0 includes the Gateway API v1.3.0
 schema. Validate online first, then repeat offline. Copy
 `platform-demo.yaml` to `gateway-demo.yaml`. Add `cluster_subnet: 10.240.0.0/16` and
 `service_subnet: 10.241.0.0/19` under `spec.compute_groups[0].config`.
@@ -191,7 +192,7 @@ opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform
 opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
 ```
 
-#### Expected results for CLI 0.4.1
+#### Expected results for CLI 0.5.0
 
 For the pinned DigitalOcean v0.3.0 and Kubernetes `e94e9f1` examples with
 Kubernetes schemas 1.33.0, kubeconform 0.7.0, Helm 4.3.0, Terraform 1.15.7
@@ -212,7 +213,7 @@ behavior separately on the target cluster.
 | --- | --- |
 | `Offline validation cache is missing` or `Offline Kubernetes schema cache is missing` | Run `--platform` online with the same manifest and workspace to populate the provider or built-in schema cache. Retry offline. |
 | `Offline validation schema is missing` | Read the API version and kind in the error. For a chart resource, check that an enabled chart serves that CRD version with an OpenAPI schema. |
-| `gateway.networking.k8s.io/v1 Gateway` | Check the API version and the CLI installation. CLI 0.4.1 bundles this schema. |
+| `gateway.networking.k8s.io/v1 Gateway` | Check the API version and the CLI installation. CLI 0.5.0 bundles this schema. |
 | Exit 0 with skipped resources | Review the skipped kinds before approving a deployment. In CI, fail the check if any required resource lacks validation. |
 
 ## 5. Connect Through MCP
@@ -242,7 +243,7 @@ and troubleshooting.
 
 The published CLI check runs the local preview and Exit Pack handoff in a
 fresh workspace. It checks the platform with empty caches, then repeats the
-validation offline. For CLI 0.4.1 the check requires the bundled Gateway
+validation offline. For CLI 0.5.0 the check requires the bundled Gateway
 schema and the [same counts](#check-offline-validation-coverage) in both runs.
 
 When changing the setup guide, keep these checks in sync.

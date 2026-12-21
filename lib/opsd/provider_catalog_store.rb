@@ -2,6 +2,7 @@
 
 require "pathname"
 require "yaml"
+require_relative "module_catalog"
 
 module OPSd
   class ProviderCatalogStore
@@ -50,27 +51,8 @@ module OPSd
     end
 
     def cached_metadata_path_for(provider)
-      root = @workspace_root.join(".opsd", "cache", "releases", provider.to_s)
-      preferred = root.join("main", "modules", provider.to_s, "opsd.yaml")
-      return preferred if present?(preferred)
-
-      root.children.sort_by(&:basename).reverse_each do |release|
-        next if release.basename.to_s == "main" || !release.directory?
-
-        path = release.join("modules", provider.to_s, "opsd.yaml")
-        return path if present?(path)
-      end
-      nil
-    rescue Errno::ENOENT
-      nil
-    end
-
-    # Pathname#file? also returns false for access errors and non-regular files.
-    def present?(path)
-      path.stat
-      true
-    rescue Errno::ENOENT
-      false
+      root = ModuleCatalog.new(workspace_root: @workspace_root).cached_provider_root(provider.to_s)
+      root&.join("opsd.yaml")
     end
   end
 end

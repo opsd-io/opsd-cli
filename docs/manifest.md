@@ -63,10 +63,24 @@ alone does not establish that the selected module version supports a policy.
 
 For an active provider, the catalog reads product blueprint YAML files from
 the workspace's `modules/<provider>/blueprints` directory first. If that
-directory is absent, it checks `.opsd/cache/releases/<provider>/main`
-and then other cached revisions in reverse directory-name order. A local
+directory is absent, offline discovery checks the selected repository's
+cached `main` and then other refs in reverse lexical order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
+
+OPSd checks cached Git checkouts before using their profiles, blueprints
+or modules, including offline. If the cache has changed, save your edits
+and move the reported checkout outside the cache. Retry online with the
+same ref to download a clean copy. OPSd never resets local changes for you.
+Keep development edits in a workspace checkout under `modules/<provider>`.
+
+Each new checkout under `.opsd/cache/releases/<provider>/` uses a key
+derived from the provider, normalized repository URL and exact Git ref.
+For example, `release/qa` and `release-qa` have independent entries.
+An older checkout can be reused when its Git origin and checked-out
+branch, tag or commit confirm the requested identity. Otherwise, retry
+online with the same repository and ref to populate a separate entry.
+OPSd leaves the old directory in place.
 
 After `opsd modules sync`, a new `init blueprint` verifies the synchronized
 provider files against `opsd.lock.yaml` and records the pinned repository,
@@ -248,7 +262,7 @@ kind: Environment
 metadata:
   name: <environment-name>
   environment: <development|staging|production>
-  region: <provider-region>
+  region: fra1  # DigitalOcean example. Select a region supported by your provider.
   tags: []
   labels: {}
 
@@ -292,6 +306,19 @@ internal hyphens for both `metadata.name` and `spec.compute_groups[0].config.nod
 For example, use `acme-prod-1` and `workers-1`. OPSd rejects invalid names before
 writing a new render or changing the module lock. It never silently renames
 an existing environment.
+
+The profile region supplies a default for new manifests only. Existing
+manifests always use their own `metadata.region`. Both wizards, validation,
+config verification and rendering check the same local DigitalOcean list.
+This works offline without credentials and does not check live capacity.
+
+If DigitalOcean introduces a region before the next OPSd release, confirm
+its slug and DOKS availability with the provider. Add the slug to
+`OPSD_DIGITALOCEAN_EXTRA_REGIONS` in each shell and CI job that uses it.
+For example, `export OPSD_DIGITALOCEAN_EXTRA_REGIONS=xyz1` uses a fictional
+slug. Separate multiple slugs with commas. Use three lowercase ASCII letters
+followed by a positive integer. OPSd rejects unknown slugs until you explicitly
+add them or install a version that includes them.
 
 ### `spec.provider`
 
@@ -499,11 +526,11 @@ For HTTPS with a GitHub App, use an
 | `https://github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`. Use a repository-scoped read token as the password and the username required by its credential type. For a GitHub App installation token, use `x-access-token`. |
 | `ssh://git@github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Add the matching public key to the repository as a read-only deploy key and ensure Argo CD trusts the Git server's SSH host key. |
 
-For CLI 0.4.0, set `EXPECTED_CONTEXT` independently from your deployment
-record. The active context must match. In a terminal you can omit
-`--context` and type the displayed name to confirm. See
-[bootstrap target selection](./reference/commands.md#choose-the-bootstrap-target)
-before migrating CI from 0.3.0.
+For noninteractive bootstrap, set `EXPECTED_CONTEXT` from the reviewed
+deployment record. The active context must match. In a terminal, omit
+`--context` to confirm by typing the displayed name exactly. Press Enter
+without a name to cancel. Review [bootstrap target selection](./reference/commands.md#choose-the-bootstrap-target)
+before deploying.
 
 ```sh
 opsd bootstrap --context "${EXPECTED_CONTEXT:?Set the reviewed Kubernetes context}" --manifest environment.yaml
@@ -770,7 +797,14 @@ compute_groups:
       create_vpc: true
 ```
 
-Supported fields include Kubernetes version, upgrade and HA flags, VPC settings, optional `cluster_subnet` and `service_subnet` CIDRs for DigitalOcean VPC-native networking, node-pool sizing/autoscaling, tags/labels, and maintenance settings. Set both subnet fields together; DigitalOcean requires non-overlapping RFC 1918 ranges.
+Supported fields include Kubernetes version, upgrade and HA flags, VPC settings,
+node-pool sizing and autoscaling, tags, labels and maintenance settings.
+
+For DigitalOcean VPC-native networking, set `cluster_subnet` and
+`service_subnet` together. Use RFC 1918 IPv4 network addresses with numeric
+prefixes, such as `10.240.0.0/16`. These networks and any explicit
+`vpc_ip_range` must be disjoint. OPSd checks the pair even when Gateway API
+is disabled. Without Gateway API you may omit both subnets.
 
 The DOKS-managed Gateway API baseline requires an explicit Kubernetes version
 of 1.33 or later and both VPC-native subnet fields. Enable the component under

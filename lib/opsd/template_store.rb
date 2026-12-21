@@ -2,6 +2,7 @@
 
 require "pathname"
 require "yaml"
+require_relative "module_catalog"
 
 require_relative "blueprint_manifest"
 require_relative "doks_capabilities"
@@ -154,25 +155,17 @@ module OPSd
 
       releases_root.children.select(&:directory?).each_with_object({}) do |provider_path, memo|
         provider = provider_path.basename.to_s
+        next if @workspace_root.join("modules", provider, "blueprints").directory?
+
         cached = cached_blueprint_root(provider)
         memo[provider] = cached if cached
       end
     end
 
     def cached_blueprint_root(provider)
-      releases_root = @workspace_root.join(".opsd", "cache", "releases", provider)
-      return nil unless releases_root.directory?
-
-      preferred = releases_root.join("main", "modules", provider, "blueprints")
-      return preferred if preferred.directory?
-
-      candidates = releases_root.children.select(&:directory?).sort_by(&:basename).reverse
-      candidates.each do |version_root|
-        blueprint_root = version_root.join("modules", provider, "blueprints")
-        return blueprint_root if blueprint_root.directory?
-      end
-
-      nil
+      root = ModuleCatalog.new(workspace_root: @workspace_root).cached_provider_root(provider)
+      path = root&.join("blueprints")
+      path if path&.directory?
     end
 
     def humanize_blueprint_id(id)
