@@ -1,9 +1,48 @@
 # frozen_string_literal: true
 
+require "ipaddr"
+
 module OPSd
   class Manifest
     module NetworkValidation
+      PRIVATE_NETWORKS = %w[10.0.0.0/8 172.16.0.0/12 192.168.0.0/16].map { |cidr| IPAddr.new(cidr) }.freeze
+
       private
+
+      def validate_doks_subnets(config, prefix)
+        return [] unless config.key?("cluster_subnet") || config.key?("service_subnet")
+
+        errors = []
+        keys = %w[cluster_subnet service_subnet]
+        keys << "vpc_ip_range" if config.key?("vpc_ip_range")
+        networks = keys.filter_map do |key|
+          network = private_ipv4_network(config[key])
+          if network
+            [key, network]
+          else
+            errors << "#{prefix}.#{key} must be an RFC 1918 IPv4 CIDR when using VPC-native networking"
+            nil
+          end
+        end
+        networks.combination(2) do |(key, network), (other_key, other_network)|
+          if network.include?(other_network) || other_network.include?(network)
+            errors << "#{prefix}.#{key} must not overlap #{other_key}"
+          end
+        end
+        errors
+      end
+
+      def private_ipv4_network(value)
+        return unless value.is_a?(String)
+
+        network = IPAddr.new(value)
+        # IPAddr also accepts host bits and dotted masks. Require a network in CIDR notation.
+        return unless value == "#{network}/#{network.prefix}"
+
+        network if PRIVATE_NETWORKS.any? { |range| range.include?(network) }
+      rescue IPAddr::InvalidAddressError
+        nil
+      end
 
       def validate_v2_dns_settings(dns, prefix, allow_target_ref: false, node_ids: [])
         errors = []

@@ -68,6 +68,12 @@ and then other cached revisions in reverse directory-name order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
 
+OPSd checks cached Git checkouts before using their profiles, blueprints
+or modules, including offline. If the cache has changed, save your edits
+and move the reported checkout outside the cache. Retry online with the
+same ref to download a clean copy. OPSd never resets local changes for you.
+Keep development edits in a workspace checkout under `modules/<provider>`.
+
 After `opsd modules sync`, a new `init blueprint` verifies the synchronized
 provider files against `opsd.lock.yaml` and records the pinned repository,
 release and full Git commit. The provider's own checkout can also supply a
@@ -783,7 +789,14 @@ compute_groups:
       create_vpc: true
 ```
 
-Supported fields include Kubernetes version, upgrade and HA flags, VPC settings, optional `cluster_subnet` and `service_subnet` CIDRs for DigitalOcean VPC-native networking, node-pool sizing/autoscaling, tags/labels, and maintenance settings. Set both subnet fields together; DigitalOcean requires non-overlapping RFC 1918 ranges.
+Supported fields include Kubernetes version, upgrade and HA flags, VPC settings,
+node-pool sizing and autoscaling, tags, labels and maintenance settings.
+
+For DigitalOcean VPC-native networking, set `cluster_subnet` and
+`service_subnet` together. Use RFC 1918 IPv4 network addresses with numeric
+prefixes, such as `10.240.0.0/16`. These networks and any explicit
+`vpc_ip_range` must be disjoint. OPSd checks the pair even when Gateway API
+is disabled. Without Gateway API you may omit both subnets.
 
 The DOKS-managed Gateway API baseline requires an explicit Kubernetes version
 of 1.33 or later and both VPC-native subnet fields. Enable the component under

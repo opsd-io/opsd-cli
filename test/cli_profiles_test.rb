@@ -55,6 +55,40 @@ class CliProfilesTest < Minitest::Test
     assert_equal({ "provider" => "digitalocean", "region" => "sfo3" }, YAML.safe_load_file(@config).dig("profiles", "work"))
   end
 
+  def test_delayed_legacy_region_reaches_profile_and_new_manifest
+    Open3.popen2e(@env, CLI, "config", "profile", "create", "work") do |input, output, child|
+      input.write("digitalocean\n\n")
+      input.flush
+      refute child.join(0.5), "Profile saved before the legacy region arrived"
+      input.puts "nyc1"
+      input.close
+      transcript = Timeout.timeout(10) { output.read }
+      assert child.value.success?, transcript
+      refute_includes transcript, "API token: "
+    end
+    command("use")
+    assert_includes command("current"), "Region: nyc1"
+    provider = File.join(@root, "modules/digitalocean")
+    FileUtils.mkdir_p(File.dirname(provider))
+    FileUtils.cp_r(File.join(__dir__, "fixtures/modules-digitalocean-v0.3.0"), provider)
+    [["init", "-q"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.com",
+                                   "commit", "-qm", "Fixture"]].each do |args|
+      assert system("git", "-C", provider, *args)
+    end
+    out, status = Open3.capture2e(@env, CLI, "init", "blueprint", "kubernetes-foundation",
+                                  "demo.yaml", "--variant", "kubernetes", chdir: @root)
+    assert status.success?, out
+    assert_equal "nyc1", YAML.safe_load_file(File.join(@root, "demo.yaml")).dig("metadata", "region")
+  end
+
+  def test_explicit_provider_and_eof_keep_the_default
+    command("create", "digitalocean\n\n")
+    assert_includes command("show"), "region: fra1"
+    command("edit", "digitalocean\nnyc1\n")
+    command("edit", "digitalocean\n")
+    assert_includes command("show"), "region: nyc1"
+  end
+
   def test_local_plan_example_passes_the_token_only_to_the_child
     snippet = command("create", "\nfra1\n")[/^\(\n.*?^\)$/m]
     refute_nil snippet

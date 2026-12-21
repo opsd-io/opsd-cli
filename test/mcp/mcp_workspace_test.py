@@ -15,6 +15,17 @@ from mcp_protocol_test import APP_ROOT, TIMEOUT, server_environment
 from mcp_tool_execution_test import read_manifest, workspace_snapshot, write_workspace
 
 
+def git(repo, *args):
+    return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.PIPE, timeout=TIMEOUT).decode().strip()
+
+
+def commit_repo(repo):
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", ".")
+    git(repo, "-c", "user.name=OPSd Test", "-c", "user.email=opsd@example.test", "commit", "-qm", "test fixture")
+    return git(repo, "rev-parse", "HEAD")
+
+
 @asynccontextmanager
 async def workspace_client(workspace, cwd, **overrides):
     env = server_environment(workspace)
@@ -163,6 +174,7 @@ class McpWorkspaceTest(unittest.IsolatedAsyncioTestCase):
                 if version == "v1.0.0":
                     metadata = cached / "opsd.yaml"
                     metadata.write_text(json.dumps({"profiles": {"compute": {"kubernetes": ["obsolete-profile"]}}, "addons": {}}))
+                commit_repo(cached)
             shutil.rmtree(workspace / "modules")
             async with workspace_client(workspace, workspace) as client:
                 catalog = await self.read_json(client, "opsd://catalog/blueprints/digitalocean")

@@ -359,6 +359,43 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_doks_subnet_validation_with_and_without_gateway
+    workspace do
+      render
+      cluster = "10.240.0.0/16"
+      service = "10.241.0.0/19"
+      [false, true].each do |gateway|
+        edit do |spec|
+          spec.dig("layers", "infrastructure", "components")["gateway-api"] = { "enabled" => gateway }
+          config = spec.dig("compute_groups", 0, "config")
+          config["kubernetes_version"] = gateway ? "1.33.1-do.0" : "latest"
+          config.merge!("cluster_subnet" => cluster, "service_subnet" => service)
+        end
+        cli("verify config demo.yaml")
+        assert_includes render[:vars], %("#{cluster}")
+        original = File.read("demo.yaml")
+        [
+          ["cluster_subnet", nil], ["service_subnet", nil], ["cluster_subnet", "invalid"],
+          ["service_subnet", "10.241.0.0/33"], ["cluster_subnet", "10.240.1.1/16"],
+          ["service_subnet", "10.240.0.0/19"], ["service_subnet", "10.241.0.0/255.255.0.0"],
+          ["cluster_subnet", "10.0.0.0/7"], ["service_subnet", "203.0.113.0/24"],
+          ["cluster_subnet", "fd00::/64"], ["vpc_ip_range", "10.241.0.0/24"]
+        ].each do |key, value|
+          edit do |spec|
+            config = spec.dig("compute_groups", 0, "config")
+            if value
+              config[key] = value
+            else
+              config.delete(key)
+            end
+          end
+          reject_yaml("compute_groups[0].config")
+          File.write("demo.yaml", original)
+        end
+      end
+    end
+  end
+
   def test_database_and_cache_lifecycle
     workspace do
       base = render

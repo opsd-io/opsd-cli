@@ -25,6 +25,15 @@ class ManifestValidationTest < Minitest::Test
     assert_equal true, OPSd::Manifest.new(data).layers.dig("infrastructure", "enabled")
   end
 
+  def test_gateway_requires_a_version_and_both_subnets
+    data = kubernetes_manifest
+    OPSd::Manifest.new(data).validate!
+    data.dig("spec", "layers", "infrastructure", "components")["gateway-api"] = { "enabled" => true }
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    assert_includes error.errors.join("\n"), "explicit version 1.33 or later"
+    assert_includes error.errors.join("\n"), "cluster_subnet and service_subnet"
+  end
+
   def test_v2_accepts_independent_gateway_profiles
     data = kubernetes_manifest
     data.dig("spec", "compute_groups", 0, "config").merge!(

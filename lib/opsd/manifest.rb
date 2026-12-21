@@ -712,6 +712,7 @@ module OPSd
       config = primary_kubernetes_config
       prefix = "spec.compute_groups[0].config"
       errors = doks_name_errors
+      errors.concat(validate_doks_subnets(config, prefix))
       if config["node_auto_scale"] == true
         minimum, maximum = Manifest.doks_node_bounds(config)
         # The schema reports invalid types separately.
