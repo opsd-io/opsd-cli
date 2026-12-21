@@ -68,6 +68,12 @@ and then other cached revisions in reverse directory-name order. A local
 directory takes precedence even when empty. Sources are never combined.
 Without an available provider the catalog returns no blueprints.
 
+OPSd checks cached Git checkouts before using their profiles, blueprints
+or modules, including offline. If the cache has changed, save your edits
+and move the reported checkout outside the cache. Retry online with the
+same ref to download a clean copy. OPSd never resets local changes for you.
+Keep development edits in a workspace checkout under `modules/<provider>`.
+
 After `opsd modules sync`, a new `init blueprint` verifies the synchronized
 provider files against `opsd.lock.yaml` and records the pinned repository,
 release and full Git commit. The provider's own checkout can also supply a
@@ -77,7 +83,9 @@ repository cannot supply the provider revision.
 
 A manifest uses its adjacent lock first. For a nested manifest with no
 adjacent lock, OPSd uses the synchronized lock at `OPSD_WORKSPACE_ROOT`.
-Standard renders of synchronized modules use the full commit in Git sources.
+Standard remote renders use the full locked commit in every Git source,
+including when built from synchronized modules. The lock retains the release
+tag for reference. Unversioned workspace previews use local paths.
 Platform renders continue to reference the verified local trees.
 
 Manifest validation, config verification, edits and rendering use the same

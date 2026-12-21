@@ -135,11 +135,9 @@ module OPSd
     def render_source(resolution, include_platform)
       return resolution if include_platform
       return resolution.merge(synced: true) if resolution[:repo] == "local-workspace"
-      return resolution unless resolution[:synced]
 
-      # Standard renders must remain portable even when built from a local
-      # archive. Preserve the release tag in the lock, pin Git sources by SHA.
-      resolution.merge(synced: false, version: resolution.fetch(:commit))
+      # Standard renders stay portable even when built from a synchronized tree.
+      resolution.merge(synced: false)
     end
 
     def validated_manifest(path)

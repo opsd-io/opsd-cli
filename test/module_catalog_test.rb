@@ -40,6 +40,7 @@ class ModuleCatalogTest < Minitest::Test
       cached_blueprint_root = File.join(workspace, ".opsd", "cache", "releases", "digitalocean", "main", "modules", "digitalocean", "blueprints")
       FileUtils.mkdir_p(cached_blueprint_root)
       File.write(File.join(cached_blueprint_root, "kubernetes-foundation.yaml"), base_blueprint("Cached Release"))
+      commit_cache(File.dirname(cached_blueprint_root))
 
       catalog = OPSd::ModuleCatalog.new(
         workspace_root: workspace,
@@ -79,6 +80,7 @@ class ModuleCatalogTest < Minitest::Test
     Dir.mktmpdir("opsd-offline-cache") do |workspace|
       release = File.join(workspace, ".opsd", "cache", "releases", "digitalocean", "main")
       FileUtils.mkdir_p(File.join(release, "modules", "digitalocean", "blueprints"))
+      commit_cache(File.join(release, "modules", "digitalocean"))
       catalog = OPSd::ModuleCatalog.new(workspace_root: workspace, env: { "OPSD_MODULES_OFFLINE" => "1" })
       def catalog.run_git!(_args)
         raise "Unexpected remote Git command"
@@ -137,6 +139,7 @@ class ModuleCatalogTest < Minitest::Test
             - postgres
       YAML
 
+      commit_cache(cached_release)
       catalog = OPSd::ModuleCatalog.new(
         workspace_root: workspace,
         cache_root: cache,
@@ -311,6 +314,13 @@ class ModuleCatalogTest < Minitest::Test
   end
 
   private
+
+  def commit_cache(path)
+    run!("git", "init", "-b", "main", path)
+    run!("git", "-C", path, "add", ".")
+    run!("git", "-C", path, "-c", "user.name=OPSd Test", "-c", "user.email=test@example.com",
+         "commit", "--allow-empty", "-m", "cache fixture")
+  end
 
   def create_tagged_remote_repo(path)
     FileUtils.mkdir_p(File.join(path, "blueprints"))
