@@ -311,6 +311,31 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_invalid_doks_names_leave_the_previous_render_and_lock_intact
+    workspace do
+      render
+      snapshot = lambda do
+        files = Dir.glob("render-1/**/*", File::FNM_DOTMATCH).select { |path| File.file?(path) }
+        files.to_h { |path| [path, File.binread(path)] }
+      end
+      before = snapshot.call
+      assert File.file?("opsd.lock.yaml")
+      edit { |_spec, data| data["metadata"]["name"] = 'Acme "Production"' }
+      reject("validate manifest demo.yaml", "metadata.name")
+      reject("verify config demo.yaml", "metadata.name")
+      reject("render manifest demo.yaml --output render-1", "metadata.name")
+      reject("render manifest demo.yaml --output invalid", "metadata.name")
+      refute File.exist?("invalid")
+      assert_equal before, snapshot.call
+
+      edit do |spec, data|
+        data["metadata"]["name"] = "acme-1"
+        spec["compute_groups"][0]["config"]["node_pool_name"] = "pool\nother"
+      end
+      reject_yaml("compute_groups[0].config.node_pool_name")
+    end
+  end
+
   def test_database_and_cache_lifecycle
     workspace do
       base = render

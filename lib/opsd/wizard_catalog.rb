@@ -5,7 +5,7 @@ module OPSd
     FIELDS = {
       "project_name" => {
         label: "Project name",
-        description: "Human-readable name for the environment and generated project.",
+        description: "Use lowercase letters, digits and internal hyphens for DOKS, e.g. acme-prod-1.",
         type: :string,
         required: true,
         targets: [%w[metadata name], %w[spec defaults project]],

@@ -4,7 +4,6 @@ require "pathname"
 require "fileutils"
 require "yaml"
 require "erb"
-require "json"
 
 require_relative "composer_store"
 require_relative "deployment_help"
@@ -29,6 +28,7 @@ module OPSd
       ensure_provider_supported!(provider, manifest)
 
       scenario_id = scenario_id_for(manifest)
+      manifest.validate_doks_names!
       DoksCapabilities.validate!(manifest)
       protection = DestroyProtection.new(manifest)
       protection.verify!(@workspace_root, source: module_source, pin: module_lock&.fetch("provider_modules", nil))
@@ -276,8 +276,8 @@ module OPSd
       config = manifest.primary_kubernetes_config
       minimum, maximum = Manifest.doks_node_bounds(config)
       lines = []
-      lines << %(cluster_name        = "#{manifest.metadata_name}")
-      lines << %(region              = "#{manifest.region}")
+      lines << %(cluster_name        = #{hcl_string(manifest.metadata_name)})
+      lines << %(region              = #{hcl_string(manifest.region)})
       lines << %(kubernetes_version  = #{hcl_scalar(config.fetch("kubernetes_version", "latest"))})
       lines << %(cluster_tags        = #{hcl_list(default_tags(manifest, "kubernetes-basic"))})
       lines << %(auto_upgrade        = #{config.fetch("auto_upgrade", true)})
@@ -286,8 +286,8 @@ module OPSd
       lines << ""
       lines << %(create_vpc      = #{config.fetch("create_vpc", true)})
       lines << %(vpc_uuid        = #{hcl_scalar(config["vpc_uuid"])})
-      lines << %(vpc_name        = "#{manifest.metadata_name}-vpc")
-      lines << %(vpc_description = "#{default_project_description(manifest)} VPC")
+      lines << %(vpc_name        = #{hcl_string("#{manifest.metadata_name}-vpc")})
+      lines << %(vpc_description = #{hcl_string("#{default_project_description(manifest)} VPC")})
       lines << %(vpc_ip_range    = #{hcl_scalar(config["vpc_ip_range"])})
       lines << %(cluster_subnet  = #{hcl_scalar(config["cluster_subnet"])})
       lines << %(service_subnet  = #{hcl_scalar(config["service_subnet"])})
@@ -305,10 +305,10 @@ module OPSd
       lines << %(maintenance_start_time = #{hcl_scalar(config["maintenance_start_time"])})
       lines << %(maintenance_duration   = #{hcl_scalar(config["maintenance_duration"])})
       lines << ""
-      lines << %(project_name        = "#{manifest.metadata_name}")
-      lines << %(project_description = "#{default_project_description(manifest)}")
+      lines << %(project_name        = #{hcl_string(manifest.metadata_name)})
+      lines << %(project_description = #{hcl_string(default_project_description(manifest))})
       lines << %(project_purpose     = "Service or API")
-      lines << %(project_environment = "#{capitalize(manifest.environment)}")
+      lines << %(project_environment = #{hcl_string(capitalize(manifest.environment))})
       lines.join("\n") + "\n"
     end
 
@@ -316,14 +316,20 @@ module OPSd
       return "{}" if hash.empty?
 
       body = hash.map do |key, value|
-        %(  #{hcl_map_string(key)} = #{hcl_map_string(value)})
+        %(  #{hcl_string(key)} = #{hcl_string(value)})
       end.join("\n")
       "{\n#{body}\n}"
     end
 
-    def hcl_map_string(value)
-      # Quoted HCL strings still interpret template sequences.
-      JSON.generate(value.to_s).gsub(/[$%](?=\{)/) { |marker| marker * 2 }
+    # HCL interprets template markers even in quotes and rejects JSON's \b and \f.
+    HCL_ESCAPES = { '"' => '\"', "\\" => "\\\\", "\n" => '\n', "\r" => '\r', "\t" => '\t',
+                    "$" => "$$", "%" => "%%" }.freeze
+
+    def hcl_string(value)
+      escaped = value.to_s.gsub(/["\\\x00-\x1f]|[$%](?=\{)/) do |char|
+        HCL_ESCAPES.fetch(char) { format('\u%04x', char.ord) }
+      end
+      %("#{escaped}")
     end
 
     def hcl_list(items)
@@ -353,7 +359,7 @@ module OPSd
       when true, false, Integer
         value.to_s
       else
-        JSON.generate(value.to_s)
+        hcl_string(value)
       end
     end
 

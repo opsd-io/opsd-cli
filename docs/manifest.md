@@ -284,6 +284,13 @@ Shared environment metadata.
 `metadata.name` is expected to serve as the stable environment identity and the
 logical project/namespace name used during rendering.
 
+For DigitalOcean Kubernetes, OPSd uses this name for the cluster and derives
+names such as the VPC name from it. Use lowercase ASCII letters, digits and
+internal hyphens for both `metadata.name` and `spec.compute_groups[0].config.node_pool_name`.
+For example, use `acme-prod-1` and `workers-1`. OPSd rejects invalid names before
+writing a new render or changing the module lock. It never silently renames
+an existing environment.
+
 ### `spec.provider`
 
 The source-of-truth provider for the manifest.
