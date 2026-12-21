@@ -77,6 +77,29 @@ class DoksMutationsTest < Minitest::Test
     end
   end
 
+  def test_digitalocean_regions_are_validated_offline
+    previous = ENV.delete("OPSD_DIGITALOCEAN_EXTRA_REGIONS")
+    workspace do
+      edit { |_spec, data| data["metadata"]["region"] = "fra1" }
+      cli("verify config demo.yaml")
+      assert_match(/^region\s+= "fra1"$/, render[:vars])
+
+      %w[whoops far1 xyz1].each do |region|
+        edit { |_spec, data| data["metadata"]["region"] = region }
+        reject("validate manifest demo.yaml", "metadata.region")
+        reject("verify config demo.yaml", "metadata.region")
+        reject("render manifest demo.yaml --output rejected", "metadata.region")
+        refute File.exist?("rejected")
+      end
+
+      ENV["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = "abc2, xyz1"
+      cli("verify config demo.yaml")
+      assert_match(/^region\s+= "xyz1"$/, render[:vars])
+    end
+  ensure
+    ENV["OPSD_DIGITALOCEAN_EXTRA_REGIONS"] = previous
+  end
+
   def test_profile_and_environment_tokens_stay_out_of_manifest_render_and_exit_pack
     previous = ENV["TF_VAR_digitalocean_token"]
     ENV["TF_VAR_digitalocean_token"] = "synthetic-env-marker"
