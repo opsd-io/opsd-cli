@@ -64,7 +64,7 @@ class CandidateQualificationTest < Minitest::Test
     capture_io { @candidate.run("all") }
 
     package("darwin_arm64") do |root|
-      guide = root.join("docs/getting-started/quickstart.md")
+      guide = root.join("docs/tutorials/quickstart.md")
       guide.write(guide.read.gsub(VERSION, PREVIOUS))
     end
     error = assert_raises(RuntimeError) { capture_io { @candidate.run("all") } }

@@ -4,13 +4,9 @@ on:
   pull_request:
     paths:
       - README.md
-      - docs/getting-started/install.md
-      - docs/getting-started/quickstart.md
-      - docs/getting-started/setup.md
-      - docs/exit-pack.md
-      - docs/reference/commands.md
-      - docs/release/process.md
-      - docs/release/packaging.md
+      - docs/**
+      - scripts/release/version_guides.rb
+      - scripts/release/build_docs_snapshot.sh
       - scripts/install.sh
       - scripts/ci/quickstart_smoke.rb
       - .github/workflows/opsd-quickstart.yml

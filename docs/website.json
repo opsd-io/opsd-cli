@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "pages": [
+    { "source": "tutorials/install.md", "slug": "installation", "description": "Install the OPSd CLI and check the version in your shell." },
+    { "source": "tutorials/quickstart.md", "slug": "quickstart", "description": "Generate and inspect your first Kubernetes project without cloud credentials." },
+    { "source": "how-to/add-postgresql.md", "slug": "add-postgresql", "description": "Preview an orders database on the private network of a Kubernetes project." },
+    { "source": "how-to/scale-workers.md", "slug": "scale-workers", "description": "Compare the generated files for one and two fixed workers." },
+    { "source": "how-to/review-changes.md", "slug": "review-changes", "description": "Check a change against your existing deployment and review the plan." },
+    { "source": "how-to/exit-pack.md", "slug": "exit-pack", "description": "Package a rendered project for another team." },
+    { "source": "how-to/validate-exit-pack.md", "slug": "validate-exit-pack", "description": "Check a fresh copy with OpenTofu and no backend." },
+    { "source": "how-to/take-over-environment.md", "slug": "take-over-environment", "description": "Reconnect the original state and provider lock before planning." },
+    { "source": "how-to/setup.md", "slug": "setup", "description": "Prepare a workspace, configure the CLI and check the optional platform." },
+    { "source": "concepts/project-ownership.md", "slug": "project-ownership", "description": "Understand how the manifest, generated code and deployment state fit together." },
+    { "source": "reference/exit-pack-format.md", "slug": "exit-pack-format", "description": "Files, metadata and exclusions in the exported archive." },
+    { "source": "contributing/development-setup.md", "slug": "development-setup", "description": "Set up a local checkout for contributing to OPSd CLI." },
+    { "source": "release/packaging.md", "slug": "release-packaging", "description": "Build and install release bundles for OPSd CLI." },
+    { "source": "release/process.md", "slug": "release-process", "description": "Review, qualify and publish an OPSd CLI release." },
+    { "source": "release/component-contract.md", "slug": "component-contract", "description": "Release and compatibility expectations across OPSd components." }
+  ]
+}

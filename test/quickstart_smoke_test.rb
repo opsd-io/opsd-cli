@@ -38,11 +38,11 @@ class QuickstartSmokeTest < Minitest::Test
 
   def test_stale_checkout_names_the_mismatched_guide
     copy_guides
-    guide = @home.join("docs/getting-started/quickstart.md")
+    guide = @home.join("docs/tutorials/quickstart.md")
     guide.write(guide.read.sub("/releases/0.5.0/doks-evaluation", "/releases/0.4.1/doks-evaluation"))
 
     error = assert_raises(RuntimeError) { @journey.send(:check_examples, @home) }
-    assert_includes error.message, "docs/getting-started/quickstart.md"
+    assert_includes error.message, "docs/tutorials/quickstart.md"
     assert_includes error.message, "/releases/0.5.0/doks-evaluation"
   end
 
@@ -50,9 +50,18 @@ class QuickstartSmokeTest < Minitest::Test
     copy_guides
     @home.glob("**/*.md").each { |file| file.write(file.read.gsub("0.5.0", "0.4.1")) }
     @home.join("README.md").open("a") { |file| file.puts "These examples target CLI 0.4.1" }
+    legacy = @home.join("docs/getting-started")
+    legacy.mkpath
+    FileUtils.cp(@home.join("docs/tutorials/install.md"), legacy)
+    FileUtils.cp(@home.join("docs/how-to/setup.md"), legacy)
+    commands = PublishedJourney::PREVIEW + PublishedJourney::HANDOFF
+    intro = @home.join("docs/tutorials/quickstart.md").read.gsub(/^```bash.*?^```/m, "")
+    legacy.join("quickstart.md").write("#{intro}\n```bash\n#{commands}```\n")
+    pack = @home.join("docs/how-to/exit-pack.md").read.sub(/^```bash.*?^```/m, "")
+    @home.join("docs/exit-pack.md").write(pack + @home.join("docs/how-to/validate-exit-pack.md").read)
     @journey.send(:check_examples, @home, bundled: true)
     error = assert_raises(RuntimeError) { @journey.send(:check_examples, @home) }
-    assert_includes error.message, "docs/getting-started/install.md"
+    assert_includes error.message, "docs/tutorials/install.md"
 
     lock = @live.join("opsd.lock.yaml")
     lock.write(lock.read.sub("0.5.0", "0.4.1"))
@@ -144,9 +153,9 @@ class QuickstartSmokeTest < Minitest::Test
   private
 
   def copy_guides
-    %w[README.md CONTRIBUTING.md docs/getting-started/install.md docs/getting-started/quickstart.md
-       docs/getting-started/setup.md docs/release/packaging.md docs/reference/commands.md
-       docs/exit-pack.md].each do |file|
+    %w[README.md CONTRIBUTING.md docs/tutorials/install.md docs/tutorials/quickstart.md
+       docs/how-to/setup.md docs/release/packaging.md docs/reference/commands.md
+       docs/how-to/exit-pack.md docs/how-to/scale-workers.md docs/how-to/validate-exit-pack.md].each do |file|
       target = @home.join(file)
       target.dirname.mkpath
       FileUtils.cp(PublishedJourney::ROOT.join(file), target)

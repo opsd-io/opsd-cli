@@ -114,32 +114,41 @@ class PublishedJourney
       end
     end
 
-    verify.call("docs/getting-started/install.md", "version=#{guide_version}\n", "Expect `#{guide_version}`",
+    # Older published archives combine the preview, scaling and export steps.
+    legacy = bundled && !version && !root.join("docs/website.json").file?
+    install = legacy ? "docs/getting-started/install.md" : "docs/tutorials/install.md"
+    tutorial = legacy ? "docs/getting-started/quickstart.md" : "docs/tutorials/quickstart.md"
+    workspace = legacy ? "docs/getting-started/setup.md" : "docs/how-to/setup.md"
+    verify.call(install, "version=#{guide_version}\n", "Expect `#{guide_version}`",
                 'source "$HOME/opsd/shell/bash/init.sh"')
     compare(INSTALL.sub("version=#{VERSION}", "version=#{guide_version}"),
-            examples.call("docs/getting-started/install.md").first.to_s)
+            examples.call(install).first.to_s)
     verify.call("docs/release/packaging.md", "/v#{guide_version}/scripts/install.sh",
                 "sh install-opsd.sh --version #{guide_version}", "asdf install opsd #{guide_version}",
                 "asdf set --home opsd #{guide_version}")
     if archived
       verify.call("README.md", "target CLI #{guide_version}")
     else
-      link = version ? "[Install CLI #{version}](./docs/getting-started/install.md)" : "[Install OPSd](https://opsd.io/docs/installation)"
+      link = version ? "[Install CLI #{version}](./docs/tutorials/install.md)" : "[Install OPSd](https://opsd.io/docs/installation)"
       verify.call("README.md", link, "[Coverage methodology](./CONTRIBUTING.md#cli-unit-coverage)")
       verify.call("CONTRIBUTING.md", "## CLI unit coverage")
-      %w[README.md docs/getting-started/quickstart.md docs/getting-started/setup.md].each do |guide|
+      ["README.md", tutorial, workspace].each do |guide|
         verify.call(guide, "only for the provider and region")
       end
     end
     compare(PROFILE + FOUNDATION, examples.call("README.md").first.to_s)
-    verify.call("docs/getting-started/quickstart.md", "Install CLI #{guide_version}",
+    verify.call(tutorial, "Install CLI #{guide_version}",
                 "CLI `#{guide_version}`, provider modules `#{MODULE_TAG}`",
                 "/docs/releases/#{guide_version}/doks-evaluation", "/docs/releases/#{guide_version}/kubernetes-deployment",
                 "commit starting with `#{MODULE_SHA[0, 8]}`", '`node_size = "s-2vcpu-4gb"`')
-    compare(PREVIEW + HANDOFF, examples.call("docs/getting-started/quickstart.md").join)
-    verify.call("docs/getting-started/setup.md", "fresh shell with CLI #{guide_version}",
+    if legacy
+      compare(PREVIEW + HANDOFF, examples.call(tutorial).join)
+    else
+      compare(PREVIEW, (examples.call(tutorial) + examples.call("docs/how-to/scale-workers.md")).join)
+    end
+    verify.call(workspace, "fresh shell with CLI #{guide_version}",
                 "for CLI `#{guide_version}`", "Expected results for CLI #{guide_version}")
-    setup = examples.call("docs/getting-started/setup.md")
+    setup = examples.call(workspace)
     compare(PROFILE + "cd \"$OPSD_WORKSPACE_ROOT\"\n" + FOUNDATION, setup[1, 2].join)
     compare("export OPSD_MODULES_KUBERNETES_REF=#{KUBERNETES_SHA}\n", setup.fetch(3).lines.first)
     compare(<<~BASH, setup.fetch(4))
@@ -151,9 +160,17 @@ class PublishedJourney
       opsd validate manifest "$OPSD_WORKSPACE_ROOT/gateway-demo.yaml" --platform --offline
     BASH
     @step = "#{source} / Exit Pack / demo export and extraction"
-    pack = examples.call("docs/exit-pack.md")
-    compare(HANDOFF.lines.fetch(1), pack.fetch(0))
-    compare(<<~BASH, pack.fetch(2))
+    if legacy
+      pack = examples.call("docs/exit-pack.md")
+      compare(HANDOFF.lines.fetch(1), pack.fetch(0))
+      validation = pack.fetch(2)
+    else
+      pack = examples.call("docs/how-to/exit-pack.md")
+      compare("opsd export exit-pack live --output handoff.tar.gz\n", pack.fetch(0))
+      compare(HANDOFF.lines.fetch(1), pack.fetch(1))
+      validation = examples.call("docs/how-to/validate-exit-pack.md").fetch(0)
+    end
+    compare(<<~BASH, validation)
       handoff="$(mktemp -d)"
       tar -xzf handoff.tar.gz -C "$handoff" &&
         cd "$handoff/exit-pack" &&
@@ -470,7 +487,7 @@ class PublishedJourney
       "cluster_subnet" => "10.240.0.0/16", "service_subnet" => "10.241.0.0/19"
     )
     # Load only the example's YAML data, never a shell command from documentation.
-    example = ROOT.join("docs/getting-started/setup.md").read[/^```yaml\n(gateway-api:.*?)^```/m, 1]
+    example = ROOT.join("docs/how-to/setup.md").read[/^```yaml\n(gateway-api:.*?)^```/m, 1]
     gateway = YAML.safe_load(example).fetch("gateway-api")
     spec.fetch("layers").fetch("infrastructure").fetch("components")["gateway-api"] = gateway
     @workspace.join("gateway-demo.yaml").write(YAML.dump(data))

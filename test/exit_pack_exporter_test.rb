@@ -232,7 +232,7 @@ class ExitPackExporterTest < Minitest::Test
       refute_includes entries.keys, "exit-pack/.terraform.lock.hcl"
       notes = entries.fetch("exit-pack/HANDOFF.md")
       assert_includes notes, "New preview only"
-      guide = File.read(File.expand_path("../docs/exit-pack.md", __dir__))
+      guide = File.read(File.expand_path("../docs/how-to/take-over-environment.md", __dir__))
       assert_includes notes, guide[guide.index("## Take over")..].strip
       assert_includes notes, "workspace show"
       assert_includes notes, "plan -input=false -detailed-exitcode"

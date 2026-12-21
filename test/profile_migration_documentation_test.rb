@@ -6,11 +6,11 @@ class ProfileMigrationDocumentationTest < Minitest::Test
   def test_profile_cleanup_is_visible_in_the_release_notes_and_guides
     notes = read("CHANGELOG.md").split(/^## \[0\.5\.0\]/).fetch(1).split(/^## /).first
     assert_includes notes, "Profiles now ask only for the provider and region"
-    [notes, read("docs/getting-started/setup.md"), read("docs/reference/commands.md")].each do |text|
+    [notes, read("docs/how-to/setup.md"), read("docs/reference/commands.md")].each do |text|
       assert_includes text, "opsd config profile remove-token work"
       assert_match(/revok/i, text)
     end
-    setup = read("docs/getting-started/setup.md")
+    setup = read("docs/how-to/setup.md")
     assert_includes setup, "TF_VAR_digitalocean_token"
     assert_includes setup, "DIGITALOCEAN_TOKEN"
     assert_includes setup, "does not revoke the token"

@@ -23,7 +23,7 @@ Use `--help` or `-h` to print usage without running the command.
 ## Workflow
 
 - `init` creates a starter manifest from a blueprint.
-- `validate` checks a manifest without rendering infrastructure. Use `opsd validate manifest demo.yaml --platform` after `opsd modules sync demo.yaml` to check Terraform, OpenTofu, enabled Helm charts and Kubernetes resources. See [platform prerequisites and examples](../getting-started/setup.md#4-render-the-optional-platform).
+- `validate` checks a manifest without rendering infrastructure. Use `opsd validate manifest demo.yaml --platform` after `opsd modules sync demo.yaml` to check Terraform, OpenTofu, enabled Helm charts and Kubernetes resources. See [platform prerequisites and examples](../how-to/setup.md#4-render-the-optional-platform).
 - `diff` compares a managed render with its local baseline. Run it before OpenTofu initialization.
 - `verify` checks a manifest, plan, or lifecycle snapshot against OPSd rules.
 - `render` generates the final OpenTofu handoff from a valid manifest. For a Kubernetes manifest, `--include-platform` also renders enabled Helm charts from the local, pinned chart cache.
@@ -68,11 +68,11 @@ before accepting an exit code of 0 in CI.
 CLI 0.3.0 skips `gateway.networking.k8s.io/v1 Gateway` online and exits 1
 offline for public HTTPS. Repeating the online check cannot fix that gap.
 Case-sensitive workspaces can also skip Argo CD and cert-manager resources.
-See [expected counts and recovery steps](../getting-started/setup.md#check-offline-validation-coverage).
+See [expected counts and recovery steps](../how-to/setup.md#check-offline-validation-coverage).
 
 ### Review a local render
 
-After step 4 of the [Quickstart](../getting-started/quickstart.md), check the
+After step 4 of the [Quickstart](../tutorials/quickstart.md), check the
 workspace before running `tofu init` or synchronizing another manifest.
 
 ```sh
@@ -126,7 +126,7 @@ before continuing. Blocking findings return exit 1.
 | Command | Input and expected result |
 | --- | --- |
 | `opsd verify config demo.yaml` | Read [manifest YAML](../manifest.md) and report configuration findings, including policy warnings that can remain after validation. |
-| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Deletions and replacements block verification. Each `update` must include both `before` and `after` as JSON objects or verification fails with `OPSD-PLAN-INVALID`. Keep both files private. See [Review the exact plan](../getting-started/review-changes.md#review-and-apply-the-exact-plan). |
+| `opsd verify plan review.json` | Inspect JSON exported from a saved OpenTofu plan with `tofu show -json review.tfplan > review.json`. Deletions and replacements block verification. Each `update` must include both `before` and `after` as JSON objects or verification fails with `OPSD-PLAN-INVALID`. Keep both files private. See [Review the exact plan](../how-to/review-changes.md#review-and-apply-the-exact-plan). |
 | `opsd verify lifecycle snapshot.json` | Check a JSON object with `provider`, `provider_version`, `tofu_version` and `policy_version` against the [lifecycle contract](../contract.yaml). Review each component's compatibility and any suggested upgrade. |
 
 #### Check the versions you actually use
@@ -170,7 +170,7 @@ change a snapshot just to make verification pass.
 ### Export the project
 
 Run `opsd export exit-pack live --output handoff.tar.gz` from the workspace.
-Look for `Exported exit pack: handoff.tar.gz` and the artifact list. Follow the [Exit Pack guide](../exit-pack.md)
+Look for `Exported exit pack: handoff.tar.gz` and the artifact list. Follow the [Exit Pack guide](../how-to/exit-pack.md)
 to extract and validate the handoff. Transfer credentials and infrastructure
 state separately.
 
@@ -190,7 +190,7 @@ state separately.
 the manifest path immediately after the resource name. The selected
 blueprint determines which operations are available.
 
-After the [Quickstart](../getting-started/quickstart.md), stay in the
+After the [Quickstart](../tutorials/quickstart.md), stay in the
 workspace containing `demo.yaml` and `live/`. Use fresh output directories
 for each example. These edits only affect local copies of the manifest.
 Each block adds a service, saves the result, then removes the service and
@@ -268,7 +268,7 @@ a token to OPSd. After saving, the CLI prints deployment instructions.
 If an older profile contains a token, run `opsd config profile remove-token work`
 in that workspace, substituting your profile name. This preserves the saved
 selection and removes the local value. Revoke exposed credentials separately
-at the provider. See [Protect local profiles](../getting-started/setup.md#protect-local-profiles)
+at the provider. See [Protect local profiles](../how-to/setup.md#protect-local-profiles)
 for deployment and migration steps.
 
 A nonempty `OPSD_PROFILE` takes precedence over the saved selection. While it

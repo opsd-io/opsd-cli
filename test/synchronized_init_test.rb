@@ -45,7 +45,7 @@ class SynchronizedInitTest < Minitest::Test
         "$opsd" diff live --manifest demo.yaml
       )
     BASH
-    guide = APP.join("docs/getting-started/development-setup.md").read
+    guide = APP.join("docs/contributing/development-setup.md").read
     assert_includes guide, "```bash\n#{preview}```"
 
     Dir.mktmpdir("opsd development ") do |dir|

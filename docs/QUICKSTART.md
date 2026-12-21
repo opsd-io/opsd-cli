@@ -1,3 +1,3 @@
 # Quickstart
 
-This page has moved to [`docs/getting-started/quickstart.md`](./getting-started/quickstart.md).
+This page has moved to [`docs/tutorials/quickstart.md`](./tutorials/quickstart.md).

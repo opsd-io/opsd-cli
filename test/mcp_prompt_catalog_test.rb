@@ -60,7 +60,7 @@ class McpPromptCatalogTest < Minitest::Test
       assert_includes verify_prompt, "rule packs"
 
       assert_includes export_prompt, "Export the rendered OPSd handoff in `./rendered`"
-      assert_includes export_prompt, "docs/exit-pack.md"
+      assert_includes export_prompt, "docs/how-to/exit-pack.md"
       assert_includes export_prompt, "Output path: ./exit-pack.tar.gz"
     end
   end

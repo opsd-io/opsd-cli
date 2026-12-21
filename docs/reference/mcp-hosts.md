@@ -1,7 +1,7 @@
 # MCP Host Configuration
 
 For a user walkthrough covering both installation paths, workspace setup, and
-CLI/MCP checks, start with [Use OPSd Through MCP](../getting-started/mcp-setup.md).
+CLI/MCP checks, start with [Use OPSd Through MCP](../how-to/mcp-setup.md).
 
 OPSd supports only MCP `2026-07-28` over newline-delimited UTF-8 JSON-RPC on
 `stdio`. The host must send protocol/client metadata on each request. A host
@@ -32,7 +32,7 @@ replace the application-specific checks below.
 
 ## Prepare the Installation and Workspace
 
-Start with [Setup](../getting-started/setup.md). Choose a checkout using the
+Start with [Setup](../how-to/setup.md). Choose a checkout using the
 Ruby version from `.ruby-version`, or extract a [portable bundle](../release/packaging.md)
 with its own runtime. Use absolute paths and select the workspace before
 creating its profile:

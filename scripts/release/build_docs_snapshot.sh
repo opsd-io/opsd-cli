@@ -12,37 +12,17 @@ ARCHIVE_PATH="${SNAPSHOT_ROOT}.tar.gz"
 rm -rf "${SNAPSHOT_ROOT}" "${ARCHIVE_PATH}"
 mkdir -p "${SNAPSHOT_ROOT}"
 
-copy_path() {
-  src_path="$1"
-  dst_path="${SNAPSHOT_ROOT}/$1"
-
-  if [ -d "${APP_ROOT}/${src_path}" ]; then
-    mkdir -p "$(dirname "${dst_path}")"
-    cp -R "${APP_ROOT}/${src_path}" "${dst_path}"
-  elif [ -f "${APP_ROOT}/${src_path}" ]; then
-    mkdir -p "$(dirname "${dst_path}")"
-    cp "${APP_ROOT}/${src_path}" "${dst_path}"
-  fi
-}
-
-for path in \
-  docs/index.md \
-  docs/INSTALL.md \
-  docs/QUICKSTART.md \
-  docs/getting-started/install.md \
-  docs/getting-started/development-setup.md \
-  docs/getting-started/setup.md \
-  docs/getting-started/quickstart.md \
-  docs/release/packaging.md \
-  docs/release/process.md \
-  docs/reference/commands.md
+# Include the public documentation tree and compatibility links. The site reads
+# the Ruby sources as data to generate command help without executing the CLI.
+mkdir -p "${SNAPSHOT_ROOT}/docs" "${SNAPSHOT_ROOT}/lib/opsd"
+for item in index.md INSTALL.md QUICKSTART.md website.json contract.yaml manifest.md exit-pack.md \
+  getting-started tutorials how-to concepts reference contributing release
 do
-  copy_path "${path}"
+  cp -R "${APP_ROOT}/docs/$item" "${SNAPSHOT_ROOT}/docs/"
 done
-
-mkdir -p "${SNAPSHOT_ROOT}/lib/opsd"
-cp "${APP_ROOT}/lib/opsd/cli.rb" "${SNAPSHOT_ROOT}/lib/opsd/cli.rb"
-cp "${APP_ROOT}/lib/opsd/version.rb" "${SNAPSHOT_ROOT}/lib/opsd/version.rb"
+for file in cli.rb commands.rb version.rb; do
+  cp "${APP_ROOT}/lib/opsd/$file" "${SNAPSHOT_ROOT}/lib/opsd/"
+done
 
 for file in README.md SUPPORT.md CONTRIBUTING.md SECURITY.md RELEASE.md CHANGELOG.md; do
   if [ -f "${APP_ROOT}/${file}" ]; then

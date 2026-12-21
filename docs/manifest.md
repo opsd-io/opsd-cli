@@ -184,7 +184,7 @@ With the default fixed pool, the only difference in this file should be
 `node_count` changing from one to two. The system `diff` command returns 1
 when it finds a difference. A policy warning from `verify config` can still
 require attention. For an existing environment, follow the
-[review and state continuity guide](getting-started/review-changes.md) before
+[review and state continuity guide](./how-to/review-changes.md) before
 running a plan.
 
 ### Repair an older manifest

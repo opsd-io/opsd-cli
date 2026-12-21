@@ -119,7 +119,7 @@ implicit module downloads. Only explicit, confirmed `modules-sync` disables
 that restriction; module synchronization may also be run directly via CLI.
 `render-manifest` writes generated files and the CLI lock file;
 `export-exit-pack` writes an archive. Existing CLI overwrite protections apply.
-See [Setup](../getting-started/setup.md) for workspace preparation.
+See [Setup](../how-to/setup.md) for workspace preparation.
 
 ## Effects and Confirmation
 
