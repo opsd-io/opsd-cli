@@ -14,9 +14,11 @@ jobs:
     uses: ./.github/workflows/opsd-mcp-protocol.yml
 
   release:
+    name: Release Please (public-workflows af3f1e1ffe25)
     needs: mcp-qualification
-    uses: opsd-io/public-workflows/.github/workflows/release-please.yml@main
+    uses: opsd-io/public-workflows/.github/workflows/release-please.yml@af3f1e1ffe253195e57f8e6540fa31fa0ba5e0c8
     with:
+      qualify-candidate: true
       release-type: ruby
       version-file: lib/opsd/version.rb
       component: opsd

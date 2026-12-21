@@ -76,16 +76,52 @@ public support and documentation pages stay aligned with the code release.
 
 Check the automatic website job and the public documentation for the same tag.
 
+## Verify the published release
+
+Before tagging, record the release PR head, website revision and GitLab
+`verify:release-rehearsal` URL. Check both builds. Without the provider
+catalog only the catalog-dependent example check may skip. The full catalog
+build must pass onboarding and Chromium navigation, including versioned
+fragments and copyable SSH commands. Repeat if either head changes.
+
+After approval and publication, record the tag commit, automatic Release
+Please run, bundle checksums and automatic `build:release-docs` job. Confirm
+that the target tag, provider commit and website deployment match those
+results. Keep manual interventions in a separate record.
+
+Run this read-only check from the published tag once deployment has finished.
+Use the version under review in place of the example.
+
+```sh
+gh workflow run opsd-published-release.yml --ref v0.5.1
+```
+
+Attach the resulting run URL to the release evidence. Each native runner
+checks the public installer against the tag and installs into an empty home.
+The installer verifies the downloaded checksum. Compare the version, platform
+and provider lock reported by both jobs with the qualified pair. Both jobs
+must reach a clean diff and a verified Exit Pack. The website job reads
+public HTML for Current, DigitalOcean, the release and the 0.5.0 archive.
+It checks visible commands and guide links separately from browser navigation
+so CDN rewrites of comments or email addresses do not invalidate the check.
+This workflow cannot upload files, start provisioning or republish the site.
+
 ## Failure Recovery
 
-If the release pipeline fails before publication:
-
-1. fix the source commit
-2. rerun the pipeline on the same tag only if the tag has not been published
-3. otherwise create a new patch release
-
-If a published artifact is wrong:
-
-1. do not silently replace it
-2. publish a corrected follow-up release
-3. update the changelog and public notes to explain the correction
+1. Before tagging, fix the candidate and repeat qualification. Never move a
+   published tag. If a published asset is incorrect, issue a corrected patch
+   and explain the correction in the changelog.
+2. For interrupted uploads, first rerun failed jobs in the original run
+   while its seven-day artifacts remain available. Compare the existing
+   archive and checksum bytes with the qualified files. The publishing job
+   only adds missing files and stops on a mismatch.
+3. If those artifacts have expired, use **Release bundle** with the existing
+   release tag (for example `v0.5.1`) and matching checkout
+   (`refs/tags/v0.5.1`). A rebuild may produce different bytes. Stop on any
+   mismatch and keep the original assets. Manual bundle recovery skips the
+   website job.
+4. For a website failure, inspect the GitLab job, publication commit and
+   deployment first. If the correct snapshot is already present, repair
+   deployment or wait for the CDN. Only retry **Publish website documentation**
+   for that tag if publication is missing and no matching job is running.
+   Repeat the read-only verification and record any intervention.

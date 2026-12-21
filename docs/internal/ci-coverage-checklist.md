@@ -66,3 +66,40 @@ merging the release PR changes the badges on the default branch.
 
 Update the affected tests, guide and workflow together when changing a
 supported scenario or its prerequisites.
+
+## Updating the shared release workflows
+
+Both release entry points pin the same full commit from
+[public-workflows](https://github.com/opsd-io/public-workflows). To update it,
+review the changes to `release-please.yml`, its local nested bundle call and
+`cli-release-bundle.yml`. Update both `uses` references and the 12-character
+prefix in each job name together. Confirm the tag supplied to the website is
+the tag that passed both native checks and the combined archive check.
+Manual asset recovery skips the website job to avoid a second deployment.
+
+Run these checks from the CLI repository with a clean sibling checkout of
+the reviewed revision. They read workflow declarations, simulate uploads
+and update a temporary local release branch without publishing a release.
+
+```bash
+actionlint
+OPSD_PUBLIC_WORKFLOWS_CHECKOUT=../public-workflows ruby test/release_workflow_test.rb
+ruby test/release_coverage_test.rb
+(
+  cd ../public-workflows
+  actionlint
+  bash tests/release-coverage.sh
+  bash tests/release-bundles.sh
+)
+```
+
+The CLI check uses `git show` at the pinned commit, so fetch that revision
+into the sibling checkout first. Check the coverage artifact handoff, the
+release tag output and the website inputs and secrets whenever the contract
+changes. After a run, match the job name prefix and the full revision in the
+run's reusable workflow references against the reviewed commit.
+
+```bash
+gh api "repos/opsd-io/opsd-cli/actions/runs/$RUN_ID" \
+  --jq '.referenced_workflows[] | [.path, .sha] | @tsv'
+```
