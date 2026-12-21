@@ -39,19 +39,10 @@ Continue with [Prepare a workspace](#1-prepare-a-workspace).
 
 ## B. Portable Bundle
 
-Obtain an archive matching your OS and architecture as described in
-[Release Packaging](../release/packaging.md). Use a bundle built from the OPSd
-version accompanying these instructions. The qualification used a locally
-built `opsd_0.1.0_darwin_arm64` archive; its filename alone does not establish
-that a published release includes this MCP implementation.
-
-The portable installer detects your OS/architecture, downloads the latest
-published bundle and verifies its release SHA-256 checksum. After
-`scripts/install.sh` is published on `main`, install with:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/opsd-io/opsd-cli/main/scripts/install.sh -o install-opsd.sh && sh install-opsd.sh
-```
+Follow [Install OPSd](./install.md) for the tagged installer, platform
+requirements and expected version. The installer selects your platform
+and verifies the published SHA-256 checksum. The [verification record](../reference/mcp-host-verification.json)
+describes the specific builds used for earlier host tests.
 
 The installer configures `PATH`, `OPSD_APP_ROOT`, and shell completion for your
 Bash, Zsh, or Fish shell. Open a new terminal, or run the activation command
@@ -66,9 +57,7 @@ Use `--no-shell-setup` for automation or to manage shell configuration yourself.
 The installer respects `ZDOTDIR` for Zsh and `XDG_CONFIG_HOME` for Fish;
 `--shell-config-dir` selects a custom shell configuration directory.
 
-The published `v0.1.0` release predates this MCP qualification. Until a release
-containing these changes is available, use a bundle built from the matching
-checkout. From that checkout, run:
+To install a local archive instead, run this from a matching source checkout.
 
 ```bash
 sh scripts/install.sh --local
@@ -110,24 +99,21 @@ explicit tool paths; a project-local shim may not select a version there.
 OPSD_WORKSPACE_ROOT="$(mktemp -d "$HOME/opsd-workspace.XXXXXX")"
 export OPSD_WORKSPACE_ROOT
 printf 'Workspace: %s\n' "$OPSD_WORKSPACE_ROOT"
-export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
+export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
 "$OPSD_APP_ROOT/bin/opsd" config profile create work
 "$OPSD_APP_ROOT/bin/opsd" config profile use work
 "$OPSD_APP_ROOT/bin/opsd" config profile current
 ```
 
-Press Enter to accept `digitalocean` and `fra1`. In CLI 0.4.1, leave the API
-token blank. This checkout prints deployment instructions after saving.
+Press Enter to accept `digitalocean` and `fra1`. OPSd prints deployment
+instructions after saving the provider and region.
 The final command should show `Current profile: work`
 and `Provider: digitalocean`. The profile belongs to this workspace's
 `.opsd/config`. If your environment sets `OPSD_PROFILE`, clear it or set it to
 `work` so it does not override the selected profile.
 
-The provider revision above was tested with the current CLI contract. At
-qualification time, the latest published module release (`v0.1.0`) still
-generated obsolete layer names through `init blueprint`. Keep the compatible
-pin for this walkthrough; the resulting `opsd.lock.yaml` records the resolved
-module revisions for subsequent operations.
+The provider tag matches the commit recorded in the shipped example.
+Check these values in `opsd.lock.yaml` after synchronization.
 
 ## 2. Validate and Render Through CLI
 
@@ -152,7 +138,7 @@ Before adapting the example to a real environment, replace its metadata and
 GitOps repository with your project values.
 
 To create your own starting manifest instead, use the CLI catalog and
-initialization workflow in [Setup](./setup.md#4-verify-the-result). Profile
+initialization workflow in [Setup](./setup.md). Profile
 management and manifest initialization are CLI setup steps outside MCP.
 
 ## 3. Generate the MCP Configuration

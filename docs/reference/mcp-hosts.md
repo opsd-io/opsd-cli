@@ -41,16 +41,15 @@ creating its profile:
 export OPSD_APP_ROOT=/absolute/path/to/opsd
 export OPSD_WORKSPACE_ROOT=/absolute/path/to/workspace
 mkdir -p "$OPSD_WORKSPACE_ROOT"
-export OPSD_MODULES_DIGITALOCEAN_REF=4394491d50ebd3b1c1c1b6e895577dadb59e6bb8
+export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
 "$OPSD_APP_ROOT/bin/opsd" config profile create work
 "$OPSD_APP_ROOT/bin/opsd" config profile use work
 ```
 
-For a checkout, activate Ruby `3.4.10` before these commands. The provider pin
-above matches the current contract; the latest published module release still
-generates obsolete layer names through `init blueprint`.
-Choose `digitalocean` and accept the default region. On CLI 0.4.1, leave
-the API token blank. This checkout prints deployment instructions after saving.
+For a checkout, activate Ruby `3.4.10` before these commands. The provider
+tag above matches the shipped example's `spec.origin.modules` pin.
+Choose `digitalocean` and accept the default region. OPSd prints deployment
+instructions after saving the provider and region.
 For a cloud-free smoke check, copy
 the shipped example and explicitly prepare its dependencies.
 
