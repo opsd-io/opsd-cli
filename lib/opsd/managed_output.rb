@@ -3,7 +3,6 @@
 require "digest"
 require "json"
 require "pathname"
-require "yaml"
 
 require_relative "manifest_yaml"
 require_relative "module_lock"
@@ -87,7 +86,7 @@ module OPSd
       return nil unless path.exist? || path.symlink?
       raise "Input must be a regular file" if path.symlink? || !path.file?
 
-      fingerprint(manifest ? ManifestYaml.load_file(path) : YAML.safe_load_file(path))
+      fingerprint(manifest ? ManifestYaml.load_file(path) : ModuleLock.read(path))
     rescue Psych::Exception
       raise "Cannot parse the supplied manifest or module lock"
     end
