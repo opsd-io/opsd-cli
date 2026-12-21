@@ -50,15 +50,15 @@ locals {
 module "<%= module_name %>" {
   source = "<%= module_package_root %>//modules/<%= DestroyProtection.module_path("managed-postgres", database) %>"
 
-  name                 = "<%= manifest.metadata_name %>-<%= database.fetch("id") %>"
-  postgres_version     = "<%= database.fetch("version", "16") %>"
+  name                 = <%= hcl_string("#{manifest.metadata_name}-#{database.fetch("id")}") %>
+  postgres_version     = <%= hcl_string(database.fetch("version", "16")) %>
   region               = var.region
-  size                 = "<%= profile_value(database.fetch("profile", "db-s-1vcpu-1gb")) %>"
+  size                 = <%= hcl_string(profile_value(database.fetch("profile", "db-s-1vcpu-1gb"))) %>
   node_count           = <%= database_config.fetch("node_count", 1) %>
   private_network_uuid = local.vpc_uuid_effective
   tags                 = var.cluster_tags
-  database_name       = "<%= database_config.fetch("database_name", "app") %>"
-  app_user_name        = "<%= database_config.fetch("app_user_name", "app") %>"
+  database_name       = <%= hcl_string(database_config.fetch("database_name", "app")) %>
+  app_user_name        = <%= hcl_string(database_config.fetch("app_user_name", "app")) %>
 }
 <% end %>
 
@@ -68,15 +68,15 @@ module "<%= module_name %>" {
 module "<%= module_name %>" {
   source = "<%= module_package_root %>//modules/<%= DestroyProtection.module_path("managed-mysql", database) %>"
 
-  name                 = "<%= manifest.metadata_name %>-<%= database.fetch("id") %>"
-  mysql_version        = "<%= database.fetch("version", "8") %>"
+  name                 = <%= hcl_string("#{manifest.metadata_name}-#{database.fetch("id")}") %>
+  mysql_version        = <%= hcl_string(database.fetch("version", "8")) %>
   region               = var.region
-  size                 = "<%= profile_value(database.fetch("profile", "db-s-1vcpu-1gb")) %>"
+  size                 = <%= hcl_string(profile_value(database.fetch("profile", "db-s-1vcpu-1gb"))) %>
   node_count           = <%= database_config.fetch("node_count", 1) %>
   private_network_uuid = local.vpc_uuid_effective
   tags                 = var.cluster_tags
-  database_name        = "<%= database_config.fetch("database_name", "app") %>"
-  app_user_name        = "<%= database_config.fetch("app_user_name", "app") %>"
+  database_name        = <%= hcl_string(database_config.fetch("database_name", "app")) %>
+  app_user_name        = <%= hcl_string(database_config.fetch("app_user_name", "app")) %>
 }
 <% end %>
 
@@ -124,15 +124,15 @@ module "bastion" {
   count  = <%= bastion_enabled ? 1 : 0 %>
   source = "<%= module_package_root %>//modules/bastion"
 
-  name                    = "<%= manifest.metadata_name %>-bastion"
+  name                    = <%= hcl_string("#{manifest.metadata_name}-bastion") %>
   region                  = var.region
-  size                    = "<%= bastion_config.fetch("size", "s-1vcpu-1gb") %>"
-  image                   = "<%= bastion_config.fetch("image", "ubuntu-24-04-x64") %>"
+  size                    = <%= hcl_string(bastion_config.fetch("size", "s-1vcpu-1gb")) %>
+  image                   = <%= hcl_string(bastion_config.fetch("image", "ubuntu-24-04-x64")) %>
   vpc_uuid                = local.vpc_uuid_effective
   tags                    = var.cluster_tags
   digitalocean_keys       = <%= hcl_list_of_objects(bastion_ssh_keys_payload(bastion_config)) %>
   authorized_keys         = <%= hcl_list_of_objects(bastion_authorized_keys_payload(bastion_config)) %>
-  cloudinit_user          = "<%= bastion_config.fetch("user", "bastion") %>"
+  cloudinit_user          = <%= hcl_string(bastion_config.fetch("user", "bastion")) %>
   ssh_allowed_cidrs       = <%= hcl_list(Array(bastion_config["ssh_allow_cidrs"])) %>
   outbound_rules           = <%= bastion_outbound_rules_hcl(bastion_config) %>
 }
@@ -141,10 +141,10 @@ module "bastion" {
 module "valkey" {
   source = "<%= module_package_root %>//modules/managed-valkey"
 
-  name                 = "<%= manifest.metadata_name %>-valkey"
-  valkey_version       = "<%= manifest.primary_cache.fetch("version", "8") %>"
+  name                 = <%= hcl_string("#{manifest.metadata_name}-valkey") %>
+  valkey_version       = <%= hcl_string(manifest.primary_cache.fetch("version", "8")) %>
   region               = var.region
-  size                 = "<%= profile_value(manifest.primary_cache.fetch("profile", "db-s-1vcpu-1gb")) %>"
+  size                 = <%= hcl_string(profile_value(manifest.primary_cache.fetch("profile", "db-s-1vcpu-1gb"))) %>
   node_count           = <%= manifest.primary_cache_config.fetch("node_count", 1) %>
   private_network_uuid = local.vpc_uuid_effective
   tags                 = var.cluster_tags

@@ -104,6 +104,13 @@ class CliWizardTest < Minitest::Test
     refute File.exist?(@output)
   end
 
+  def test_invalid_doks_project_name_preserves_the_original_file
+    fields("project_name")
+    File.binwrite(@output, "original\n")
+    assert_includes wizard("y", 'Acme "Production"', exit_code: 1), "metadata.name"
+    assert_equal "original\n", File.binread(@output)
+  end
+
   def test_eof_after_confirming_overwrite_preserves_file
     fields("project_name", "region")
     File.binwrite(@output, "original\r\n")

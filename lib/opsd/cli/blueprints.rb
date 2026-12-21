@@ -93,6 +93,7 @@ module OPSd
           region: config_store.profile_value(selected_profile_name, "region")
         )
         manifest_data = BlueprintWizard.new.run(manifest_data, variant) if options["wizard"]
+        Manifest.new(manifest_data).validate_doks_names!
         output_path.dirname.mkpath
         output_path.write(YAML.dump(manifest_data))
 

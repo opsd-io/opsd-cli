@@ -19,6 +19,7 @@ module OPSd
     SUPPORTED_EGRESS_PRESETS = %w[open web dns_only].freeze
     KUBERNETES_COMPONENT_KEYS = %w[enabled values provider_overrides].freeze
     KUBERNETES_COMPONENT_ID_PATTERN = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
+    DOKS_NAME_PATTERN = /\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z/
     GIT_COMMIT_PATTERN = /\A[0-9a-f]{40}(?:[0-9a-f]{24})?\z/i
     VPC_UUID_PATTERN = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/i
     KUBERNETES_LAYERS = [
@@ -239,6 +240,14 @@ module OPSd
 
     def doks?
       provider == "digitalocean" && family == "kubernetes"
+    end
+
+    # Blueprint creation can write a draft before full manifest validation.
+    def validate_doks_names!
+      return unless doks?
+
+      errors = doks_name_errors
+      raise ValidationError.new(errors) unless errors.empty?
     end
 
     # v0.3.0 used one worker when node_count was omitted, even if a past
@@ -677,10 +686,21 @@ module OPSd
       errors
     end
 
+    def doks_name_errors
+      names = { "metadata.name" => metadata_name,
+                "spec.compute_groups[0].config.node_pool_name" => primary_kubernetes_config["node_pool_name"] }
+      names.filter_map do |path, value|
+        next unless value.is_a?(String)
+        next if DOKS_NAME_PATTERN.match?(value)
+
+        "#{path} must use lowercase letters, digits and internal hyphens, e.g. acme-prod-1"
+      end
+    end
+
     def validate_doks_config
       config = primary_kubernetes_config
       prefix = "spec.compute_groups[0].config"
-      errors = []
+      errors = doks_name_errors
       if config["node_auto_scale"] == true
         minimum, maximum = Manifest.doks_node_bounds(config)
         # The schema reports invalid types separately.
