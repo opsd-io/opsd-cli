@@ -55,28 +55,30 @@ the saved profile. Rendering an existing manifest uses its `metadata.region`.
 
 ### Protect local profiles
 
-The profile wizard in this checkout saves the provider and region, then
-prints deployment instructions automatically. Local generation and
-validation need no cloud token.
+The profile wizard saves the provider and region, then prints deployment
+instructions. Local generation and validation need no cloud token.
 
-OpenTofu and Terraform use `TF_VAR_digitalocean_token` for the DigitalOcean
-API token. In this checkout, the wizard prints a Bash and Zsh example.
-Run it only in the initialized deployment directory after checking the
-backend and workspace. Enter the token at the hidden prompt. The example
-uses a subshell so the new value expires when the plan command finishes.
+OpenTofu and Terraform read the DigitalOcean token from
+`TF_VAR_digitalocean_token`. For a local plan, use the Bash or Zsh example
+printed by the wizard after checking the deployment directory, backend
+and workspace. Enter the token at the hidden prompt. The example uses a
+subshell so the value expires when the plan command finishes.
 
-After rendering, see **Supply the DigitalOcean token** in `live/README.md`
-for local, GitHub Actions and GitLab CI examples. The same instructions ship
-in the Exit Pack. In CI, let the runner set the environment variable from a
-protected secret only for the trusted deployment step. Keep the token out
-of manifests, variable files, shell history and Git.
+In CI, map a protected secret such as `DIGITALOCEAN_TOKEN` to
+`TF_VAR_digitalocean_token` only in the trusted plan or apply step. See
+**Supply the DigitalOcean token** in the generated `live/README.md` or
+Exit Pack for GitHub Actions and GitLab CI examples. Keep credentials
+out of manifests, variable files, shell history and Git.
+
+#### Remove a token saved by an older CLI
 
 CLI 0.4.1 saved nonempty tokens in plain text in `.opsd/config`. Exclude
-`.opsd/` from Git, shared archives and CI logs. This checkout ignores existing
-tokens and warns about them on `show` and `edit`. After arranging credentials
-for deployment, run `opsd config profile remove-token work` in a version
-that lists `remove-token` under `opsd config profile --help`. This removes
-only the local copy. It preserves the profile and its selection.
+`.opsd/` from Git, shared archives and CI logs. The current CLI
+ignores these tokens and warns on `show` and `edit`. In each affected
+workspace, run `opsd config profile remove-token work` for the `work`
+profile. Substitute the actual profile name as needed. This removes only
+the local copy and preserves your selection. It does not revoke the token
+at DigitalOcean.
 
 On Linux and macOS, the CLI restricts the workspace `.opsd` directory to
 its owner (0700) and the config file to owner read/write (0600). Reading an

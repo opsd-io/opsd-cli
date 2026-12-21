@@ -526,11 +526,11 @@ For HTTPS with a GitHub App, use an
 | `https://github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_USERNAME` and `OPSD_ARGOCD_REPO_PASSWORD`. Use a repository-scoped read token as the password and the username required by its credential type. For a GitHub App installation token, use `x-access-token`. |
 | `ssh://git@github.com/acme/platform.git` | `OPSD_ARGOCD_REPO_SSH_PRIVATE_KEY`. Add the matching public key to the repository as a read-only deploy key and ensure Argo CD trusts the Git server's SSH host key. |
 
-For CLI 0.4.0, set `EXPECTED_CONTEXT` independently from your deployment
-record. The active context must match. In a terminal you can omit
-`--context` and type the displayed name to confirm. See
-[bootstrap target selection](./reference/commands.md#choose-the-bootstrap-target)
-before migrating CI from 0.3.0.
+For noninteractive bootstrap, set `EXPECTED_CONTEXT` from the reviewed
+deployment record. The active context must match. In a terminal, omit
+`--context` to confirm by typing the displayed name exactly. Press Enter
+without a name to cancel. Review [bootstrap target selection](./reference/commands.md#choose-the-bootstrap-target)
+before deploying.
 
 ```sh
 opsd bootstrap --context "${EXPECTED_CONTEXT:?Set the reviewed Kubernetes context}" --manifest environment.yaml
