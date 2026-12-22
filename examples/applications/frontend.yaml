@@ -4,7 +4,7 @@ apiVersion: opsd.io/v2alpha1
 kind: Environment
 metadata:
   name: demo-frontend
-  environment: demo
+  environment: development
   region: fra1
   tags: [demo]
   labels: {runtime: kubernetes}

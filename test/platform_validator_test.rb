@@ -50,12 +50,13 @@ class PlatformValidatorTest < Minitest::Test
     end
   end
 
-  def test_gateway_uses_the_bundled_schema_without_network_or_chart_crds
+  def test_gateway_and_http_route_use_bundled_schemas_without_network_or_chart_crds
     Dir.mktmpdir("opsd-platform-validator-test-") do |root|
       workspace = Pathname(root)
       gateway = workspace.join("layers", "public.yaml")
       gateway.dirname.mkpath
       gateway.write(gateway_yaml)
+      workspace.join("layers", "route.yaml").write(http_route_yaml)
       check = validator(workspace)
       commands = []
       URI.stub(:open, ->(*) { flunk "Gateway validation must not fetch a schema" }) do
@@ -71,8 +72,12 @@ class PlatformValidatorTest < Minitest::Test
       assert_equal commands.first, commands.last
       refute_includes commands.first, "-ignore-missing-schemas"
       assert_includes commands.first, "apiextensions.k8s.io/v1/CustomResourceDefinition"
-      schema = OPSd::PlatformValidator::BUNDLED_SCHEMAS.join("gateway-gateway.networking.k8s.io-v1.json")
-      assert_equal ["gateway.networking.k8s.io/v1"], JSON.parse(schema.read).dig("properties", "apiVersion", "enum")
+      %w[Gateway HTTPRoute].each do |kind|
+        file = OPSd::PlatformValidator::BUNDLED_SCHEMAS.join("#{kind.downcase}-gateway.networking.k8s.io-v1.json")
+        schema = JSON.parse(file.read)
+        assert_equal ["gateway.networking.k8s.io/v1"], schema.dig("properties", "apiVersion", "enum")
+        assert_equal [kind], schema.dig("properties", "kind", "enum")
+      end
     end
   end
 
@@ -94,6 +99,25 @@ class PlatformValidatorTest < Minitest::Test
         error = assert_raises(RuntimeError) { check.send(:validate_kubernetes, workspace, FakeManifest.new, offline:) }
         assert_includes error.message, "/spec/listeners/0/port"
       end
+    end
+  end
+
+  def test_kubeconform_checks_http_route_backend_ports_offline
+    skip "Requires kubeconform for the route check" unless system("kubeconform", "-v", out: File::NULL, err: File::NULL)
+
+    Dir.mktmpdir("opsd-platform-validator-test-") do |root|
+      workspace = Pathname(root)
+      route = workspace.join("layers", "route.yaml")
+      route.dirname.mkpath
+      output = StringIO.new
+      check = validator(workspace, {}, output)
+      route.write(http_route_yaml)
+      check.send(:validate_kubernetes, workspace, FakeManifest.new, offline: true)
+      assert_includes output.string, "Valid: 1, Invalid: 0, Errors: 0, Skipped: 0"
+
+      route.write(http_route_yaml.sub("port: 80", "port: 65536"))
+      error = assert_raises(RuntimeError) { check.send(:validate_kubernetes, workspace, FakeManifest.new, offline: true) }
+      assert_includes error.message, "/spec/rules/0/backendRefs/0/port"
     end
   end
 
@@ -172,6 +196,23 @@ class PlatformValidatorTest < Minitest::Test
   end
 
   private
+
+  def http_route_yaml
+    <<~YAML
+      apiVersion: gateway.networking.k8s.io/v1
+      kind: HTTPRoute
+      metadata:
+        name: frontend
+      spec:
+        parentRefs:
+          - name: opsd-public-gateway
+            sectionName: https
+        rules:
+          - backendRefs:
+              - name: frontend
+                port: 80
+    YAML
+  end
 
   def gateway_yaml
     <<~YAML

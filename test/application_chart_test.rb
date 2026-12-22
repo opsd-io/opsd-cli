@@ -21,7 +21,11 @@ class ApplicationChartTest < Minitest::Test
   end
 
   def test_examples_are_valid_and_gitops_points_at_the_rendered_layer
-    %w[internal catalog frontend shop].each { |name| example(name).validate! }
+    %w[internal catalog frontend shop].each do |name|
+      sample = example(name)
+      sample.validate!
+      assert_includes %w[development staging production], sample.environment, name
+    end
     manifest = example("frontend")
     Dir.mktmpdir do |dir|
       root = Pathname(dir)
