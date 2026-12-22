@@ -1,8 +1,12 @@
 # frozen_string_literal: true
 
+require_relative "application_validation"
+
 module OPSd
   class Manifest
     module LayerValidation
+      include ApplicationValidation
+
       private
 
       def validate_v2_layers(layers)
@@ -29,12 +33,11 @@ module OPSd
             component_prefix = "#{prefix}.components.#{component_id}"
             errors << "#{component_prefix} must be a DNS-like component identifier" unless component_id.to_s.match?(KUBERNETES_COMPONENT_ID_PATTERN)
             errors.concat(validate_v2_component(component_config, component_prefix, layer_enabled: config["enabled"] == true))
-            next unless name.to_s == "infrastructure"
-
-            case component_id.to_s
-            when "bastion" then errors.concat(validate_v2_bastion_component(component_config, component_prefix))
-            when "gateway-api" then errors.concat(validate_v2_gateway_api_component(component_config, component_prefix))
-            when "external-dns" then errors.concat(validate_v2_external_dns_component(component_config, component_prefix))
+            case [name, component_id]
+            when ["applications", "web-app"] then errors.concat(validate_web_apps(component_config, component_prefix))
+            when ["infrastructure", "bastion"] then errors.concat(validate_v2_bastion_component(component_config, component_prefix))
+            when ["infrastructure", "gateway-api"] then errors.concat(validate_v2_gateway_api_component(component_config, component_prefix))
+            when ["infrastructure", "external-dns"] then errors.concat(validate_v2_external_dns_component(component_config, component_prefix))
             end
           end
         end

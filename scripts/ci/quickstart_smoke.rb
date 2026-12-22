@@ -509,7 +509,7 @@ class PublishedJourney
   def check_chart_schemas(directory, valid, definitions)
     cache = @workspace.join(".opsd/cache/kubeconform")
     bundled = @bundle.join("lib/opsd/schemas")
-    check_files(bundled, %w[gateway-gateway.networking.k8s.io-v1.json])
+    check_files(bundled, %w[gateway-gateway.networking.k8s.io-v1.json httproute-gateway.networking.k8s.io-v1.json])
     rendered = @workspace.join(directory)
     files = rendered.glob("layers/**/*.yaml") + rendered.glob("platform/**/*.yaml")
     output = command("kubeconform", "-strict", "-ignore-missing-schemas", "-summary", "-verbose",

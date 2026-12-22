@@ -43,6 +43,7 @@ module OPSd
       layers/10-infrastructure/gateways/certificates/public.yaml
       layers/10-infrastructure/gateways/certificates/private.yaml
     ].concat(
+      [ApplicationChart::OUTPUT],
       Manifest::KUBERNETES_LAYERS.flat_map do |layer|
         [
           "layers/#{layer.fetch('directory')}/README.md",

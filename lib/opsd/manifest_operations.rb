@@ -101,6 +101,9 @@ module OPSd
     def render(manifest_path:, output_dir:, include_platform: false)
       manifest, resolution = validated_manifest(manifest_path)
       path = lock_path(manifest_path)
+      if !include_platform && manifest.kubernetes_component_enabled?(layer: "applications", component: "web-app")
+        raise "Rendering application workloads requires --include-platform and synchronized modules."
+      end
       if include_platform
         raise "The --include-platform option is supported for Kubernetes manifests only." unless manifest.family == "kubernetes"
         unless path.file?

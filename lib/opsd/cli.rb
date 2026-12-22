@@ -231,7 +231,13 @@ module OPSd
       puts "Variant: #{manifest.composer_variant}" unless manifest.composer_variant.nil?
       puts
       puts "Next step:"
-      puts "  opsd render manifest #{manifest_path} --output <directory>"
+      print_render_step(manifest_path, manifest)
+    end
+
+    def print_render_step(path, manifest)
+      apps = manifest.kubernetes_component_enabled?(layer: "applications", component: "web-app")
+      puts "  opsd modules sync #{path}" if apps
+      puts "  opsd render manifest #{path} --output <directory>#{' --include-platform' if apps}"
     end
 
     def run_validate_module
@@ -298,6 +304,8 @@ module OPSd
       rendered = Pathname(output)
       puts "Local preview complete. No cloud resources were provisioned."
       puts "Review #{rendered.join('main.tf')} and #{rendered.join('opsd.auto.tfvars')}."
+      workloads = rendered.join("layers/40-applications/workloads.yaml")
+      puts "Review #{workloads} and its README for required objects." if workloads.file?
       puts "Check the rendered module versions in #{rendered.join('opsd.lock.yaml')}. You can stop here."
       puts
       puts "Deployment is separate. The first apply can create billable resources."

@@ -1,0 +1,71 @@
+---
+# Local render example. Review the cluster version, sizing and external dependencies before deploying.
+apiVersion: opsd.io/v2alpha1
+kind: Environment
+metadata:
+  name: demo-internal
+  environment: demo
+  region: fra1
+  tags: [demo]
+  labels: {runtime: kubernetes}
+spec:
+  provider: digitalocean
+  origin:
+    blueprint: kubernetes-foundation
+    variant: kubernetes
+    family: kubernetes
+    stack: kubernetes-foundation
+    modules:
+      repo: https://github.com/opsd-io/modules-digitalocean.git
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
+  defaults:
+    project: demo-internal
+    network: shared
+  compute_groups:
+  - id: primary
+    type: cluster
+    role: cluster
+    replicas: 1
+    profile: s-2vcpu-4gb
+    config:
+      kubernetes_version: 1.33.0-do.0
+      node_pool_name: default
+      node_size: s-2vcpu-4gb
+      node_count: 1
+      node_auto_scale: false
+      ha: false
+      create_vpc: true
+  nodes: []
+  databases: []
+  caches: []
+  load_balancers: []
+  object_storage: []
+  cdn_endpoints: []
+  layers:
+    bootstrap:
+      enabled: false
+    infrastructure:
+      enabled: true
+    monitoring:
+      enabled: false
+    tools:
+      enabled: false
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              web:
+                image:
+                  repository: docker.io/library/nginx
+                  tag: "1.28.0-alpine"
+                containerPort: 80
+                servicePort: 8080
+                probes:
+                  readiness: /
+  policies:
+    drift_detection: strict
+    managed_output: true

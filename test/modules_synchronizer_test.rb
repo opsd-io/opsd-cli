@@ -19,6 +19,7 @@ class ModulesSynchronizerTest < Minitest::Test
       chart_digest = "sha256:#{Digest::SHA256.hexdigest('test-chart')}"
       create_git_repo(provider_repo, { "blueprints/example.yaml" => "id: example\n" })
       create_git_repo(kubernetes_repo, {
+        "modules/applications/web-app/chart/Chart.yaml" => "name: web-app\nversion: 0.1.0\n",
         "modules/infrastructure/example/module.yaml" => helm_module(chart_digest),
         "modules/infrastructure/example/defaults.yaml" => "replicaCount: 1\n",
         "modules/infrastructure/example/schema.yaml" => "type: object\n"
@@ -59,6 +60,11 @@ class ModulesSynchronizerTest < Minitest::Test
       assert_equal provider_commit, lock.dig("provider_modules", "commit")
       assert_equal kubernetes_commit, lock.dig("kubernetes_modules", "commit")
       assert_equal chart_digest, lock.dig("helm_charts", 0, "digest")
+      app_pin = lock.fetch("helm_charts").fetch(1)
+      assert_equal "web-app", app_pin.fetch("module")
+      assert_equal "0.1.0", app_pin.fetch("version")
+      assert_match(/\Asha256:[a-f0-9]{64}\z/, app_pin.fetch("digest"))
+      assert_equal OPSd::ApplicationChart.pin(Pathname(workspace).join("modules/kubernetes")), app_pin
       assert File.file?(File.join(workspace, "modules", "digitalocean", "blueprints", "example.yaml"))
       assert File.file?(File.join(workspace, "modules", "kubernetes", "modules", "infrastructure", "example", "module.yaml"))
       assert File.file?(File.join(workspace, ".opsd", "cache", "helm", "#{chart_digest.delete_prefix('sha256:')}.tgz"))

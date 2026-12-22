@@ -53,7 +53,7 @@ module OPSd
         print_verification_findings(findings)
         puts
         puts "Next step:"
-        puts "  opsd render manifest #{manifest_path} --output <directory>"
+        print_render_step(manifest_path, manifest)
       end
 
       def print_plan_verification_success(plan_path, plan, findings)
