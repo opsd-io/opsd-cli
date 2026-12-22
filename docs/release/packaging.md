@@ -36,7 +36,7 @@ Check the [release assets](https://github.com/opsd-io/opsd-cli/releases) for
 the archive and its matching `.sha256` file for your platform.
 Use `--prefix` to choose another installation parent directory and `--help`
 for all options. A release version alone does not establish MCP compatibility;
-follow the [MCP user guide](../getting-started/mcp-setup.md#b-portable-bundle)
+follow the [MCP user guide](../how-to/mcp-setup.md#b-portable-bundle)
 for the currently qualified source/bundle paths.
 
 ## asdf
@@ -114,4 +114,4 @@ are not added to the installed runtime.
 If you already rendered a project, `opsd export exit-pack` creates a portable
 handoff archive from the rendered directory.
 
-See [docs/exit-pack.md](../exit-pack.md) for the archive layout and metadata.
+See [Exit Pack contents](../reference/exit-pack-format.md) for the archive layout and metadata.

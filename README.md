@@ -23,8 +23,8 @@ modules for the session. Close the terminal when you finish the example.
 Press Enter to accept DigitalOcean and `fra1`. OPSd asks only for the provider and region, then
 prints deployment instructions. Never paste a token into OPSd.
 
-For local instructions, see [Setup](./docs/getting-started/setup.md)
-and [Quickstart](./docs/getting-started/quickstart.md).
+For local instructions, see [Setup](./docs/how-to/setup.md)
+and [Quickstart](./docs/tutorials/quickstart.md).
 The original 0.5.0 archives mistakenly point to 0.4.1. If you have one,
 follow the [corrected 0.5.0 installation guide](https://opsd.io/docs/releases/0.5.0/installation).
 
@@ -46,10 +46,13 @@ DigitalOcean `v0.3.0` at commit `43831065`. Nothing has been provisioned.
 The first apply can create billable resources. Keep any deployment in a
 separate, durable workspace with a reviewed plan and protected state.
 
-Continue in the same workspace to [compare one worker with two](https://opsd.io/docs/quickstart#compare-one-worker-with-two)
-and validate the exported project using OpenTofu without OPSd.
-Use the [published Setup guide](https://opsd.io/docs/setup) for optional platform checks
-and the [manifest reference](./docs/manifest.md) for configuration.
+Continue from the [Quickstart](https://opsd.io/docs/quickstart) or choose a task:
+
+- [Add PostgreSQL for orders](./docs/how-to/add-postgresql.md).
+- [Compare one worker with two](./docs/how-to/scale-workers.md).
+- [Export your project](./docs/how-to/exit-pack.md) and [validate it without OPSd](./docs/how-to/validate-exit-pack.md).
+
+See the [documentation index](./docs/index.md) for concepts and reference material.
 
 ## What OPSd generates
 
@@ -66,7 +69,7 @@ monitoring layer adds kube-prometheus-stack, Loki, and Alloy. Application
 workloads come from the client GitOps repository. Droplet and Spaces paths
 are available where implemented.
 
-For MCP, follow [Use OPSd Through MCP](./docs/getting-started/mcp-setup.md)
+For MCP, follow [Use OPSd Through MCP](./docs/how-to/mcp-setup.md)
 with either a source checkout or portable bundle.
 
 See the [central OPSd contribution guide](https://github.com/opsd-io/.github/blob/main/CONTRIBUTING.md)

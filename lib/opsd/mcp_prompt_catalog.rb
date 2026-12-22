@@ -197,7 +197,7 @@ module OPSd
           If `output_path` is provided, mention it explicitly as the target archive.
 
           Reference the handoff and packaging guidance from:
-          - `docs/exit-pack.md`
+          - `docs/how-to/exit-pack.md`
           - `docs/release/packaging.md`
 
           Output path: {{output_path}}

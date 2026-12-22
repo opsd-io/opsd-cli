@@ -7,23 +7,23 @@ The shared organization rules are maintained in the
 
 ## Before You Start
 
-Start with [Development Setup](./docs/getting-started/development-setup.md)
+Start with [Development Setup](./docs/contributing/development-setup.md)
 to run this checkout in an empty workspace, find the relevant code and select
 local checks. For the installed CLI and support options, see the following guides.
 
-- [Install](./docs/getting-started/install.md)
-- [Quickstart](./docs/getting-started/quickstart.md)
+- [Install](./docs/tutorials/install.md)
+- [Quickstart](./docs/tutorials/quickstart.md)
 - [Support](./SUPPORT.md)
 
 ## Local Setup
 
 Use the supported local Ruby version from `.ruby-version`. Run
 `ruby scripts/ci/check_setup.rb unit` to check the base test environment.
-See [Check your environment](./docs/getting-started/development-setup.md#check-your-environment)
+See [Check your environment](./docs/contributing/development-setup.md#check-your-environment)
 for the MCP, platform and packaging checks and their exit codes.
 
 For changes under `lib/`, run `sh scripts/ci/run_rubocop.sh`. See
-[Ruby lint](./docs/getting-started/development-setup.md#check-ruby-code-with-rubocop)
+[Ruby lint](./docs/contributing/development-setup.md#check-ruby-code-with-rubocop)
 for prerequisites, the reviewed baseline and the CI examples.
 
 Run the primary test suite with:
@@ -158,3 +158,20 @@ For bugs, include:
 
 If the bug is security-related, use [Security](./SECURITY.md) instead of a
 public issue.
+
+## Documentation changes
+
+Choose a single reader goal for each page in [the documentation index](./docs/index.md).
+Tutorials lead to a first result. How-to guides start with the required inputs and
+end with a check. Concepts explain decisions. Reference pages describe the contract.
+
+Register public website articles in [website.json](./docs/website.json). Keep the
+slug stable when moving a source. The directory sets the documentation group.
+Use plain Markdown, one leading title and relative file links. The website renders
+the CLI reference separately from the command catalog. Keep the release process,
+machine-readable contract and existing public entry points compatible.
+
+Run the unit suite and build the documentation archive with
+`sh scripts/release/build_docs_snapshot.sh`. Keep the published CLI example and
+provider module pin independent. Update the matching smoke checks when moving
+commands between pages. Never execute arbitrary commands copied from Markdown in CI.

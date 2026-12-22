@@ -34,4 +34,4 @@ and CLI-only setup steps are documented in [MCP Tools](./mcp-tools.md).
 - [MCP Resources](./mcp-resources.md)
 - [Manifest Contract](../manifest.md)
 - [Command Reference](./commands.md)
-- [Exit Pack](../exit-pack.md)
+- [Exit Pack](../how-to/exit-pack.md)

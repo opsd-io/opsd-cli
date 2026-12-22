@@ -1,3 +1,3 @@
 # Install
 
-This page has moved to [`docs/getting-started/install.md`](./getting-started/install.md).
+This page has moved to [`docs/tutorials/install.md`](./tutorials/install.md).

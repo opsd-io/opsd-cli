@@ -197,7 +197,7 @@ module OPSd
             "id" => "exit-pack",
             "title" => "Exit Pack",
             "path_root" => "app",
-            "path" => "docs/exit-pack.md",
+            "path" => "docs/how-to/exit-pack.md",
             "description" => "Portable handoff archive exported from rendered output"
           },
           {
@@ -211,7 +211,7 @@ module OPSd
             "id" => "quickstart",
             "title" => "Quickstart",
             "path_root" => "app",
-            "path" => "docs/getting-started/quickstart.md",
+            "path" => "docs/tutorials/quickstart.md",
             "description" => "Shortest supported path from install to rendered output"
           }
         ]
