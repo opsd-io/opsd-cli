@@ -1,0 +1,125 @@
+---
+# Local render example. Review the cluster version, sizing and external dependencies before deploying.
+apiVersion: opsd.io/v2alpha1
+kind: Environment
+metadata:
+  name: demo-frontend
+  environment: development
+  region: fra1
+  tags: [demo]
+  labels: {runtime: kubernetes}
+spec:
+  provider: digitalocean
+  origin:
+    blueprint: kubernetes-foundation
+    variant: kubernetes
+    family: kubernetes
+    stack: kubernetes-foundation
+    modules:
+      repo: https://github.com/opsd-io/modules-digitalocean.git
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
+  defaults:
+    project: demo-frontend
+    network: shared
+  compute_groups:
+  - id: primary
+    type: cluster
+    role: cluster
+    replicas: 3
+    profile: s-2vcpu-4gb
+    config:
+      kubernetes_version: 1.33.0-do.0
+      node_pool_name: default
+      node_size: s-2vcpu-4gb
+      node_count: 3
+      node_auto_scale: false
+      ha: false
+      create_vpc: true
+      cluster_subnet: 10.240.0.0/16
+      service_subnet: 10.241.0.0/19
+    delivery:
+      mode: gitops
+      source:
+        mode: github
+        github:
+          repository_url: https://github.com/acme/platform.git
+          revision: main
+          environment_path: environments/demo
+      bootstrap: {}
+      env: {}
+      secret_env: {}
+  nodes: []
+  databases: []
+  caches: []
+  load_balancers: []
+  object_storage: []
+  cdn_endpoints: []
+  layers:
+    bootstrap:
+      enabled: true
+    infrastructure:
+      enabled: true
+      components:
+        gateway-api:
+          enabled: true
+          values:
+            acme:
+              email: ops@example.com
+              server: staging
+            public:
+              enabled: true
+              hostname: app.example.com
+        external-dns:
+          enabled: true
+          values:
+            domain_filters:
+            - example.com
+            txt_owner_id: demo-frontend
+    monitoring:
+      enabled: true
+      components:
+        kube-prometheus-stack:
+          enabled: true
+          values:
+            grafana:
+              admin:
+                existingSecret: grafana-admin
+    tools:
+      enabled: false
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              frontend:
+                namespace: demo
+                image:
+                  repository: docker.io/library/nginx
+                  tag: "1.28.0-alpine"
+                replicaCount: 2
+                containerPort: 80
+                gateway: public
+                probes:
+                  readiness: /
+                  liveness: /
+              api:
+                namespace: demo
+                # Replace the image and pull secret with your team's registry settings.
+                image:
+                  repository: registry.example.com/team/api
+                  tag: "1.0.0"
+                imagePullSecrets: [registry-pull]
+                containerPort: 3000
+                servicePort: 8080
+                env:
+                  LOG_LEVEL: info
+                  REGION:
+                    configMapKeyRef: {name: api-config, key: region}
+                  API_TOKEN:
+                    secretKeyRef: {name: api-auth, key: token}
+  policies:
+    drift_detection: strict
+    managed_output: true

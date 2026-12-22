@@ -1,0 +1,77 @@
+---
+# Local render example. Review the cluster version, sizing and external dependencies before deploying.
+apiVersion: opsd.io/v2alpha1
+kind: Environment
+metadata:
+  name: demo-catalog
+  environment: development
+  region: fra1
+  tags: [demo]
+  labels: {runtime: kubernetes}
+spec:
+  provider: digitalocean
+  origin:
+    blueprint: kubernetes-foundation
+    variant: kubernetes
+    family: kubernetes
+    stack: kubernetes-foundation
+    modules:
+      repo: https://github.com/opsd-io/modules-digitalocean.git
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
+  defaults:
+    project: demo-catalog
+    network: shared
+  compute_groups:
+  - id: primary
+    type: cluster
+    role: cluster
+    replicas: 1
+    profile: s-2vcpu-4gb
+    config:
+      kubernetes_version: 1.33.0-do.0
+      node_pool_name: default
+      node_size: s-2vcpu-4gb
+      node_count: 1
+      node_auto_scale: false
+      ha: false
+      create_vpc: true
+  nodes: []
+  databases:
+  - engine: postgres
+    id: catalog
+    profile: db-s-1vcpu-1gb
+  caches: []
+  load_balancers: []
+  object_storage: []
+  cdn_endpoints: []
+  layers:
+    bootstrap:
+      enabled: false
+    infrastructure:
+      enabled: true
+    monitoring:
+      enabled: false
+    tools:
+      enabled: false
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              catalog:
+                image:
+                  repository: docker.io/postgrest/postgrest
+                  # v14.1
+                  digest: sha256:e9490aa503a5fb07d8e8c80da46e5c0c193894e583b59ed9077e74c4101ffae2
+                containerPort: 3000
+                env:
+                  PGRST_DB_URI:
+                    secretKeyRef: {name: catalog-db, key: uri}
+                  PGRST_DB_SCHEMAS: api
+                  PGRST_DB_ANON_ROLE: catalog_reader
+  policies:
+    drift_detection: strict
+    managed_output: true

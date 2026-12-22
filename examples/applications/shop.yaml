@@ -1,0 +1,124 @@
+---
+# Local render example. Review the cluster version, sizing and external dependencies before deploying.
+apiVersion: opsd.io/v2alpha1
+kind: Environment
+metadata:
+  name: demo-shop
+  environment: development
+  region: fra1
+  tags: [demo]
+  labels: {runtime: kubernetes}
+spec:
+  provider: digitalocean
+  origin:
+    blueprint: kubernetes-foundation
+    variant: kubernetes
+    family: kubernetes
+    stack: kubernetes-foundation
+    modules:
+      repo: https://github.com/opsd-io/modules-digitalocean.git
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
+  defaults:
+    project: demo-shop
+    network: shared
+  compute_groups:
+  - id: primary
+    type: cluster
+    role: cluster
+    replicas: 3
+    profile: s-2vcpu-4gb
+    config:
+      kubernetes_version: 1.33.0-do.0
+      node_pool_name: default
+      node_size: s-2vcpu-4gb
+      node_count: 3
+      node_auto_scale: false
+      ha: false
+      create_vpc: true
+    delivery:
+      mode: gitops
+      source:
+        mode: github
+        github:
+          repository_url: https://github.com/acme/platform.git
+          revision: main
+          environment_path: environments/demo
+      bootstrap: {}
+      env: {}
+      secret_env: {}
+  nodes: []
+  databases: []
+  caches: []
+  load_balancers: []
+  object_storage: []
+  cdn_endpoints: []
+  layers:
+    bootstrap:
+      enabled: true
+    infrastructure:
+      enabled: true
+    monitoring:
+      enabled: true
+      components:
+        kube-prometheus-stack:
+          enabled: true
+          values:
+            grafana:
+              admin:
+                existingSecret: grafana-admin
+    tools:
+      enabled: false
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              mysql:
+                namespace: demo
+                image:
+                  repository: docker.io/library/mysql
+                  # MySQL 8.4
+                  digest: sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+                containerPort: 3306
+                servicePort: 3306
+                storage:
+                  existingClaim: shop-db
+                  mountPath: /var/lib/mysql
+                env:
+                  MYSQL_DATABASE: prestashop
+                  MYSQL_USER: shop
+                  MYSQL_PASSWORD:
+                    secretKeyRef: {name: shop-db, key: password}
+                  MYSQL_ROOT_PASSWORD:
+                    secretKeyRef: {name: shop-db-root, key: password}
+              shop:
+                namespace: demo
+                image:
+                  repository: docker.io/prestashop/prestashop
+                  # PrestaShop 9.1.0 Apache
+                  digest: sha256:27cdf9b5f4ddc1f4c0fc66d22ed1a69a82b051ac496a779eb832aede48372cb9
+                containerPort: 80
+                storage:
+                  existingClaim: shop-files
+                  mountPath: /var/www/html
+                env:
+                  DB_SERVER: mysql
+                  DB_PORT: "3306"
+                  DB_NAME: prestashop
+                  DB_USER: shop
+                  DB_PASSWD:
+                    secretKeyRef: {name: shop-db, key: password}
+                  ADMIN_MAIL:
+                    secretKeyRef: {name: shop-admin, key: email}
+                  ADMIN_PASSWD:
+                    secretKeyRef: {name: shop-admin, key: password}
+                  PS_DOMAIN: localhost:8080
+                  PS_INSTALL_AUTO: "1"
+                  PS_ERASE_DB: "0"
+                  PS_INSTALL_DB: "0"
+  policies:
+    drift_detection: strict
+    managed_output: true

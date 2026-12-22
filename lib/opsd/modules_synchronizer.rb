@@ -7,6 +7,7 @@ require "pathname"
 require "tmpdir"
 require "yaml"
 
+require_relative "application_chart"
 require_relative "kubernetes_module"
 require_relative "manifest_yaml"
 require_relative "module_catalog"
@@ -70,16 +71,22 @@ module OPSd
       unless canonicalize(actual_charts) == canonicalize(expected_charts)
         raise "Kubernetes Helm chart metadata does not match opsd.lock.yaml; run `opsd modules sync --update`."
       end
-      expected_charts.each do |chart|
+      verify_cached_charts!(expected_charts)
+      lock
+    end
+
+    private
+
+    def verify_cached_charts!(charts)
+      charts.each do |chart|
+        next if chart["path"] == ApplicationChart::PATH
+
         archive = @cache_root.join("helm", "#{chart.fetch('digest').delete_prefix('sha256:')}.tgz")
         raise "Cached Helm chart is missing for #{chart.fetch('module')}; run `opsd modules sync`." unless archive.file?
 
         verify_digest!(chart, archive)
       end
-      lock
     end
-
-    private
 
     def resolve_provider_pin(provider, previous_lock, update)
       existing = previous_lock && previous_lock["provider_modules"]
@@ -159,7 +166,7 @@ module OPSd
     end
 
     def chart_metadata(kubernetes_root)
-      Dir.glob(kubernetes_root.join("modules", "**", "module.yaml")).sort.filter_map do |path|
+      charts = Dir.glob(kubernetes_root.join("modules", "**", "module.yaml")).sort.filter_map do |path|
         module_data = KubernetesModule.load(path)
         module_data.validate!
         source = module_data.data.dig("spec", "source")
@@ -173,10 +180,15 @@ module OPSd
           "digest" => source.fetch("digest")
         }
       end
+      bundled = ApplicationChart.pin(kubernetes_root)
+      charts << bundled if bundled
+      charts
     end
 
     def cache_charts!(charts)
       charts.each do |chart|
+        next if chart["path"] == ApplicationChart::PATH
+
         archive = @cache_root.join("helm", "#{chart.fetch('digest').delete_prefix('sha256:')}.tgz")
         if archive.file?
           verify_digest!(chart, archive)

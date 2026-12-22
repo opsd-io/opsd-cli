@@ -122,7 +122,7 @@ module OPSd
                       "\nDOKS-managed Gateway resources are generated under `layers/10-infrastructure/gateways/`.\n"
                     end
                   else
-                    "\nThis layer is planned in `opsd.layers.yaml` but is not generated yet.\n"
+                    workload_instructions(layer, manifest)
                   end
 
       <<~README
@@ -133,6 +133,45 @@ module OPSd
         Status: #{layer.fetch("enabled") ? "enabled" : "disabled"}.
         #{next_step}
       README
+    end
+
+    def workload_instructions(layer, manifest)
+      unless layer.fetch("id") == "applications" && manifest.kubernetes_component_enabled?(layer: "applications", component: "web-app")
+        return "\nThis layer is planned in `opsd.layers.yaml` but is not generated yet.\n"
+      end
+
+      values = manifest.kubernetes_component_values(layer: "applications", component: "web-app")
+      requirements = values.fetch("workloads").sort.map do |name, app|
+        namespace = app.fetch("namespace", "default")
+        dependencies = workload_dependencies(app)
+        "- `#{namespace}/#{name}` requires #{dependencies.empty? ? 'no additional objects' : dependencies.join(', ')}."
+      end
+
+      <<~TEXT
+
+        Review `workloads.yaml` before syncing this directory with Argo CD or applying it directly.
+        Prepare the namespaces, Secrets, ConfigMaps and volume claims referenced by each workload.
+        Keep credentials outside Git. Change the image tag or digest in the environment manifest
+        and render again to update or roll back a workload.
+
+        ## Workload dependencies
+
+        #{requirements.join("\n")}
+      TEXT
+    end
+
+    def workload_dependencies(app)
+      dependencies = app.fetch("imagePullSecrets", []).map { |name| "pull Secret `#{name}`" }
+      app.fetch("env", {}).each_value do |value|
+        next if value.is_a?(String)
+
+        type, ref = value.first
+        kind = type == "secretKeyRef" ? "Secret" : "ConfigMap"
+        dependencies << "#{kind} `#{ref.fetch('name')}` key `#{ref.fetch('key')}`"
+      end
+      dependencies << "PVC `#{app.dig('storage', 'existingClaim')}`" if app["storage"].is_a?(Hash)
+      dependencies << "Gateway `default/opsd-#{app['gateway']}-gateway`" if app["gateway"]
+      dependencies.uniq.sort
     end
 
     def generate_gateway_profiles(layer_root, manifest, source)

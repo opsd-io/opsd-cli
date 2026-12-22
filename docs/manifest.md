@@ -711,6 +711,57 @@ operator Secret. See the [monitoring module examples](https://github.com/opsd-io
 for Grafana access, Loki in Explore, and optional notification receivers.
 Use Secret references for credentials in the manifest and GitOps values.
 
+#### Application workloads
+
+Enable `spec.layers.applications` and its `web-app` component to run prebuilt
+images. Set `values.workloads` to a map keyed by Service name. Use a
+Kubernetes module revision that contains the bundled web-app chart.
+
+```yaml
+spec:
+  layers:
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              web:
+                image:
+                  repository: docker.io/library/nginx
+                  tag: "1.28.0-alpine"
+                containerPort: 80
+                servicePort: 8080
+                probes:
+                  readiness: /
+```
+
+Use `opsd modules sync demo.yaml` followed by
+`opsd render manifest demo.yaml --output preview --include-platform`.
+The chart version and source digest are pinned alongside the module commit.
+Review `layers/40-applications/workloads.yaml` and the dependency list in
+the same directory. With GitOps, the existing `opsd-applications` Application
+reconciles this file. Without GitOps the file can be applied directly.
+
+| Workload input | Meaning |
+| --- | --- |
+| `namespace` | Existing target namespace, default `default`. |
+| `image` | Repository including the registry and one explicit tag or SHA-256 digest. |
+| `containerPort`, `servicePort` | Required container TCP port and optional Service port, default 80. |
+| `replicaCount` | Positive replica count, default 1. |
+| `imagePullSecrets` | Names of existing registry Secrets in the target namespace. |
+| `env` | Map of variable names to plain strings, `secretKeyRef` or `configMapKeyRef`. Each reference requires `name` and `key`. |
+| `probes` | Optional HTTP paths for `readiness` and `liveness`. Default TCP readiness. |
+| `resources` | Optional CPU and memory requests and limits as strings. |
+| `storage` | An `existingClaim` and `mountPath`. The chart mounts the data subdirectory with a single replica and Recreate updates. |
+| `gateway` | Omit for cluster-only access. Select `public` or `private` for one HTTPS route per configured Gateway profile with an exact hostname. |
+
+Use Secret references for sensitive values. Plain strings are committed to
+generated output and included in the Exit Pack. Provision referenced objects
+separately before rollout. The source checkout includes four local render
+examples and deployment prerequisites in `examples/applications/`.
+
 #### Example layer plan
 
 ```yaml

@@ -200,7 +200,7 @@ module OPSd
         puts
         puts "Next steps:"
         puts "  opsd validate manifest #{path}"
-        puts "  opsd render manifest #{path} --output <directory>"
+        print_render_step(path, manifest)
       end
 
       def ensure_provider_addon_supported!(resolution, section_key:, value:)

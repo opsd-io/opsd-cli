@@ -8,6 +8,7 @@ require "pathname"
 require "tmpdir"
 require "yaml"
 
+require_relative "application_chart"
 require_relative "kubernetes_module_values"
 
 module OPSd
@@ -24,32 +25,46 @@ module OPSd
     def render(manifest:, rendered_dir:, module_lock:)
       rendered = Pathname(rendered_dir)
       chart_pins = Array(module_lock["helm_charts"]).to_h { |chart| [chart.fetch("module"), chart] }
+      root = @workspace_root.join("modules", "kubernetes")
+      apps = ApplicationChart.releases(manifest, root, chart_pins["web-app"])
       monitoring_charts = {}
       # Resolve every enabled module before running the first Helm command.
       prepare_charts(manifest, chart_pins).each do |module_id, pin, chart_archive, values|
-        values_dir = Pathname(Dir.mktmpdir("opsd-helm-values-"))
-        values_path = values_dir.join("values.yaml")
-        # JSON values are accepted by Helm, including empty mappings without YAML document markers.
-        values_path.write(JSON.pretty_generate(values))
-        begin
-          run!("helm", "lint", chart_archive.to_s, "--values", values_path.to_s, "--namespace", helm_namespace(module_id))
-          stdout, stderr, status = Open3.capture3(@env, "helm", "template", module_id, chart_archive.to_s,
-                                                  "--namespace", helm_namespace(module_id), "--values", values_path.to_s, "--include-crds")
-          raise command_error("helm template #{module_id}", stdout, stderr) unless status.success?
-
-          output_dir = rendered.join("platform", "helm")
-          output_dir.mkpath
-          output_dir.join("#{module_id}.yaml").write(stdout)
-          monitoring_charts[module_id] = [pin, values] if MONITORING_CHARTS.include?(module_id)
-        ensure
-          FileUtils.rm_rf(values_dir)
-        end
+        stdout = render_chart(module_id, helm_namespace(module_id), chart_archive, values)
+        output_dir = rendered.join("platform", "helm")
+        output_dir.mkpath
+        output_dir.join("#{module_id}.yaml").write(stdout)
+        monitoring_charts[module_id] = [pin, values] if MONITORING_CHARTS.include?(module_id)
       end
       write_monitoring_gitops(rendered, monitoring_charts) if manifest.gitops_repository && !monitoring_charts.empty?
+      unless apps.empty?
+        output = rendered.join(ApplicationChart::OUTPUT)
+        output.dirname.mkpath
+        output.write(render_workloads(root, apps))
+      end
       true
     end
 
+    def render_workloads(root, releases)
+      releases.map do |name, namespace, values|
+        render_chart(name, namespace, root.join(ApplicationChart::PATH), values)
+      end.join
+    end
+
     private
+
+    def render_chart(module_id, namespace, chart_archive, values)
+      Dir.mktmpdir("opsd-helm-values-") do |dir|
+        values_path = Pathname(dir).join("values.yaml")
+        values_path.write(JSON.pretty_generate(values))
+        args = [chart_archive.to_s, "--values", values_path.to_s, "--namespace", namespace]
+        run!("helm", "lint", *args)
+        stdout, stderr, status = Open3.capture3(@env, "helm", "template", module_id, *args, "--include-crds")
+        raise command_error("helm template #{module_id}", stdout, stderr) unless status.success?
+
+        stdout
+      end
+    end
 
     def prepare_charts(manifest, chart_pins)
       modules_root = @workspace_root.join("modules", "kubernetes")
