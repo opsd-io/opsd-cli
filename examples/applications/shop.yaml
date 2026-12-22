@@ -1,5 +1,5 @@
 ---
-# Local render example. Review the cluster version, sizing and external dependencies before deploying.
+# Development only. MySQL and the application each use a separate volume.
 apiVersion: opsd.io/v2alpha1
 kind: Environment
 metadata:

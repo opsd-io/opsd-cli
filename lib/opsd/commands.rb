@@ -24,7 +24,7 @@ module OPSd
       [
         "Workflow",
         [
-          ["init", "Create starter manifests from blueprints"],
+          ["init", "Start a project from a blueprint or application example"],
           ["validate", "Validate a manifest or Kubernetes module metadata"],
           ["verify", "Verify a manifest, plan or lifecycle snapshot against the OPSd contract"],
           ["modules", "Synchronize provider modules and Helm charts"],

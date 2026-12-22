@@ -45,7 +45,14 @@ class SetupDocumentationTest < Minitest::Test
       assert status.success?, output
       snapshot = Pathname(directory).join("opsd_#{version}_docs")
       assert_includes snapshot.join("docs/tutorials/install.md").read, "version=#{version}\n"
-      pages = JSON.parse(snapshot.join("docs/website.json").read).fetch("pages")
+      catalog = JSON.parse(snapshot.join("docs/website.json").read)
+      catalog.fetch("applicationDiagrams").each do |diagram|
+        diagram.fetch("variants").each do |variant|
+          manifest = "examples/applications/#{variant.fetch('file')}.yaml"
+          assert_equal File.read(path(manifest)), snapshot.join(manifest).read
+        end
+      end
+      pages = catalog.fetch("pages")
       assert_equal pages.size, pages.map { |page| page.fetch("slug") }.uniq.size
       pages.each do |page|
         file = snapshot.join("docs", page.fetch("source"))

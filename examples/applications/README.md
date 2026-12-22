@@ -1,5 +1,9 @@
 # Run your application on Kubernetes
 
+[Choose a pattern](../../docs/tutorials/application-patterns.md) with
+`opsd init application` or use the underlying files below. The same
+`web-app` chart renders every workload.
+
 Start with an image that your team already builds. Choose one environment
 below, or copy its `spec.layers.applications` block into your Kubernetes
 manifest. Each example is independent. The first target for live testing is
@@ -10,7 +14,8 @@ DOKS. These are local render examples awaiting cluster verification.
 | [internal.yaml](internal.yaml) | A single NGINX Service on port 8080 targeting port 80. No GitOps, public address or monitoring. | A cluster for the deployment step. |
 | [frontend.yaml](frontend.yaml) | Public NGINX on HTTPS, an internal API, Argo CD, Grafana and Prometheus. | Your API image, registry access, configuration, Git source, domain and DNS credentials. NGINX serves its default page. |
 | [catalog.yaml](catalog.yaml) | A private PostgREST API and managed PostgreSQL on the cluster VPC. | Database access rules, schema, restricted login and connection Secret. |
-| [shop.yaml](shop.yaml) | PrestaShop and MySQL on the cluster, with GitOps and monitoring. | A Git repository, two persistent volumes and credentials. |
+| [shop.yaml](shop.yaml) | PrestaShop and MySQL on the cluster, for development, with GitOps and monitoring. | A Git repository, two persistent volumes and credentials. |
+| [shop-managed.yaml](shop-managed.yaml) | The same image with managed MySQL, one file volume and automatic installation off. | [Production design and prerequisites](../../docs/how-to/managed-mysql.md). |
 
 ## Preview before publishing a module revision
 
@@ -173,3 +178,20 @@ database and backups before retiring the cluster. Upsert-only DNS can leave
 records behind. Keep data until its owner approves removal. The Exit Pack
 contains the rendered workloads and their list of dependencies. Transfer
 credentials, registry access, volumes and database backups separately.
+
+## Add a diagram to the tutorial
+
+Put a validated application YAML here and add a group to `applicationDiagrams`
+in `docs/website.json`. Give the group a unique `id`, a short `label`, a
+`summary` and an `anchor` matching a section in the application tutorial.
+Each variant names a `file` without the YAML extension. Give variants a
+`title` when comparing several environments.
+
+The website reads the cluster, services, ports, replicas, volumes, gateways,
+DNS and data services from the manifest at documentation sync. For connections
+hidden behind Secrets, use a pair such as `["api", "database/orders"]` under
+`links`. The first name is the workload key. The second is the resource type
+and ID, for example `workload/mysql`, `cache/sessions` or `database/orders`.
+A link documents an intended connection. It never provisions access.
+Only include resources the provider supports. The DOKS foundation currently
+requires Spaces to be managed separately.

@@ -56,7 +56,11 @@ class ModulesSynchronizerTest < Minitest::Test
         module_catalog: catalog
       )
 
-      lock = synchronizer.sync(manifest_path: manifest)
+      progress = []
+      lock = synchronizer.sync(manifest_path: manifest) { |step| progress << step }
+      assert_match(/Resolving provider/, progress.first)
+      assert progress.any? { |step| step.include?("Downloading Helm chart example") }
+      assert_match(/Synchronizing module files/, progress.last)
       assert_equal provider_commit, lock.dig("provider_modules", "commit")
       assert_equal kubernetes_commit, lock.dig("kubernetes_modules", "commit")
       assert_equal chart_digest, lock.dig("helm_charts", 0, "digest")

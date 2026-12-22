@@ -1,0 +1,120 @@
+---
+# Production topology preview only. Review TLS, trusted sources, backup and recovery
+# before deployment. Supply the private endpoint and credentials separately.
+apiVersion: opsd.io/v2alpha1
+kind: Environment
+metadata:
+  name: shop-managed
+  environment: production
+  region: fra1
+  tags: [shop]
+  labels: {runtime: kubernetes}
+spec:
+  provider: digitalocean
+  origin:
+    blueprint: kubernetes-foundation
+    variant: kubernetes
+    family: kubernetes
+    stack: kubernetes-foundation
+    modules:
+      repo: https://github.com/opsd-io/modules-digitalocean.git
+      version: v0.3.0
+      commit: 43831065adb68e6a4464da1d7686e5fb89c974ae
+  defaults:
+    project: shop-managed
+    network: shared
+  compute_groups:
+  - id: primary
+    type: cluster
+    role: cluster
+    replicas: 3
+    profile: s-2vcpu-4gb
+    config:
+      kubernetes_version: 1.33.0-do.0
+      node_pool_name: default
+      node_size: s-2vcpu-4gb
+      node_count: 3
+      node_auto_scale: false
+      ha: true
+      create_vpc: true
+    delivery:
+      mode: gitops
+      source:
+        mode: github
+        github:
+          repository_url: https://github.com/acme/platform.git
+          revision: main
+          environment_path: environments/shop-production
+      bootstrap: {}
+      env: {}
+      secret_env: {}
+  nodes: []
+  databases:
+  - engine: mysql
+    id: orders
+    profile: db-s-2vcpu-4gb
+    lifecycle:
+      prevent_destroy: true
+    config:
+      node_count: 2
+      database_name: prestashop
+      app_user_name: shop
+  caches: []
+  load_balancers: []
+  object_storage: []
+  cdn_endpoints: []
+  layers:
+    bootstrap:
+      enabled: true
+    infrastructure:
+      enabled: true
+    monitoring:
+      enabled: true
+      components:
+        kube-prometheus-stack:
+          enabled: true
+          values:
+            grafana:
+              admin:
+                existingSecret: grafana-admin
+    tools:
+      enabled: false
+    applications:
+      enabled: true
+      components:
+        web-app:
+          enabled: true
+          values:
+            workloads:
+              shop:
+                namespace: shop
+                image:
+                  repository: docker.io/prestashop/prestashop
+                  # PrestaShop 9.1.0 Apache
+                  digest: sha256:27cdf9b5f4ddc1f4c0fc66d22ed1a69a82b051ac496a779eb832aede48372cb9
+                containerPort: 80
+                storage:
+                  existingClaim: shop-files
+                  mountPath: /var/www/html
+                env:
+                  DB_SERVER:
+                    secretKeyRef: {name: shop-db, key: host}
+                  DB_PORT:
+                    secretKeyRef: {name: shop-db, key: port}
+                  DB_NAME: prestashop
+                  DB_USER:
+                    secretKeyRef: {name: shop-db, key: username}
+                  DB_PASSWD:
+                    secretKeyRef: {name: shop-db, key: password}
+                  ADMIN_MAIL:
+                    secretKeyRef: {name: shop-admin, key: email}
+                  ADMIN_PASSWD:
+                    secretKeyRef: {name: shop-admin, key: password}
+                  PS_DOMAIN:
+                    configMapKeyRef: {name: shop-config, key: domain}
+                  PS_INSTALL_AUTO: "0"
+                  PS_ERASE_DB: "0"
+                  PS_INSTALL_DB: "0"
+  policies:
+    drift_detection: strict
+    managed_output: true
