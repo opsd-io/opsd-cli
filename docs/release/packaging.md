@@ -77,7 +77,10 @@ to recover missing assets for an existing tag. For releases starting with
 `release-tag` and `refs/tags/vX.Y.Z` for `checkout-ref`. Keep the original
 tag and previously verified assets intact. Verify the archive and checksum
 for Linux amd64 and macOS arm64, then test the installer on each platform.
-A manual bundle recovery does not trigger a second website deployment.
+After both archives pass verification and publication succeeds, manual
+recovery also syncs the website guides and changelog for the same tag.
+GitLab skips the commit if the generated content is unchanged. If only
+the website needs a retry, follow the [website recovery steps](process.md#website-release-checks).
 
 ## Bundle Qualification
 
