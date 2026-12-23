@@ -8,7 +8,8 @@ class ReleaseWorkflowTest < Minitest::Test
   WORKFLOWS = File.expand_path("../.github/workflows", __dir__)
   SHARED = "opsd-io/public-workflows/.github/workflows"
   RELEASE = YAML.safe_load_file(File.join(WORKFLOWS, "opsd-release-please.yml")).fetch("jobs")
-  BUNDLE = YAML.safe_load_file(File.join(WORKFLOWS, "opsd-release-bundle.yml")).fetch("jobs")
+  BUNDLE_WORKFLOW = YAML.safe_load_file(File.join(WORKFLOWS, "opsd-release-bundle.yml"))
+  BUNDLE = BUNDLE_WORKFLOW.fetch("jobs")
   WEBSITE = YAML.safe_load_file(File.join(WORKFLOWS, "opsd-website-docs.yml")).dig(true, "workflow_call")
 
   def test_same_immutable_revision_qualifies_both_entry_points
@@ -27,10 +28,17 @@ class ReleaseWorkflowTest < Minitest::Test
     assert_equal "${{ inputs.checkout-ref || github.ref }}", bundle.dig("with", "checkout-ref")
   end
 
-  def test_publish_the_qualified_tag_once_and_skip_manual_asset_recovery
+  def test_release_please_only_syncs_a_published_tag
     assert_equal "needs.release.outputs.released-tag != ''", RELEASE.dig("website-docs", "if")
-    assert_equal "github.event_name == 'push'", BUNDLE.dig("website-docs", "if")
     check_website(RELEASE, "release", "${{ needs.release.outputs.released-tag }}")
+  end
+
+  def test_tag_push_and_manual_recovery_sync_the_same_tag_after_bundle_success
+    triggers = BUNDLE_WORKFLOW.fetch(true)
+    assert_includes triggers.dig("push", "tags"), "v*.*.*"
+    assert_equal true, triggers.dig("workflow_dispatch", "inputs", "release-tag", "required")
+    # With no event filter, GitHub's default success condition applies to both triggers.
+    refute BUNDLE.fetch("website-docs").key?("if")
     check_website(BUNDLE, "bundle", "${{ inputs.release-tag || github.ref_name }}")
     assert_equal BUNDLE.dig("website-docs", "with", "release-tag"), BUNDLE.dig("bundle", "with", "release-tag")
   end
