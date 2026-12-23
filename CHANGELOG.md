@@ -14,6 +14,13 @@
 
 - None yet.
 
+## [0.6.0](https://github.com/opsd-io/opsd-cli/compare/v0.5.1...v0.6.0) (2026-12-22)
+
+
+### Features
+
+* **cli:** render application workloads with optional HTTPS and GitOps ([#404](https://github.com/opsd-io/opsd-cli/issues/404)) ([54b8c5e](https://github.com/opsd-io/opsd-cli/commit/54b8c5e884fbef73a6932b1007ed7733e59e89cc))
+
 ## [0.5.1](https://github.com/opsd-io/opsd-cli/compare/v0.5.0...v0.5.1) (2026-12-21)
 
 

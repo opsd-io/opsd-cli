@@ -1,9 +1,9 @@
 # opsd-cli
 
 <!-- cli-coverage:start -->
-[![CLI lines covered 92.4%](https://img.shields.io/badge/CLI%20lines-92.4%25-007c70)](https://github.com/opsd-io/opsd-cli/actions/runs/50807090342/attempts/1)
-[![CLI branches covered 74.8%](https://img.shields.io/badge/CLI%20branches-74.8%25-306ca5)](https://github.com/opsd-io/opsd-cli/actions/runs/50807090342/attempts/1)
-[CLI 0.5.1 · unit tests · 2026-12-21 UTC](https://github.com/opsd-io/opsd-cli/actions/runs/50807090342/attempts/1) · [source `005043fe`](https://github.com/opsd-io/opsd-cli/commit/005043feb513055a61d453cca155be5e03a0575a)
+[![CLI lines covered 92.6%](https://img.shields.io/badge/CLI%20lines-92.6%25-007c70)](https://github.com/opsd-io/opsd-cli/actions/runs/51063193910/attempts/1)
+[![CLI branches covered 75.1%](https://img.shields.io/badge/CLI%20branches-75.1%25-306ca5)](https://github.com/opsd-io/opsd-cli/actions/runs/51063193910/attempts/1)
+[CLI 0.6.0 · unit tests · 2026-12-22 UTC](https://github.com/opsd-io/opsd-cli/actions/runs/51063193910/attempts/1) · [source `54b8c5e8`](https://github.com/opsd-io/opsd-cli/commit/54b8c5e884fbef73a6932b1007ed7733e59e89cc)
 <!-- cli-coverage:end -->
 [Coverage methodology](./CONTRIBUTING.md#cli-unit-coverage)
 
