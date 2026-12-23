@@ -75,7 +75,8 @@ review the changes to `release-please.yml`, its local nested bundle call and
 `cli-release-bundle.yml`. Update both `uses` references and the 12-character
 prefix in each job name together. Confirm the tag supplied to the website is
 the tag that passed both native checks and the combined archive check.
-Manual asset recovery skips the website job to avoid a second deployment.
+Check both tag pushes and manual recovery. The website job requires a
+successful bundle job, and unchanged generated files should produce no commit.
 
 Run these checks from the CLI repository with a clean sibling checkout of
 the reviewed revision. They read workflow declarations, simulate uploads

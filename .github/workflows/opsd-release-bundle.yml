@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release-tag:
-        description: Existing GitHub Release tag to receive the assets.
+        description: Restore assets and sync website documentation for this existing release tag.
         required: true
         type: string
       checkout-ref:
@@ -28,8 +28,7 @@ jobs:
       release-tag: ${{ inputs.release-tag || github.ref_name }}
 
   website-docs:
-    # Manual recovery only restores missing assets. A separate workflow retries docs.
-    if: github.event_name == 'push'
+    # Both tag pushes and manual recovery must finish publishing the pair before syncing docs.
     needs: bundle
     uses: ./.github/workflows/opsd-website-docs.yml
     with:
