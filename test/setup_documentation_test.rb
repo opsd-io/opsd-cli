@@ -25,10 +25,12 @@ class SetupDocumentationTest < Minitest::Test
       version = "8.7.6"
       %w[docs README.md CONTRIBUTING.md].each { |name| FileUtils.cp_r(path(name), root) }
       readme = root.join("README.md")
-      coverage = readme.read.partition("<!-- cli-coverage:end -->").first
+      coverage = /<!-- cli-coverage:start -->.*?<!-- cli-coverage:end -->/m
+      original_coverage = readme.read[coverage]
+      refute_nil original_coverage
       ReleaseGuides.render(root, version)
       PublishedJourney.new(root).send(:check_examples, root, version:)
-      assert_equal coverage, readme.read.partition("<!-- cli-coverage:end -->").first
+      assert_equal original_coverage, readme.read[coverage]
       assert_includes readme.read, "/docs/releases/#{version}/quickstart"
       assert_includes readme.read, "/docs/releases/0.5.0/installation"
       assert_includes root.join("docs/how-to/setup.md").read, "CLI 0.4.1 saved"
