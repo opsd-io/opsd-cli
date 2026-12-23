@@ -1,4 +1,13 @@
+<img src="https://opsd.io/favicon.svg" width="16" height="18" alt=""> [OPSd](https://opsd.io/) / [CLI](../../README.md)
+
 # Run your application on Kubernetes
+
+**Check your CLI and chart first.** Run `opsd init --help` and look for
+`opsd init application`. The Kubernetes checkout must include
+`modules/applications/web-app/chart/Chart.yaml`. These features are on
+`main` and are absent from CLI v0.5.1 and modules-kubernetes v1.1.0.
+Use compatible source revisions for the examples below. For a released
+CLI without this command, [preview infrastructure locally](https://opsd.io/docs/local-preview).
 
 [Choose a pattern](../../docs/tutorials/application-patterns.md) with
 `opsd init application` or use the underlying files below. The same
@@ -17,7 +26,7 @@ DOKS. These are local render examples awaiting cluster verification.
 | [shop.yaml](shop.yaml) | PrestaShop and MySQL on the cluster, for development, with GitOps and monitoring. | A Git repository, two persistent volumes and credentials. |
 | [shop-managed.yaml](shop-managed.yaml) | The same image with managed MySQL, one file volume and automatic installation off. | [Production design and prerequisites](../../docs/how-to/managed-mysql.md). |
 
-## Preview before publishing a module revision
+## Preview just the application with Helm
 
 In the CLI source checkout with the project Ruby and Helm versions, point
 the helper at a trusted local checkout of modules-kubernetes. It prints
@@ -32,15 +41,27 @@ ruby scripts/ci/preview_applications.rb ../modules-kubernetes examples/applicati
 Use a CLI and Kubernetes module revision containing the application feature.
 In a fresh OPSd workspace with a DigitalOcean profile, set `OPSD_APP_ROOT`
 to the CLI checkout or bundle and `OPSD_MODULES_KUBERNETES_REF` to the
-reviewed Git revision containing the chart. The provider example uses
-`v0.3.0`. The commands below need no cloud credentials.
+reviewed Git revision containing the chart. See the [application tutorial](../../docs/tutorials/application-patterns.md#generate-the-files)
+for a tested module revision. The first sync downloads modules and charts
+from public repositories without cloud credentials.
+
+Check `helm version --short` **inside the workspace**. If you use asdf,
+the version selected in the CLI checkout might not carry over. To keep it
+for this session, run the following from the CLI checkout before changing directories.
+
+```bash
+export ASDF_HELM_VERSION="$(awk '$1 == "helm" {print $2}' .tool-versions)"
+```
+
+Then render the internal service in your fresh workspace.
 
 ```bash
 cd "$OPSD_WORKSPACE_ROOT"
+helm version --short
 export OPSD_MODULES_DIGITALOCEAN_REF=v0.3.0
 cp "$OPSD_APP_ROOT/examples/applications/internal.yaml" demo.yaml
-opsd validate manifest demo.yaml
 opsd modules sync demo.yaml
+opsd validate manifest demo.yaml
 opsd render manifest demo.yaml --output preview --include-platform
 cat preview/layers/40-applications/README.md
 cat preview/layers/40-applications/workloads.yaml

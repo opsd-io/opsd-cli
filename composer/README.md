@@ -1,3 +1,5 @@
+<img src="https://opsd.io/favicon.svg" width="16" height="18" alt=""> [OPSd](https://opsd.io/) / [CLI](../README.md)
+
 # OPSd Composer
 
 The composer is the OPSd-side assembly layer that connects:
