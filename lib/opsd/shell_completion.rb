@@ -23,7 +23,7 @@ module OPSd
       config_profile: %w[list show create edit use current remove-token],
       list: Commands.subjects("list"),
       describe: Commands.subjects("describe"),
-      init: %w[blueprint],
+      init: %w[blueprint application],
       modules: Commands.subjects("modules"),
       verify: Commands.subjects("verify"),
       export: Commands.subjects("export"),
@@ -321,7 +321,7 @@ module OPSd
                 config) _values 'config command' #{completion_values(:config)} ;;
                 list) _values 'list topic' blueprints ;;
                 describe) _values 'describe subject' blueprint ;;
-                init) _values 'init subject' blueprint ;;
+                init) _values 'init subject' #{completion_values(:init)} ;;
                 #{file_command_subjects}
                 diff) _files -/ ;;
                 bootstrap) compadd -- #{Commands.flags("bootstrap").join(" ")} ;;
@@ -415,6 +415,13 @@ module OPSd
                   ;;
                 "detach compute-group")
                   _values 'option' #{completion_values(:detach_options)}
+                  ;;
+                "init application")
+                  if (( CURRENT == 4 )); then
+                    _values 'pattern' internal public managed-database stateful
+                  elif (( CURRENT == 6 )) && [[ "$words[4]" == stateful ]]; then
+                    _values 'option' --managed-database
+                  fi
                   ;;
                 #{completion_blueprint_case_blocks(:zsh)}
               esac
@@ -625,6 +632,9 @@ module OPSd
             return 1
         end
 
+        complete -c #{command} -n '__fish_seen_subcommand_from init' -a 'application'
+        complete -c #{command} -n '__fish_seen_subcommand_from init; and __fish_seen_subcommand_from application; and test (count (commandline -opc)) -eq 3' -a 'internal public managed-database stateful'
+        complete -c #{command} -n '__fish_seen_subcommand_from init; and __fish_seen_subcommand_from application; and __fish_seen_subcommand_from stateful' -l managed-database
         #{completion_blueprint_fish_lines(command)}
 
         complete -c #{command} -f
@@ -918,7 +928,13 @@ module OPSd
         <<~BASH
           #{command_name})
             if [[ $cword -eq 2 ]]; then
-              COMPREPLY=( $(compgen -W "blueprint" -- "$cur") )
+              COMPREPLY=( $(compgen -W "#{command_name == 'init' ? completion_values(:init) : 'blueprint'}" -- "$cur") )
+            elif [[ ${words[1]-} == init && ${words[2]-} == application ]]; then
+              if [[ $cword -eq 3 ]]; then
+                COMPREPLY=( $(compgen -W "internal public managed-database stateful" -- "$cur") )
+              elif [[ $cword -eq 5 && ${words[3]-} == stateful ]]; then
+                COMPREPLY=( $(compgen -W "--managed-database" -- "$cur") )
+              fi
             elif [[ ${words[2]-} == blueprint && $cword -ge 3 ]]; then
               if _opsd_variant_requested; then
                 if _opsd_variant_exact "${words[3]-}" "$cur" "${words[cword-1]-}"; then

@@ -126,6 +126,10 @@ class PlatformRendererTest < Minitest::Test
       assert_equal({ "namespace" => "monitoring", "value" => "provider" },
                    YAML.load_file(rendered.join("platform/helm/loki.yaml")))
       layer = rendered.join("layers", "20-monitoring")
+      notes = layer.join("README.md").read
+      assert_includes notes, "platform/helm/loki.yaml"
+      assert_includes notes, "layers/20-monitoring/alloy.yaml"
+      refute_includes notes, "not generated yet"
       loki = YAML.load_file(layer.join("loki.yaml"))
       alloy = YAML.load_file(layer.join("alloy.yaml"))
       assert_equal "loki", loki.dig("metadata", "name")

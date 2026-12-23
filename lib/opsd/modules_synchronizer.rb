@@ -24,7 +24,7 @@ module OPSd
       @module_catalog = module_catalog || ModuleCatalog.new(workspace_root: @workspace_root, cache_root: @cache_root, env:)
     end
 
-    def sync(manifest_path:, update: false)
+    def sync(manifest_path:, update: false, &progress)
       manifest_path = Pathname(manifest_path).expand_path
       lock_path = ModuleLock.path_for(manifest_path, workspace_root: @workspace_root)
       previous_lock = read_lock(lock_path)
@@ -33,7 +33,9 @@ module OPSd
       end
 
       provider = ManifestYaml.load_file(manifest_path).dig("spec", "provider").to_s
+      progress&.call("Resolving provider modules...")
       provider_lock = resolve_provider_pin(provider, previous_lock, update)
+      progress&.call("Resolving Kubernetes modules...")
       kubernetes_lock = resolve_kubernetes_pin(previous_lock, update)
       kubernetes_root = repository_source_root("kubernetes", kubernetes_lock)
       chart_locks = chart_metadata(kubernetes_root)
@@ -45,7 +47,8 @@ module OPSd
       )
 
       validate_destinations!(lock, previous_lock)
-      cache_charts!(chart_locks)
+      cache_charts!(chart_locks, &progress)
+      progress&.call("Synchronizing module files...")
       sync_repository("digitalocean", provider_lock, provider_source_root(provider, provider_lock), previous_lock)
       sync_repository("kubernetes", kubernetes_lock, kubernetes_root, previous_lock)
       write_lock(lock_path, lock)
@@ -195,6 +198,7 @@ module OPSd
           next
         end
 
+        yield "Downloading Helm chart #{chart.fetch('chart')} #{chart.fetch('version')}..." if block_given?
         archive.dirname.mkpath
         Dir.mktmpdir("opsd-helm-") do |directory|
           repository = chart.fetch("repository")

@@ -286,6 +286,15 @@ input with Ctrl+D cancels the command with exit code 1, even after you have
 confirmed an overwrite. Invalid answers also stop the command. In either
 case the destination stays untouched and you can rerun the command.
 
+## Application starters
+
+`opsd init application <pattern> <new-directory> [--managed-database]` creates a
+fresh workspace from a bundled example. Choose `internal`, `public`,
+`managed-database` (PostgreSQL), or `stateful` (development MySQL).
+Only `stateful` accepts `--managed-database` to use managed MySQL.
+The command refuses an existing destination. It writes no credentials and
+does not connect to a cluster. See [Start with an application](../tutorials/application-patterns.md).
+
 ## Completion Installation
 
 Use `completion install` when you want the shell to keep completion current across CLI updates.

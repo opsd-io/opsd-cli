@@ -15,6 +15,9 @@ mkdir -p "${SNAPSHOT_ROOT}"
 # Include the public documentation tree and compatibility links. The site reads
 # the Ruby sources as data to generate command help without executing the CLI.
 mkdir -p "${SNAPSHOT_ROOT}/docs" "${SNAPSHOT_ROOT}/lib/opsd"
+# Keep the website diagrams tied to the same starter manifests as the CLI.
+mkdir -p "${SNAPSHOT_ROOT}/examples/applications"
+cp "${APP_ROOT}"/examples/applications/*.yaml "${SNAPSHOT_ROOT}/examples/applications/"
 for item in index.md INSTALL.md QUICKSTART.md website.json contract.yaml manifest.md exit-pack.md \
   getting-started tutorials how-to concepts reference contributing release
 do

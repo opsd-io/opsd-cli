@@ -1,5 +1,30 @@
 {
   "schema": 1,
+  "applicationDiagrams": [
+    {
+      "id": "internal", "label": "Internal service", "anchor": "internal-service",
+      "summary": "Other workloads in the cluster can call the web service. It has no public endpoint.",
+      "variants": [{ "file": "internal" }]
+    },
+    {
+      "id": "public", "label": "Public web app", "anchor": "public-web-app",
+      "summary": "Visitors reach the frontend over HTTPS. The API is only available inside the cluster.",
+      "variants": [{ "file": "frontend" }]
+    },
+    {
+      "id": "managed-database", "label": "API with database", "anchor": "api-with-a-managed-database",
+      "summary": "The internal API reads its database connection string from a Kubernetes Secret and connects over the private network.",
+      "variants": [{ "file": "catalog", "links": [["catalog", "database/catalog"]] }]
+    },
+    {
+      "id": "stateful", "label": "Stateful app", "anchor": "stateful-application", "comparisonGuide": "managed-mysql",
+      "summary": "Both setups keep application files on a volume in the cluster. Only the production design uses a managed database.",
+      "variants": [
+        { "file": "shop", "title": "Development" },
+        { "file": "shop-managed", "title": "Production design", "links": [["shop", "database/orders"]] }
+      ]
+    }
+  ],
   "pages": [
     { "source": "tutorials/install.md", "slug": "installation", "description": "Install the OPSd CLI and check the version in your shell." },
     { "source": "tutorials/quickstart.md", "slug": "quickstart", "description": "Generate and inspect your first Kubernetes project without cloud credentials." },
@@ -15,6 +40,9 @@
     { "source": "contributing/development-setup.md", "slug": "development-setup", "description": "Set up a local checkout for contributing to OPSd CLI." },
     { "source": "release/packaging.md", "slug": "release-packaging", "description": "Build and install release bundles for OPSd CLI." },
     { "source": "release/process.md", "slug": "release-process", "description": "Review, qualify and publish an OPSd CLI release." },
-    { "source": "release/component-contract.md", "slug": "component-contract", "description": "Release and compatibility expectations across OPSd components." }
+    { "source": "release/component-contract.md", "slug": "component-contract", "description": "Release and compatibility expectations across OPSd components." },
+    { "source": "tutorials/application-patterns.md", "slug": "application-patterns", "description": "Choose a layout and generate Kubernetes resources for your container." },
+    { "source": "how-to/configure-workload.md", "slug": "configure-workload", "description": "Set container ports, configuration, Secrets and storage, then review an image change." },
+    { "source": "how-to/managed-mysql.md", "slug": "managed-mysql", "description": "Compare MySQL in Kubernetes for development with a managed database for production." }
   ]
 }

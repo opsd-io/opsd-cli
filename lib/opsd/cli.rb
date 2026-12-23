@@ -329,7 +329,7 @@ module OPSd
         workspace_root: @workspace,
         env: ENV,
         module_catalog: module_catalog
-      ).sync(manifest_path:, update: !update.nil?)
+      ).sync(manifest_path:, update: !update.nil?) { |message| warn message if $stderr.tty? }
 
       puts "Synchronized OPSd modules into #{@workspace}"
       puts "DigitalOcean modules: #{lock.dig('provider_modules', 'version')} (#{lock.dig('provider_modules', 'commit')})"
@@ -600,8 +600,19 @@ module OPSd
 
     def init_usage
       help_block(
-        "Usage: opsd init blueprint <blueprint> [output.yaml] [--variant <variant>] [--wizard]",
+        "Usage: opsd init blueprint <blueprint> [output.yaml] [--variant <variant>] [--wizard]\n" \
+        "       opsd init application <pattern> <new-directory> [--managed-database]",
         [
+          [
+            "Application patterns (local previews)",
+            [
+              ["internal", "Private HTTP service"],
+              ["public", "HTTPS gateway and an internal API"],
+              ["managed-database", "API with managed PostgreSQL"],
+              ["stateful", "App files and MySQL on separate development volumes"],
+              ["stateful <new-directory> --managed-database", "Keep app files and use managed MySQL instead"]
+            ]
+          ],
           [
             "Options",
             [

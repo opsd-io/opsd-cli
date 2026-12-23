@@ -62,21 +62,47 @@ module OPSd
         )
       end
 
+      def init_application
+        return puts(init_usage) if @argv.empty? || help_requested?
+
+        pattern, destination, *options = @argv
+        managed = options == ["--managed-database"]
+        unless destination && !destination.start_with?("-") && (options.empty? || (managed && pattern == "stateful"))
+          raise init_usage
+        end
+
+        require_relative "../application_starter"
+        project = ApplicationStarter.new(@app_root).create(pattern, destination, managed:)
+        puts "Created #{project}/environment.yaml for local review."
+        puts "Review prerequisites.yaml before deployment." if project.join("prerequisites.yaml").file?
+        puts "Next steps:"
+        puts "  cd #{Shellwords.escape(destination)}"
+        puts '  export OPSD_WORKSPACE_ROOT="$PWD"'
+        puts "  opsd config profile create preview"
+        puts "  opsd config profile use preview"
+        puts "  opsd validate manifest environment.yaml"
+      end
+
       def run_init
         subcommand = @argv.shift
 
         case subcommand
         when nil, "--help", "-h", "help"
           puts init_usage
-          return
+        when "application"
+          init_application
         when "blueprint"
-          identifier = @argv.shift
-          return puts(init_usage) if identifier.nil? || help_flag?(identifier) || help_requested?
-          output, options = parse_init_options!(@argv)
+          init_blueprint
         else
           raise "Unsupported init target: #{subcommand}"
         end
+      end
 
+      def init_blueprint
+        identifier = @argv.shift
+        return puts(init_usage) if identifier.nil? || help_flag?(identifier) || help_requested?
+
+        output, options = parse_init_options!(@argv)
         @catalog_resolution = module_catalog.resolve_for_init(effective_provider, output)
         ensure_provider_supported_for_catalog!
         blueprint = template_store.blueprint(provider: effective_provider, id: identifier)

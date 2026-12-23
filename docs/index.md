@@ -6,11 +6,14 @@ Start here to inspect your first project without paying for a cluster.
 
 1. [Install the CLI](./tutorials/install.md) and check the version.
 2. [Generate a Kubernetes project](./tutorials/quickstart.md) and inspect the files on your laptop.
+3. [Start with an application](./tutorials/application-patterns.md) and review the generated workloads.
 
 ## How-to guides
 
 Choose the task that matches the change you want to make.
 
+- [Connect your own container](./how-to/configure-workload.md)
+- [Compare development and managed MySQL](./how-to/managed-mysql.md)
 - [Setup](./how-to/setup.md) for a workspace or the optional platform
 - [Use OPSd through MCP](./how-to/mcp-setup.md)
 - [Add PostgreSQL to a Kubernetes project](./how-to/add-postgresql.md)

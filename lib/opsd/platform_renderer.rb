@@ -36,7 +36,10 @@ module OPSd
         output_dir.join("#{module_id}.yaml").write(stdout)
         monitoring_charts[module_id] = [pin, values] if MONITORING_CHARTS.include?(module_id)
       end
-      write_monitoring_gitops(rendered, monitoring_charts) if manifest.gitops_repository && !monitoring_charts.empty?
+      unless monitoring_charts.empty?
+        write_monitoring_gitops(rendered, monitoring_charts) if manifest.gitops_repository
+        write_monitoring_notes(rendered, monitoring_charts, gitops: manifest.gitops_repository)
+      end
       unless apps.empty?
         output = rendered.join(ApplicationChart::OUTPUT)
         output.dirname.mkpath
@@ -142,6 +145,25 @@ module OPSd
         application = monitoring_application(module_id, pin, values)
         layer_dir.join("#{module_id}.yaml").write(YAML.dump(application))
       end
+    end
+
+    def write_monitoring_notes(rendered, charts, gitops:)
+      directory = rendered.join("layers", "20-monitoring")
+      directory.mkpath
+      notes = ["# Monitoring", "", "Status: enabled.", "", "Review these files before deployment.", ""]
+      charts.each do |id, (_, values)|
+        notes << "- Helm output: `platform/helm/#{id}.yaml`"
+        notes << "- Argo CD Application: `layers/20-monitoring/#{id}.yaml`" if gitops
+        next unless id == "kube-prometheus-stack"
+
+        admin = values.dig("grafana", "admin") || {}
+        secret = admin["existingSecret"]
+        next if secret.to_s.empty?
+
+        notes << "- Prepare Secret `#{MONITORING_NAMESPACE}/#{secret}` with keys " \
+                 "`#{admin.fetch('userKey', 'admin-user')}` and `#{admin.fetch('passwordKey', 'admin-password')}`."
+      end
+      directory.join("README.md").write(notes.join("\n") + "\n")
     end
 
     def monitoring_application(module_id, pin, values)
