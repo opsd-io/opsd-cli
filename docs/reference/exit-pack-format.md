@@ -39,6 +39,30 @@ The archive metadata captures:
 The metadata file is stored at `exit-pack/opsd.exit-pack.json` inside the
 archive.
 
+New exports include identity fields and a SHA-256 digest of the exact
+`opsd.manifest.yaml` bytes in the pack:
+
+```json
+{
+  "manifest": {
+    "apiVersion": "opsd.io/v2alpha1",
+    "kind": "Environment",
+    "provider": "digitalocean",
+    "blueprint": "kubernetes-foundation",
+    "variant": "kubernetes",
+    "name": "acme-prod",
+    "environment": "production",
+    "region": "fra1",
+    "sha256": "<64 lowercase hexadecimal characters>"
+  }
+}
+```
+
+These fields are additive and `format_version` remains `1`. Older version 1
+packs may not have `name`, `environment`, `region` or `sha256`. For those packs,
+read the identity from the included `opsd.manifest.yaml` and calculate its
+SHA-256 directly; do not treat absent metadata as a verified identity.
+
 ## Reproducibility
 
 The export is deterministic for the same rendered input.

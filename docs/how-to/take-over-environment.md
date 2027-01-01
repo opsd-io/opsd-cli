@@ -6,6 +6,18 @@ for the difference between a new preview and an existing deployment.
 
 ## Take over an existing environment
 
+### Confirm the Exit Pack identity
+
+Before using the pack, compare `manifest.name`, `manifest.environment`, and
+`manifest.region` in `exit-pack/opsd.exit-pack.json` with the deployment
+record. Recalculate SHA-256 from the exact included `opsd.manifest.yaml` bytes
+and compare it with `manifest.sha256`. Stop if any value differs.
+
+Older format version 1 packs can omit these fields. For an older pack, read
+the identity from `opsd.manifest.yaml`, calculate its digest directly, and
+confirm both with the owner before continuing. Missing metadata fields do not
+prove which deployment the archive describes.
+
 `opsd.lock.yaml` pins module source revisions. It does not select provider
 binaries. The archive excludes `.terraform.lock.hcl`. Ask the owner for the
 original provider lock from the reviewed deployment revision, separately from
