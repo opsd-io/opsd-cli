@@ -106,6 +106,34 @@ and provision both secrets before enabling these checks. To exercise the
 workflow locally with mock responses, install jq and run
 `ruby -Ilib:test test/website_pipeline_test.rb`.
 
+## Release qualification check
+
+Release candidate PRs must pass both `release-integration / qualified` and
+the GitHub App check `OPSd release qualification`. The App check is tied to
+the exact candidate SHA and the individual dispatch attempt. The private
+workflow verifies the selected CLI, module and integration-test revisions
+before it publishes a result. A completed check is terminal; a later or stale
+run cannot replace it.
+
+Ordinary PRs do not run the DOKS release qualification. After the ordinary PR
+conventional-commit check passes, the exemption workflow confirms that the
+SHA still belongs to an open non-release PR and reports success for the App
+check. The release PR check retains its separate qualification path.
+
+The asynchronous mode lets the release PR workflow finish after dispatch;
+the required App check stays in progress until the private workflow reports
+success, failure or cancellation. If a candidate needs another attempt,
+rerun qualification from the release PR so it receives a fresh request and
+check ID. Do not retry the private workflow directly, since its completion
+callback is scoped to the original attempt.
+
+If the asynchronous result path is unavailable, set
+`OPSD_RELEASE_QUALIFICATION_MODE` to `shadow`. The public job will wait for
+the same private result while continuing to publish the App check. Keep both
+required check contexts in the active `Protect main` ruleset during fallback
+and recovery; do not remove either check to unblock a candidate. An App check
+that remains pending or has a non-success conclusion blocks the release PR.
+
 ## Recover a stale release PR
 
 The release maintainer checks the current PR head before approving any cloud
