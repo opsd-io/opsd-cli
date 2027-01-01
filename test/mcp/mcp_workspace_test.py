@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 
 from mcp import Client, StdioServerParameters
@@ -92,7 +93,11 @@ class McpWorkspaceTest(unittest.IsolatedAsyncioTestCase):
                 async with Client(params, mode="2026-07-28", read_timeout_seconds=TIMEOUT) as client:
                     contract = await self.read_json(client, "opsd://contract")
                     self.assertEqual("opsd.io/v2alpha1", contract["api_version"])
-                    result = await client.call_tool("validate-manifest", {"manifest_path": "valid.yaml"})
+                    started = time.monotonic()
+                    try:
+                        result = await client.call_tool("validate-manifest", {"manifest_path": "valid.yaml"})
+                    except Exception as exc:
+                        self.fail(f"validate-manifest RPC failed after {time.monotonic() - started:.3f}s: {exc}")
                     self.assertFalse(result.is_error, result.content)
                     result = await client.call_tool("render-manifest", {
                         "manifest_path": "valid.yaml", "output_dir": "generated",
