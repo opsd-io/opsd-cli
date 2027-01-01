@@ -108,6 +108,32 @@ class ContractStoreTest < Minitest::Test
     end
   end
 
+  def test_optional_provider_and_lifecycle_contract_fields_keep_safe_defaults
+    Dir.mktmpdir("opsd-contract-store") do |root|
+      write_contract(root, {
+        "contract_version" => 1,
+        "name" => "OPSd",
+        "api_version" => "opsd.io/v2alpha1",
+        "kind" => "Environment",
+        "manifest" => {
+          "required_top_level_keys" => [],
+          "metadata" => {},
+          "provider_models" => {
+            "digitalocean" => { "supported_paths" => ["invalid entry", { "id" => "reference-path" }] }
+          }
+        },
+        "rule_packs" => {}
+      })
+      store = OPSd::ContractStore.new(app_root: root)
+
+      assert_equal "reference", store.provider_status("digitalocean")
+      assert_nil store.provider_status("missing")
+      assert_equal ["reference-path"], store.supported_path_ids("digitalocean")
+      assert_empty store.lifecycle
+      assert_empty store.lifecycle_provider_modules
+    end
+  end
+
   private
 
   def write_contract(root, data)

@@ -40,4 +40,42 @@ class ManifestTypesTest < Minitest::Test
                spec.databases[0].config.app_user_name]
     assert_equal paths.sort, error.errors.map { |message| message.split.first }.sort
   end
+
+  def test_workload_summary_uses_supported_resource_fallbacks
+    cases = [
+      [{ "compute_groups" => [{ "type" => "vm" }] }, "vm-service", "single"],
+      [{ "compute_groups" => [{ "type" => "vm", "attach_to" => ["edge"] }] }, "vm-service", "load-balanced"],
+      [{ "compute_groups" => [{ "type" => "service" }] }, "service", "platform-service"],
+      [{ "compute_groups" => [{ "type" => "static-site" }] }, "static-site", "platform-service"],
+      [{ "compute_groups" => [{ "type" => "cluster" }] }, "cluster-service", "cluster"],
+      [{ "compute_groups" => [{ "type" => "custom" }] }, "custom", nil],
+      [{ "nodes" => [{ "type" => "vm" }] }, "vm-service", "single"],
+      [{ "compute_groups" => ["malformed"] }, nil, nil]
+    ]
+
+    cases.each do |resources, expected_kind, expected_topology|
+      manifest = OPSd::Manifest.new({ "spec" => resources })
+      if expected_kind.nil?
+        assert_nil manifest.workload_kind, resources.inspect
+      else
+        assert_equal expected_kind, manifest.workload_kind, resources.inspect
+      end
+      if expected_topology.nil?
+        assert_nil manifest.workload_topology, resources.inspect
+      else
+        assert_equal expected_topology, manifest.workload_topology, resources.inspect
+      end
+    end
+  end
+
+  def test_workload_profile_uses_storage_profile_for_spaces_and_compute_profile_otherwise
+    spaces = OPSd::Manifest.new({ "spec" => {
+      "origin" => { "family" => "spaces" },
+      "object_storage" => [{ "profile" => "sfo3" }]
+    } })
+    compute = OPSd::Manifest.new({ "spec" => { "compute_groups" => [{ "profile" => "s-2vcpu-4gb" }] } })
+
+    assert_equal "sfo3", spaces.workload_profile
+    assert_equal "s-2vcpu-4gb", compute.workload_profile
+  end
 end
