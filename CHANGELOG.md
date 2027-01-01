@@ -14,6 +14,19 @@
 
 - None yet.
 
+## [0.6.0](https://github.com/opsd-io/opsd-cli/compare/v0.5.1...v0.6.0) (2027-01-01)
+
+
+### Features
+
+* **cli:** render application workloads with optional HTTPS and GitOps ([#404](https://github.com/opsd-io/opsd-cli/issues/404)) ([54b8c5e](https://github.com/opsd-io/opsd-cli/commit/54b8c5e884fbef73a6932b1007ed7733e59e89cc))
+* **cli:** scaffold application workspaces and publish diagram inputs ([#406](https://github.com/opsd-io/opsd-cli/issues/406)) ([d6f2a86](https://github.com/opsd-io/opsd-cli/commit/d6f2a8622210ca5822b4a711e35aa3495a042b7f))
+
+
+### Bug Fixes
+
+* **cli:** identify exported environment ([#412](https://github.com/opsd-io/opsd-cli/issues/412)) ([7a071c9](https://github.com/opsd-io/opsd-cli/commit/7a071c90cb110db1fa9d9fb7ad948462691f50cb))
+
 ## [0.5.1](https://github.com/opsd-io/opsd-cli/compare/v0.5.0...v0.5.1) (2026-12-21)
 
 
