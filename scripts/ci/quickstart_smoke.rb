@@ -424,6 +424,7 @@ class PublishedJourney
     compare(expected, pack.join("main.tf").read)
     metadata = JSON.parse(pack.join("opsd.exit-pack.json").read)
     compare(MODULE_SHA, metadata.dig("module_release", "commit").to_s)
+    verify_exit_pack_identity(pack, metadata, version:)
     sources = pack.join("main.tf").read.lines.grep(/source\s*= "git::/)
     unless sources.any? && sources.all? { |line| line.include?("?ref=#{MODULE_SHA}") }
       raise "unexpected module sources: #{sources.inspect}"
@@ -432,21 +433,48 @@ class PublishedJourney
     pack
   end
 
-  def handoff
-    pack = export_handoff
+  def verify_exit_pack_identity(pack, metadata, version:)
+    manifest_bytes = pack.join("opsd.manifest.yaml").binread
+    manifest = YAML.safe_load(manifest_bytes)
+    identity = metadata.fetch("manifest")
+    expected = {
+      "name" => manifest.dig("metadata", "name"),
+      "environment" => manifest.dig("metadata", "environment"),
+      "region" => manifest.dig("metadata", "region"),
+      "sha256" => Digest::SHA256.hexdigest(manifest_bytes)
+    }
+
+    if expected.keys.none? { |key| identity.key?(key) }
+      raise "Exit Pack identity is missing for CLI #{version}" unless version == VERSION && metadata.fetch("opsd_version").to_s == VERSION
+
+      return
+    end
+
+    expected.each { |key, value| compare(value.to_s, identity[key].to_s) }
+  end
+
+  def handoff(pack: nil)
+    pack ||= export_handoff
     handoff = pack.dirname
     # Keep only the tools needed by the recipient, even if the caller installed opsd globally.
     bin = handoff.join("bin")
     bin.mkdir
-    %w[tofu git].each do |name|
+    %w[tofu terraform git].each do |name|
       path = command("bash", "-ec", "command -v #{name}").strip
       File.symlink(path, bin.join(name))
     end
     env = { "HOME" => handoff.to_s, "PATH" => "#{bin}:/usr/bin:/bin", "GIT_TERMINAL_PROMPT" => "0" }
-    command("bash", "-ec", "! command -v opsd", cwd: pack, env: env)
-    command("tofu", "init", "-backend=false", "-input=false", cwd: pack, env: env)
-    command("tofu", "validate", cwd: pack, env: env)
-    puts "Exit Pack: two workers validated without OPSd"
+    %w[tofu terraform].each do |engine|
+      workspace = handoff.join("#{engine}-clean")
+      workspace.mkdir
+      command("tar", "-xzf", @workspace.join("handoff.tar.gz").to_s, "-C", workspace.to_s)
+      clean_pack = workspace.join("exit-pack")
+      command("bash", "-ec", "! command -v opsd", cwd: clean_pack, env: env)
+      command(engine, "init", "-backend=false", "-input=false", cwd: clean_pack, env: env)
+      puts "Exit Pack: #{engine} init -backend=false -input=false passed"
+      command(engine, "validate", cwd: clean_pack, env: env)
+      puts "Exit Pack: #{engine} validate passed without OPSd"
+    end
   end
 
   def check_platform

@@ -117,6 +117,40 @@ class QuickstartSmokeTest < Minitest::Test
     assert_includes error.message, "live/variables.tf"
   end
 
+  def test_exit_pack_identity_matches_manifest_bytes_and_allows_only_version_matched_legacy_metadata
+    pack = @home.join("exit-pack")
+    pack.mkdir
+    manifest_bytes = YAML.dump({
+      "metadata" => { "name" => "acme-prod", "environment" => "production", "region" => "fra1" }
+    })
+    pack.join("opsd.manifest.yaml").binwrite(manifest_bytes)
+    metadata = {
+      "opsd_version" => PublishedJourney::VERSION,
+      "manifest" => {
+        "name" => "acme-prod",
+        "environment" => "production",
+        "region" => "fra1",
+        "sha256" => Digest::SHA256.hexdigest(manifest_bytes)
+      }
+    }
+
+    @journey.send(:verify_exit_pack_identity, pack, metadata, version: PublishedJourney::VERSION)
+    assert_raises(RuntimeError) do
+      @journey.send(:verify_exit_pack_identity, pack, metadata.merge("manifest" => metadata.fetch("manifest").merge("name" => "other-prod")),
+                    version: PublishedJourney::VERSION)
+    end
+
+    legacy = { "opsd_version" => PublishedJourney::VERSION, "manifest" => {} }
+    @journey.send(:verify_exit_pack_identity, pack, legacy, version: PublishedJourney::VERSION)
+    assert_raises(RuntimeError) do
+      @journey.send(:verify_exit_pack_identity, pack, legacy, version: "0.5.1")
+    end
+    new_candidate = legacy.merge("opsd_version" => "0.5.1")
+    assert_raises(RuntimeError) do
+      @journey.send(:verify_exit_pack_identity, pack, new_candidate, version: "0.5.1")
+    end
+  end
+
   def test_stale_manifest_fails_even_when_the_variables_show_two_workers
     vars = @live.join("opsd.auto.tfvars")
     vars.write(vars.read.sub("node_count = 1", "node_count = 2"))

@@ -16,8 +16,9 @@ class CandidateJourney < PublishedJourney
     compare(version, opsd("version").strip)
     preview(version:)
     compare("No changes", opsd("diff", "live", "--manifest", "demo.yaml").strip)
-    export_handoff(version:)
-    puts "Quickstart, diff and Exit Pack passed for CLI #{version}, DigitalOcean #{MODULE_TAG} (#{MODULE_SHA})"
+    pack = export_handoff(version:)
+    handoff(pack:)
+    puts "Quickstart, diff and independent Exit Pack checks passed for CLI #{version}, DigitalOcean #{MODULE_TAG} (#{MODULE_SHA})"
   end
 end
 
