@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "tmpdir"
+require "fileutils"
+require "yaml"
 require "minitest/autorun"
 require "opsd/contract_store"
 
@@ -38,5 +40,78 @@ class ContractStoreTest < Minitest::Test
 
       assert_includes error.errors.first, "contract file not found"
     end
+  end
+
+  def test_invalid_contract_reports_required_and_nested_fields_in_stable_order
+    Dir.mktmpdir("opsd-contract-store") do |root|
+      write_contract(root, {
+        "contract_version" => nil,
+        "name" => "",
+        "api_version" => nil,
+        "kind" => "",
+        "manifest" => {
+          "required_top_level_keys" => {},
+          "metadata" => [],
+          "provider_models" => { "digitalocean" => [] }
+        },
+        "rule_packs" => { "security" => [] },
+        "lifecycle" => { "opentofu" => [] }
+      })
+
+      error = assert_raises(OPSd::ContractStore::ContractError) do
+        OPSd::ContractStore.new(app_root: root).contract
+      end
+
+      assert_equal [
+        "contract_version is required",
+        "name is required",
+        "api_version is required",
+        "kind is required",
+        "manifest.required_top_level_keys must be an array",
+        "manifest.metadata must be a mapping",
+        "manifest.provider_models.digitalocean must be a mapping",
+        "rule_packs.security must be a mapping",
+        "lifecycle.opentofu must be a mapping"
+      ], error.errors
+    end
+  end
+
+  def test_non_mapping_contract_root_has_a_single_error
+    Dir.mktmpdir("opsd-contract-store") do |root|
+      write_contract(root, ["not", "a", "mapping"])
+
+      error = assert_raises(OPSd::ContractStore::ContractError) do
+        OPSd::ContractStore.new(app_root: root).contract
+      end
+
+      assert_equal ["contract root must be a YAML mapping"], error.errors
+    end
+  end
+
+  def test_non_mapping_lifecycle_reports_a_clear_error
+    Dir.mktmpdir("opsd-contract-store") do |root|
+      write_contract(root, {
+        "contract_version" => 1,
+        "name" => "OPSd",
+        "api_version" => "opsd.io/v2alpha1",
+        "kind" => "Environment",
+        "manifest" => { "required_top_level_keys" => [], "metadata" => {}, "provider_models" => {} },
+        "rule_packs" => {},
+        "lifecycle" => []
+      })
+
+      error = assert_raises(OPSd::ContractStore::ContractError) do
+        OPSd::ContractStore.new(app_root: root).contract
+      end
+
+      assert_equal ["lifecycle must be a mapping"], error.errors
+    end
+  end
+
+  private
+
+  def write_contract(root, data)
+    FileUtils.mkdir_p(File.join(root, "docs"))
+    File.write(File.join(root, "docs", "contract.yaml"), YAML.dump(data))
   end
 end

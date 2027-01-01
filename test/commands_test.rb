@@ -32,6 +32,33 @@ class CommandsTest < Minitest::Test
     assert_equal %w[list blueprints], OPSd::Commands::ALIASES.fetch("blueprints")
   end
 
+  def test_dispatch_preserves_aliases_help_and_unknown_command_exit_status
+    cli = File.expand_path("../bin/opsd", __dir__)
+    { "-v" => OPSd::VERSION, "--version" => OPSd::VERSION }.each do |command, expected|
+      output, error, status = Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, cli, command)
+      assert status.success?, error
+      assert_includes output, expected
+    end
+
+    output, error, status = Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, cli, "help", "not-a-command")
+    assert status.success?, error
+    assert_includes output, "Usage: opsd <command>"
+
+    {
+      ["help", "completion", "install"] => "Usage: opsd completion install",
+      ["help", "config", "profile", "use"] => "Usage: opsd config profile use",
+      ["help", "config", "profile", "current"] => "Usage: opsd config profile current"
+    }.each do |args, expected|
+      output, error, status = Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, cli, *args)
+      assert status.success?, error
+      assert_includes output, expected
+    end
+
+    output, _error, status = Open3.capture3({ "RUBY_BIN" => RbConfig.ruby }, cli, "not-a-command")
+    assert_equal 1, status.exitstatus
+    assert_includes output, "Usage: opsd <command>"
+  end
+
   def test_review_help_matches_the_reference_and_explains_local_exit_codes
     reference = File.read(File.expand_path("../docs/reference/commands.md", __dir__))
     {

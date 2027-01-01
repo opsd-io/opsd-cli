@@ -42,6 +42,46 @@ module OPSd
   autoload :ShellCompletion, File.expand_path("shell_completion", __dir__)
 
   class CLI
+    COMMAND_HANDLERS = {
+      nil => :show_usage,
+      "--help" => :show_usage,
+      "-h" => :show_usage,
+      "help" => :run_help,
+      "version" => :run_version,
+      "completion" => :run_completion,
+      "config" => :run_config,
+      "list" => :run_list,
+      "describe" => :run_describe,
+      "init" => :run_init,
+      "validate" => :run_validate,
+      "verify" => :run_verify,
+      "diff" => :run_diff,
+      "render" => :run_render,
+      "modules" => :run_modules,
+      "bootstrap" => :run_bootstrap,
+      "export" => :run_export
+    }.freeze
+
+    HELP_USAGE_METHODS = {
+      "version" => :version_usage,
+      "list" => :list_usage,
+      "blueprints" => :list_usage,
+      "describe" => :describe_usage,
+      "init" => :init_usage,
+      "validate" => :validate_usage,
+      "verify" => :verify_usage,
+      "diff" => :diff_usage,
+      "render" => :render_usage,
+      "modules" => :modules_usage,
+      "bootstrap" => :bootstrap_usage,
+      "export" => :export_usage,
+      "resize" => :resize_usage,
+      "scale" => :scale_usage,
+      "attach" => :attach_usage,
+      "detach" => :detach_usage,
+      "remove" => :remove_usage
+    }.freeze
+
     include Blueprints
     include Completion
     include Mutations
@@ -65,43 +105,7 @@ module OPSd
         @argv.unshift(*path.drop(1))
       end
 
-      case command
-      when nil, "--help", "-h"
-        puts usage
-      when "help"
-        run_help
-      when "version"
-        puts OPSd::VERSION
-      when "completion"
-        run_completion
-      when "config"
-        run_config
-      when "list"
-        run_list
-      when "describe"
-        run_describe
-      when "init"
-        run_init
-      when "validate"
-        run_validate
-      when "verify"
-        run_verify
-      when "diff"
-        run_diff
-      when "render"
-        run_render
-      when "modules"
-        run_modules
-      when "bootstrap"
-        run_bootstrap
-      when "export"
-        run_export
-      when *Mutations::TARGETS.keys
-        run_mutation(command)
-      else
-        puts usage
-        exit(1)
-      end
+      dispatch_command(command)
     rescue OPSd::Manifest::ValidationError => e
       warn "Validation failed:"
       e.errors.each { |error| warn "- #{error}" }
@@ -128,71 +132,54 @@ module OPSd
 
     private
 
+    def dispatch_command(command)
+      handler = COMMAND_HANDLERS[command]
+      return send(handler) if handler
+      return run_mutation(command) if Mutations::TARGETS.key?(command)
+
+      show_usage
+      exit(1)
+    end
+
+    def show_usage
+      puts usage
+    end
+
+    def run_version
+      puts OPSd::VERSION
+    end
+
     def run_help
       topic = @argv.shift
+      return puts(send(HELP_USAGE_METHODS.fetch(topic))) if HELP_USAGE_METHODS.key?(topic)
+      return run_completion_help if topic == "completion"
+      return run_config_help if topic == "config"
+      return puts(add_usage(@argv.first)) if topic == "add"
 
-      case topic
-      when nil, "--help", "-h"
-        puts usage
-      when "version"
-        puts version_usage
-      when "completion"
-        if @argv.first == "install"
-          @argv.shift
-          puts completion_install_usage
-        else
-          puts completion_usage
-        end
-      when "config"
-        if @argv.first == "profile"
-          @argv.shift
-          if @argv.first == "use"
-            @argv.shift
-            puts config_profile_use_usage
-          elsif @argv.first == "current"
-            @argv.shift
-            puts config_profile_current_usage
-          else
-            puts config_profile_usage
-          end
-        else
-          puts config_usage
-        end
-      when "list", "blueprints"
-        puts list_usage
-      when "describe"
-        puts describe_usage
-      when "init"
-        puts init_usage
-      when "validate"
-        puts validate_usage
-      when "verify"
-        puts verify_usage
-      when "diff"
-        puts diff_usage
-      when "render"
-        puts render_usage
-      when "modules"
-        puts modules_usage
-      when "bootstrap"
-        puts bootstrap_usage
-      when "export"
-        puts export_usage
-      when "add"
-        puts add_usage(@argv.first)
-      when "resize"
-        puts resize_usage
-      when "scale"
-        puts scale_usage
-      when "attach"
-        puts attach_usage
-      when "detach"
-        puts detach_usage
-      when "remove"
-        puts remove_usage
+      show_usage
+    end
+
+    def run_completion_help
+      if @argv.first == "install"
+        @argv.shift
+        puts completion_install_usage
       else
-        puts usage
+        puts completion_usage
       end
+    end
+
+    def run_config_help
+      return puts(config_usage) unless @argv.first == "profile"
+
+      @argv.shift
+      return run_config_profile_action_help if %w[use current].include?(@argv.first)
+
+      puts config_profile_usage
+    end
+
+    def run_config_profile_action_help
+      action = @argv.shift
+      puts(action == "use" ? config_profile_use_usage : config_profile_current_usage)
     end
 
     def run_validate
