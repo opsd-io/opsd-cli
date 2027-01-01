@@ -40,6 +40,13 @@ revision and render into a fresh directory. Export leaves the render intact.
 Expect `Exported exit pack: handoff.tar.gz` for the example. Inspect `HANDOFF.md`
 and the files before sharing the archive.
 
+Before handing it to someone else, inspect `exit-pack/opsd.exit-pack.json` and
+confirm the manifest name, environment, and region match the deployment record.
+Check `manifest.sha256` against the exact included `opsd.manifest.yaml` bytes.
+If an older version 1 pack has no identity fields or digest, read the identity
+from the included manifest and calculate the digest yourself before relying on
+the metadata.
+
 - <a id="what-it-contains"></a>[Check the files included in the archive](../reference/exit-pack-format.md#what-it-contains).
 - <a id="metadata"></a>[Read the metadata](../reference/exit-pack-format.md#metadata).
 - <a id="reproducibility"></a>[Check reproducibility](../reference/exit-pack-format.md#reproducibility).

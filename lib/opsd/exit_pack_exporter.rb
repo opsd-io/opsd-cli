@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "json"
 require "pathname"
 require "rubygems"
@@ -77,7 +78,7 @@ module OPSd
       provider_modules = ModuleLock.provider_pin!(lock, provider: manifest.dig("spec", "provider"), origin:)
       artifacts["main.tf"] = portable_main_tf(artifacts.fetch("main.tf"), provider_modules)
       artifacts["opsd.auto.tfvars"] = without_provider_token(artifacts.fetch("opsd.auto.tfvars"))
-      metadata = metadata_for(manifest, provider_modules)
+      metadata = metadata_for(manifest, provider_modules, manifest_bytes: artifacts.fetch("opsd.manifest.yaml"))
       artifacts["HANDOFF.md"] = handoff_notes_for(metadata)
       metadata["artifacts"] = artifacts.map { |path, content| { "path" => path, "bytes" => content.bytesize } }
 
@@ -138,7 +139,7 @@ module OPSd
       content
     end
 
-    def metadata_for(manifest, provider_modules)
+    def metadata_for(manifest, provider_modules, manifest_bytes:)
       {
         "format" => "opsd.exit-pack",
         "format_version" => 1,
@@ -148,7 +149,11 @@ module OPSd
           "kind" => manifest["kind"],
           "provider" => manifest.dig("spec", "provider"),
           "blueprint" => manifest.dig("spec", "origin", "blueprint"),
-          "variant" => manifest.dig("spec", "origin", "variant")
+          "variant" => manifest.dig("spec", "origin", "variant"),
+          "name" => manifest.dig("metadata", "name"),
+          "environment" => manifest.dig("metadata", "environment"),
+          "region" => manifest.dig("metadata", "region"),
+          "sha256" => Digest::SHA256.hexdigest(manifest_bytes)
         },
         "module_release" => {
           "provider" => provider_modules["provider"],
@@ -217,6 +222,13 @@ module OPSd
         - Manifest API: #{metadata.dig("manifest", "apiVersion")}
         - Provider module: #{metadata.dig("module_release", "version")}
 
+        ## Environment identity
+
+        - Name: #{metadata.dig("manifest", "name")}
+        - Environment: #{metadata.dig("manifest", "environment")}
+        - Region: #{metadata.dig("manifest", "region")}
+        - Manifest SHA-256: #{metadata.dig("manifest", "sha256")}
+
         ## New preview only
 
         Extract into an empty directory and run `cd exit-pack`. For a new
@@ -225,6 +237,18 @@ module OPSd
         Configure separate Git access for private modules.
 
         ## Take over an existing environment
+
+        ### Confirm the Exit Pack identity
+
+        Before using the pack, compare `manifest.name`, `manifest.environment`, and
+        `manifest.region` in `exit-pack/opsd.exit-pack.json` with the deployment
+        record. Recalculate SHA-256 from the exact included `opsd.manifest.yaml` bytes
+        and compare it with `manifest.sha256`. Stop if any value differs.
+
+        Older format version 1 packs can omit these fields. For an older pack, read
+        the identity from `opsd.manifest.yaml`, calculate its digest directly, and
+        confirm both with the owner before continuing. Missing metadata fields do not
+        prove which deployment the archive describes.
 
         `opsd.lock.yaml` pins module source revisions. It does not select provider
         binaries. The archive excludes `.terraform.lock.hcl`. Ask the owner for the

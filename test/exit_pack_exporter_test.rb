@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
 require "json"
 require "open3"
@@ -34,8 +35,41 @@ class ExitPackExporterTest < Minitest::Test
       assert_equal "opsd.exit-pack", metadata.fetch("format")
       assert_equal 1, metadata.fetch("format_version")
       assert_equal OPSd::VERSION, metadata.fetch("opsd_version")
+      manifest_bytes = entries.fetch("exit-pack/opsd.manifest.yaml")
+      assert_equal "demo", metadata.dig("manifest", "name")
+      assert_equal "development", metadata.dig("manifest", "environment")
+      assert_equal "fra1", metadata.dig("manifest", "region")
+      assert_equal Digest::SHA256.hexdigest(manifest_bytes), metadata.dig("manifest", "sha256")
+      handoff = entries.fetch("exit-pack/HANDOFF.md")
+      assert_includes handoff, "### Confirm the Exit Pack identity"
+      assert_includes handoff, "Name: demo"
+      assert_includes handoff, "Manifest SHA-256: #{metadata.dig('manifest', 'sha256')}"
       assert_includes metadata.fetch("artifacts").map { |artifact| artifact.fetch("path") }, "opsd.lock.yaml"
       assert_includes metadata.fetch("artifacts").map { |artifact| artifact.fetch("path") }, "HANDOFF.md"
+    end
+  end
+
+  def test_same_length_environment_names_have_distinct_identity_and_manifest_digests
+    Dir.mktmpdir("opsd-exit-pack") do |root|
+      first_render = File.join(root, "first-render")
+      second_render = File.join(root, "second-render")
+      write_rendered_project(first_render, name: "demo-prod")
+      write_rendered_project(second_render, name: "test-prod")
+      exporter = OPSd::ExitPackExporter.new
+
+      first = exporter.export(first_render, File.join(root, "first.tar.gz"))
+      second = exporter.export(second_render, File.join(root, "second.tar.gz"))
+
+      assert_equal first.fetch("manifest").fetch("name").length, second.fetch("manifest").fetch("name").length
+      assert_equal "demo-prod", first.dig("manifest", "name")
+      assert_equal "test-prod", second.dig("manifest", "name")
+      refute_equal first.dig("manifest", "sha256"), second.dig("manifest", "sha256")
+      [
+        [first, File.join(first_render, "opsd.manifest.yaml")],
+        [second, File.join(second_render, "opsd.manifest.yaml")]
+      ].each do |metadata, manifest_path|
+        assert_equal Digest::SHA256.file(manifest_path).hexdigest, metadata.dig("manifest", "sha256")
+      end
     end
   end
 
@@ -319,14 +353,16 @@ class ExitPackExporterTest < Minitest::Test
 
   private
 
-  def write_rendered_project(rendered_dir)
+  def write_rendered_project(rendered_dir, name: "demo")
     FileUtils.mkdir_p(rendered_dir)
 
     File.write(File.join(rendered_dir, "opsd.manifest.yaml"), <<~YAML)
       apiVersion: opsd.io/v2alpha1
       kind: Environment
       metadata:
-        name: demo
+        name: #{name}
+        environment: development
+        region: fra1
       spec:
         provider: digitalocean
         origin:
