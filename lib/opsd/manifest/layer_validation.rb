@@ -108,74 +108,99 @@ module OPSd
       def validate_v2_gateway_api_component(component, prefix)
         return [] unless component.is_a?(Hash)
 
-        errors = []
         profiles = component_values(component)
-        profiles.each_key do |profile|
-          errors << "#{prefix}.values.#{profile} is not supported" unless %w[public private acme].include?(profile.to_s)
-        end
-
-        profile_enabled = false
-        tls_enabled = false
-        %w[public private].each do |profile|
-          profile_prefix = "#{prefix}.values.#{profile}"
-          profile_config = profiles[profile]
-          next if profile_config.nil?
-
-          unless profile_config.is_a?(Hash)
-            errors << "#{profile_prefix} must be a mapping"
-            next
-          end
-          profile_config.each_key do |key|
-            errors << "#{profile_prefix}.#{key} is not supported" unless %w[enabled hostname tls_secret_name].include?(key.to_s)
-          end
-          if profile_config.key?("enabled") && ![true, false].include?(profile_config["enabled"])
-            errors << "#{profile_prefix}.enabled must be a boolean"
-          end
-          if profile_config.key?("hostname") && !valid_dns_name?(profile_config["hostname"])
-            errors << "#{profile_prefix}.hostname must be a valid DNS hostname"
-          end
-          if profile_config.key?("tls_secret_name") && !valid_kubernetes_name?(profile_config["tls_secret_name"])
-            errors << "#{profile_prefix}.tls_secret_name must be a valid Kubernetes resource name"
-          end
-          if profile_config.key?("hostname") && profile_config["enabled"] != true
-            errors << "#{profile_prefix}.hostname requires the Gateway profile to be enabled"
-          end
-          if profile_config.key?("tls_secret_name") && blank?(profile_config["hostname"])
-            errors << "#{profile_prefix}.tls_secret_name requires hostname"
-          end
-          if profile_config["enabled"] == true
-            profile_enabled = true
-            tls_enabled = true unless blank?(profile_config["hostname"])
-          end
-        end
-
+        errors = validate_gateway_profile_names(profiles, prefix)
+        profile_enabled, tls_enabled = validate_gateway_profiles(profiles, prefix, errors)
         acme = profiles["acme"]
-        if profiles.key?("acme")
-          if !acme.is_a?(Hash)
-            errors << "#{prefix}.values.acme must be a mapping"
-          else
-            acme.each_key do |key|
-              errors << "#{prefix}.values.acme.#{key} is not supported" unless %w[email server dns_token_secret_name].include?(key.to_s)
-            end
-            errors << "#{prefix}.values.acme.email must be a valid email address" unless acme["email"].to_s.match?(/\A[^\s@]+@[^\s@]+\.[^\s@]+\z/)
-            errors << "#{prefix}.values.acme.server must be production or staging" if acme.key?("server") && !%w[production staging].include?(acme["server"])
-            if acme.key?("dns_token_secret_name") && !valid_kubernetes_name?(acme["dns_token_secret_name"])
-              errors << "#{prefix}.values.acme.dns_token_secret_name must be a valid Kubernetes resource name"
-            end
-          end
-        end
+        validate_gateway_acme_profile(acme, prefix, errors) if profiles.key?("acme")
+
         if tls_enabled && !acme.is_a?(Hash)
           errors << "#{prefix}.values.acme is required when a Gateway profile has a hostname"
         end
-
         if profile_enabled && component["enabled"] != true
           errors << "#{prefix}.enabled must be true when a Gateway profile is enabled"
         end
         return errors unless component["enabled"] == true
 
         errors << "#{prefix} is supported only for the digitalocean provider" unless provider == "digitalocean"
-
         errors.concat(validate_gateway_network(primary_kubernetes_config, prefix))
+      end
+
+      def validate_gateway_profile_names(profiles, prefix)
+        errors = []
+        profiles.each_key do |profile|
+          errors << "#{prefix}.values.#{profile} is not supported" unless %w[public private acme].include?(profile.to_s)
+        end
+        errors
+      end
+
+      def validate_gateway_profiles(profiles, prefix, errors)
+        profile_enabled = false
+        tls_enabled = false
+        %w[public private].each do |profile|
+          enabled, tls = validate_gateway_profile(profiles[profile], "#{prefix}.values.#{profile}", errors)
+          profile_enabled ||= enabled
+          tls_enabled ||= tls
+        end
+        [profile_enabled, tls_enabled]
+      end
+
+      def validate_gateway_profile(profile_config, profile_prefix, errors)
+        return [false, false] if profile_config.nil?
+        unless profile_config.is_a?(Hash)
+          errors << "#{profile_prefix} must be a mapping"
+          return [false, false]
+        end
+
+        validate_gateway_profile_fields(profile_config, profile_prefix, errors)
+        enabled = profile_config["enabled"] == true
+        [enabled, enabled && !blank?(profile_config["hostname"])]
+      end
+
+      def validate_gateway_profile_fields(profile_config, profile_prefix, errors)
+        profile_config.each_key do |key|
+          errors << "#{profile_prefix}.#{key} is not supported" unless %w[enabled hostname tls_secret_name].include?(key.to_s)
+        end
+        validate_gateway_profile_values(profile_config, profile_prefix, errors)
+        validate_gateway_profile_dependencies(profile_config, profile_prefix, errors)
+      end
+
+      def validate_gateway_profile_values(profile_config, profile_prefix, errors)
+        if profile_config.key?("enabled") && ![true, false].include?(profile_config["enabled"])
+          errors << "#{profile_prefix}.enabled must be a boolean"
+        end
+        if profile_config.key?("hostname") && !valid_dns_name?(profile_config["hostname"])
+          errors << "#{profile_prefix}.hostname must be a valid DNS hostname"
+        end
+        if profile_config.key?("tls_secret_name") && !valid_kubernetes_name?(profile_config["tls_secret_name"])
+          errors << "#{profile_prefix}.tls_secret_name must be a valid Kubernetes resource name"
+        end
+      end
+
+      def validate_gateway_profile_dependencies(profile_config, profile_prefix, errors)
+        if profile_config.key?("hostname") && profile_config["enabled"] != true
+          errors << "#{profile_prefix}.hostname requires the Gateway profile to be enabled"
+        end
+        if profile_config.key?("tls_secret_name") && blank?(profile_config["hostname"])
+          errors << "#{profile_prefix}.tls_secret_name requires hostname"
+        end
+      end
+
+      def validate_gateway_acme_profile(acme, prefix, errors)
+        acme_prefix = "#{prefix}.values.acme"
+        unless acme.is_a?(Hash)
+          errors << "#{acme_prefix} must be a mapping"
+          return
+        end
+
+        acme.each_key do |key|
+          errors << "#{acme_prefix}.#{key} is not supported" unless %w[email server dns_token_secret_name].include?(key.to_s)
+        end
+        errors << "#{acme_prefix}.email must be a valid email address" unless acme["email"].to_s.match?(/\A[^\s@]+@[^\s@]+\.[^\s@]+\z/)
+        errors << "#{acme_prefix}.server must be production or staging" if acme.key?("server") && !%w[production staging].include?(acme["server"])
+        return unless acme.key?("dns_token_secret_name") && !valid_kubernetes_name?(acme["dns_token_secret_name"])
+
+        errors << "#{acme_prefix}.dns_token_secret_name must be a valid Kubernetes resource name"
       end
 
       def validate_gateway_network(config, prefix)
