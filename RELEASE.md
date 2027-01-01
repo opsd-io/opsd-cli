@@ -118,8 +118,9 @@ This workflow cannot upload files, start provisioning or republish the site.
 3. If those artifacts have expired, use **Release bundle** with the existing
    release tag (for example `v0.5.1`) and matching checkout
    (`refs/tags/v0.5.1`). A rebuild may produce different bytes. Stop on any
-   mismatch and keep the original assets. Manual bundle recovery skips the
-   website job.
+   mismatch and keep the original assets. After successful recovery, the
+   workflow syncs the website for the same tag. Check the GitLab
+   `build:release-docs` result before retrying publication.
 4. For a website failure, inspect the GitLab job, publication commit and
    deployment first. If the correct snapshot is already present, repair
    deployment or wait for the CDN. Only retry **Publish website documentation**

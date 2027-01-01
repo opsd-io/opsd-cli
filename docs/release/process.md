@@ -54,8 +54,9 @@ For version mismatches, review the DOKS guide's supported release range,
 the installation commands, Setup and Quickstart links. Fix candidate
 sources before tagging. Re-run qualification after either revision changes.
 
-After bundle publication, GitHub waits for `build:release-docs` on a
-separate tag pipeline. If this fails, inspect the existing job and the
+After bundle publication, including manual recovery, GitHub waits for
+`build:release-docs` on a GitLab pipeline for the same release tag.
+If this fails, inspect the existing job and the
 website's publication commit before retrying **Publish website documentation**
 on `main` with the original tag. Check the deployed URLs separately.
 A website failure does not roll back an existing CLI release.
