@@ -37,11 +37,9 @@ complexity:
   lib/opsd/manifest/layer_validation.rb#validate_v2_bastion_keys: 11
   lib/opsd/manifest/layer_validation.rb#validate_v2_component: 22
   lib/opsd/manifest/layer_validation.rb#validate_v2_external_dns_component: 23
-  lib/opsd/manifest/layer_validation.rb#validate_v2_gateway_api_component: 36
   lib/opsd/manifest/layer_validation.rb#validate_v2_layers: 17
   lib/opsd/manifest/network_validation.rb#validate_v2_dns_records: 15
   lib/opsd/manifest/network_validation.rb#validate_v2_load_balancer_tls: 20
-  lib/opsd/manifest/structure.rb#check: 43
   lib/opsd/manifest/structure.rb#check_object: 11
   lib/opsd/manifest_capabilities_validator.rb#validate_compute_group_scaling: 15
   lib/opsd/manifest_capabilities_validator.rb#validate_section_entries: 15

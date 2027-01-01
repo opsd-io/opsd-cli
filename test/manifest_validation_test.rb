@@ -186,6 +186,47 @@ class ManifestValidationTest < Minitest::Test
     assert_includes error.errors, "spec.layers.infrastructure.components.gateway-api.values.internal is not supported"
   end
 
+  def test_gateway_validation_keeps_nested_diagnostics_in_profile_order
+    data = kubernetes_manifest
+    data["spec"]["provider"] = "aws"
+    data.dig("spec", "compute_groups", 0, "config").merge!(
+      "kubernetes_version" => "1.33.1-do.0",
+      "cluster_subnet" => "10.240.0.0/16",
+      "service_subnet" => "10.241.0.0/19"
+    )
+    data.dig("spec", "layers", "infrastructure", "components")["gateway-api"] = {
+      "enabled" => true,
+      "values" => {
+        "public" => "enabled",
+        "private" => { "enabled" => "yes", "hostname" => "bad host", "tls_secret_name" => "Bad_Name" },
+        "internal" => { "enabled" => true },
+        "acme" => {
+          "unexpected" => true,
+          "email" => "not-an-email",
+          "server" => "preview",
+          "dns_token_secret_name" => "Bad_Name"
+        }
+      }
+    }
+
+    error = assert_raises(OPSd::Manifest::ValidationError) { OPSd::Manifest.new(data).validate! }
+    prefix = "spec.layers.infrastructure.components.gateway-api"
+
+    assert_equal [
+      "#{prefix}.values.internal is not supported",
+      "#{prefix}.values.public must be a mapping",
+      "#{prefix}.values.private.enabled must be a boolean",
+      "#{prefix}.values.private.hostname must be a valid DNS hostname",
+      "#{prefix}.values.private.tls_secret_name must be a valid Kubernetes resource name",
+      "#{prefix}.values.private.hostname requires the Gateway profile to be enabled",
+      "#{prefix}.values.acme.unexpected is not supported",
+      "#{prefix}.values.acme.email must be a valid email address",
+      "#{prefix}.values.acme.server must be production or staging",
+      "#{prefix}.values.acme.dns_token_secret_name must be a valid Kubernetes resource name",
+      "#{prefix} is supported only for the digitalocean provider"
+    ], error.errors.select { |message| message.start_with?(prefix) }
+  end
+
   def test_kubernetes_gitops_repository_defaults_revision_to_main
     data = kubernetes_manifest
     data.dig("spec", "compute_groups", 0, "delivery", "source", "github").delete("revision")

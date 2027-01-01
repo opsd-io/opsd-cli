@@ -116,6 +116,34 @@ class KubernetesModuleValuesTest < Minitest::Test
     assert_error("values.limit must be greater than 2")
   end
 
+  def test_composed_schema_keeps_nested_diagnostics_in_schema_order
+    schema = {
+      "type" => "object",
+      "allOf" => [{ "required" => ["route"] }],
+      "$defs" => { "route_identity" => { "required" => ["host"] } },
+      "properties" => {
+        "route" => {
+          "type" => "object",
+          "allOf" => [{ "$ref" => "#/$defs/route_identity" }],
+          "if" => { "required" => ["enabled"], "properties" => { "enabled" => { "const" => true } } },
+          "then" => { "required" => ["url"] },
+          "else" => { "required" => ["disabled_reason"] }
+        }
+      },
+      "additionalProperties" => false
+    }
+    structure = OPSd::Manifest::Structure.new(schema: schema)
+
+    assert_empty structure.errors({ "route" => { "enabled" => true, "host" => "api.example.com", "url" => "/health" } }, path: "values")
+    errors = structure.errors({ "route" => { "enabled" => false }, "unexpected" => true }, path: "values")
+
+    assert_equal [
+      "values.route.host is required",
+      "values.route.disabled_reason is required",
+      "values.unexpected is not supported"
+    ], errors
+  end
+
   def test_missing_or_unusable_schema_fails_closed_for_strict_modules
     @schema.unlink
     assert_error("schema.yaml")

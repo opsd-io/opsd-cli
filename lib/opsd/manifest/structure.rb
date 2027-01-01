@@ -32,55 +32,81 @@ module OPSd
           return
         end
 
+        check_composed_rules(value, rule, path)
+        return unless check_type(value, rule, path)
+
+        case value
+        when Hash then check_object(value, rule, path)
+        when Array then check_array(value, rule, path)
+        when String then check_string(value, rule, path)
+        when Numeric then check_number(value, rule, path)
+        end
+      end
+
+      def check_composed_rules(value, rule, path)
         if rule.key?("$ref")
           check(value, @schema.fetch("$defs").fetch(rule["$ref"].delete_prefix("#/$defs/")), path)
         end
         rule.fetch("allOf", []).each { |part| check(value, part, path) }
-        if rule.key?("const") && value != rule["const"]
-          expected = rule["const"]
-          @errors << (expected.is_a?(Hash) || expected.is_a?(Array) ? "#{path} must match the fixed module value" : "#{path} must be #{expected}")
-        end
-        if rule.key?("enum") && !rule["enum"].include?(value)
-          @errors << "#{path} must be one of: #{rule['enum'].join(', ')}"
-        end
+        check_constant(value, rule, path)
+        check_enum(value, rule, path)
         check_condition(value, rule, path) if rule.key?("if")
+      end
+
+      def check_constant(value, rule, path)
+        return unless rule.key?("const") && value != rule["const"]
+
+        expected = rule["const"]
+        message = expected.is_a?(Hash) || expected.is_a?(Array) ? "#{path} must match the fixed module value" : "#{path} must be #{expected}"
+        @errors << message
+      end
+
+      def check_enum(value, rule, path)
+        return unless rule.key?("enum") && !rule["enum"].include?(value)
+
+        @errors << "#{path} must be one of: #{rule['enum'].join(', ')}"
+      end
+
+      def check_type(value, rule, path)
         type = rule["type"]
-        if type && !Array(TYPES.fetch(type)).any? { |klass| value.is_a?(klass) }
-          expected = positive_constraint?(rule) ? "a positive #{type}" : NAMES.fetch(type)
-          @errors << (path.empty? ? "root document must be a YAML mapping" : "#{path} must be #{expected}")
-          return
-        end
+        return true unless type
+        return true if Array(TYPES.fetch(type)).any? { |klass| value.is_a?(klass) }
 
-        case value
-        when Hash
-          check_object(value, rule, path)
-        when Array
-          @errors << "#{path} must have at least #{rule['minItems']} items" if rule["minItems"] && value.size < rule["minItems"]
-          @errors << "#{path} must have at most #{rule['maxItems']} items" if rule["maxItems"] && value.size > rule["maxItems"]
-          @errors << "#{path} must contain unique items" if rule["uniqueItems"] && value.uniq.size != value.size
-          return unless rule.key?("items")
+        expected = positive_constraint?(rule) ? "a positive #{type}" : NAMES.fetch(type)
+        @errors << (path.empty? ? "root document must be a YAML mapping" : "#{path} must be #{expected}")
+        false
+      end
 
-          value.each_with_index { |item, index| check(item, rule["items"], "#{path}[#{index}]") }
-        when String
-          if rule["minLength"] && value.length < rule["minLength"]
-            @errors << "#{path} must have at least #{rule['minLength']} characters"
-          end
-          if rule["pattern"] && !value.match?(Regexp.new(rule["pattern"], timeout: 0.1))
-            @errors << (rule["pattern"] == '\S' ? "#{path} must be a non-empty string" : "#{path} must match #{rule['pattern']}")
-          end
-        when Numeric
-          @errors << "#{path} must be at most #{rule['maximum']}" if rule["maximum"] && value > rule["maximum"]
-          if (rule["minimum"] && value < rule["minimum"]) || (rule["exclusiveMinimum"] && value <= rule["exclusiveMinimum"])
-            bound = if positive_constraint?(rule)
-                      "a positive #{type}"
-                    elsif rule["minimum"] && value < rule["minimum"]
-                      "at least #{rule['minimum']}"
-                    else
-                      "greater than #{rule['exclusiveMinimum']}"
-                    end
-            @errors << "#{path} must be #{bound}"
-          end
+      def check_array(value, rule, path)
+        @errors << "#{path} must have at least #{rule['minItems']} items" if rule["minItems"] && value.size < rule["minItems"]
+        @errors << "#{path} must have at most #{rule['maxItems']} items" if rule["maxItems"] && value.size > rule["maxItems"]
+        @errors << "#{path} must contain unique items" if rule["uniqueItems"] && value.uniq.size != value.size
+        return unless rule.key?("items")
+
+        value.each_with_index { |item, index| check(item, rule["items"], "#{path}[#{index}]") }
+      end
+
+      def check_string(value, rule, path)
+        if rule["minLength"] && value.length < rule["minLength"]
+          @errors << "#{path} must have at least #{rule['minLength']} characters"
         end
+        return unless rule["pattern"] && !value.match?(Regexp.new(rule["pattern"], timeout: 0.1))
+
+        @errors << (rule["pattern"] == '\S' ? "#{path} must be a non-empty string" : "#{path} must match #{rule['pattern']}")
+      end
+
+      def check_number(value, rule, path)
+        @errors << "#{path} must be at most #{rule['maximum']}" if rule["maximum"] && value > rule["maximum"]
+        return unless (rule["minimum"] && value < rule["minimum"]) || (rule["exclusiveMinimum"] && value <= rule["exclusiveMinimum"])
+
+        @errors << "#{path} must be #{numeric_minimum_message(value, rule)}"
+      end
+
+      def numeric_minimum_message(value, rule)
+        return "a positive #{rule['type']}" if positive_constraint?(rule)
+        return "at least #{rule['minimum']}" if rule["minimum"] && value < rule["minimum"]
+
+        "greater than #{rule['exclusiveMinimum']}"
       end
 
       def positive_constraint?(rule)
