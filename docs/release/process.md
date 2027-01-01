@@ -60,6 +60,44 @@ website's publication commit before retrying **Publish website documentation**
 on `main` with the original tag. Check the deployed URLs separately.
 A website failure does not roll back an existing CLI release.
 
+## macOS runner queue delays
+
+Read the job timestamps separately: the time between a workflow being
+requested and a runner starting is queue time; the job's start-to-finish time
+is execution time. A job that has not started has not run its tests. Keep the
+macOS ARM64 qualification enabled because it produces and tests the native
+release bundle.
+
+If the macOS job is queued, wait and inspect its status before taking action.
+At 15 minutes without a runner, check GitHub Actions service status and the
+run's runner assignment details. If the job is still queued and no runner has
+started it, allow the current attempt to finish or cancel it deliberately
+before retrying. Do not start a parallel duplicate qualification run. If a
+job has started and then fails, inspect its step logs and uploaded diagnostics
+before deciding whether a retry is useful.
+
+Before retrying a release or website publication, inspect the existing run,
+tag, release assets and website publication commit. Retry only the failed
+stage when its previous attempt did not publish; use the original release tag.
+Do not dispatch the complete release workflow again just to recover a queued
+or failed website step. The workflow's publication job is not idempotent by
+assumption, so verify the result before repeating it.
+
+Recent observations show the delay is variable. On 1 January 2027, two
+successful macOS bundle qualification jobs started 5m 06s after their runs
+were created and 11s after their runs were created; execution took 1m 31s and
+1m 47s. The incident recorded above waited 15m 02s before cancellation, then
+10m 05s for a retry, while execution took 1m 38s. This points to intermittent
+GitHub-hosted runner capacity rather than slow test execution, but the sample
+is too small to establish a persistent cause or trend.
+
+Keep the macOS ARM64 job and current release approval gates. Splitting the
+qualification into another macOS job would add another runner request, while
+changing to an Intel runner would stop qualifying the published ARM64 bundle.
+There is no evidence yet that either change would reduce total delay. Revisit
+concurrency only if timestamp data shows independent jobs are waiting behind
+this workflow, and preserve the existing no-duplicate-run guard.
+
 Configure the numeric project variable `OPSD_WEBSITE_GITLAB_PROJECT_ID`,
 the pipeline trigger secret `OPSD_WEBSITE_GITLAB_TRIGGER_TOKEN` and a
 separate `OPSD_WEBSITE_GITLAB_READ_TOKEN` secret with project-scoped
