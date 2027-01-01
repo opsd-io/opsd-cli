@@ -15,8 +15,9 @@ class KubernetesBootstrapTest < Minitest::Test
       end
     end
 
-    attr_reader :commands, :stdin_payloads
-    attr_accessor :active_context, :fail_secret
+    attr_reader :commands, :stdin_payloads, :stdout
+    attr_accessor :active_context, :fail_secret, :fail_current_context, :fail_wait, :fail_install,
+                  :failed_node_attempts
 
     def initialize(repository:, chart_content:, stdout: StringIO.new, stdin: StringIO.new, env: {})
       super(stdout:, stdin:, env:)
@@ -25,6 +26,8 @@ class KubernetesBootstrapTest < Minitest::Test
       @chart_content = chart_content
       @commands = []
       @stdin_payloads = []
+      @failed_node_attempts = 0
+      @clock = 0
     end
 
     private
@@ -42,11 +45,24 @@ class KubernetesBootstrapTest < Minitest::Test
 
       case command
       when ["kubectl", "config", "current-context"]
+        return ["", "kubeconfig unavailable", Status.new(false)] if fail_current_context
+
         ["#{@active_context}\n", "", Status.new(true)]
       when ["kubectl", "get", "nodes", "--output=name", "--request-timeout=5s", "--context", "demo-cluster"]
+        if failed_node_attempts.positive?
+          self.failed_node_attempts -= 1
+          return ["", "connection refused", Status.new(false)]
+        end
+
         @active_context = "unrelated-cluster"
         ["node/demo\n", "", Status.new(true)]
       when ->(args) { args.first(2) == %w[kubectl wait] }
+        return ["", "nodes stayed NotReady", Status.new(false)] if fail_wait
+
+        ["", "", Status.new(true)]
+      when ->(args) { args.first(2) == %w[helm upgrade] }
+        return ["", "release rejected", Status.new(false)] if fail_install
+
         ["", "", Status.new(true)]
       else
         capture_repository_or_chart(command)
@@ -54,7 +70,7 @@ class KubernetesBootstrapTest < Minitest::Test
     end
 
     def capture_repository_or_chart(command)
-      if command.first == "git"
+      if command.first == "git" && command[1] == "clone"
         destination = command.last
         FileUtils.mkdir_p(destination)
         FileUtils.cp_r(File.join(@repository, "."), destination)
@@ -66,6 +82,14 @@ class KubernetesBootstrapTest < Minitest::Test
       else
         ["", "", Status.new(true)]
       end
+    end
+
+    def sleep(seconds)
+      @clock += seconds
+    end
+
+    def monotonic_time
+      @clock
     end
   end
 
@@ -88,6 +112,77 @@ class KubernetesBootstrapTest < Minitest::Test
     assert_includes error.message, "HELM_KUBEAPISERVER"
     refute_includes error.message, "other.invalid"
     assert_no_cluster_writes(fake)
+  end
+
+  def test_current_context_failure_stops_before_module_or_cluster_operations
+    fake = FakeBootstrap.new(repository: nil, chart_content: nil)
+    fake.fail_current_context = true
+
+    error = assert_raises(RuntimeError) { fake.run(context: "demo-cluster") }
+
+    assert_includes error.message, "Unable to read the current Kubernetes context"
+    assert_includes error.message, "kubeconfig unavailable"
+    assert_equal [["kubectl", "config", "current-context"]], fake.commands
+  end
+
+  def test_retryable_node_lookup_recovers_and_keeps_the_confirmed_context
+    Dir.mktmpdir do |directory|
+      repository = write_module_repository(directory, chart_content: "chart")
+      fake = FakeBootstrap.new(repository:, chart_content: "chart")
+      fake.failed_node_attempts = 1
+
+      fake.run(context: "demo-cluster")
+
+      node_calls = fake.commands.select { |command| command.first(2) == %w[kubectl get] }
+      assert_equal 2, node_calls.length
+      assert node_calls.all? { |command| command.last == "demo-cluster" }
+      assert_equal 1, fake.commands.count { |command| command.first(2) == %w[helm upgrade] }
+    end
+  end
+
+  def test_not_ready_nodes_stop_before_helm_install
+    Dir.mktmpdir do |directory|
+      repository = write_module_repository(directory, chart_content: "chart")
+      fake = FakeBootstrap.new(repository:, chart_content: "chart")
+      fake.fail_wait = true
+
+      error = assert_raises(RuntimeError) { fake.run(context: "demo-cluster") }
+
+      assert_includes error.message, "Kubernetes nodes did not become Ready"
+      assert_includes error.message, "nodes stayed NotReady"
+      refute fake.commands.any? { |command| command.first(2) == %w[helm upgrade] }
+    end
+  end
+
+  def test_helm_install_failure_is_reported_without_claiming_bootstrap_success
+    Dir.mktmpdir do |directory|
+      repository = write_module_repository(directory, chart_content: "chart")
+      fake = FakeBootstrap.new(repository:, chart_content: "chart")
+      fake.fail_install = true
+
+      error = assert_raises(RuntimeError) { fake.run(context: "demo-cluster") }
+
+      assert_includes error.message, "Argo CD installation failed"
+      assert_includes error.message, "release rejected"
+      refute_includes fake.stdout.string, "Argo CD is ready"
+    end
+  end
+
+  def test_full_commit_ref_is_fetched_and_checked_out_detached
+    Dir.mktmpdir do |directory|
+      repository = write_module_repository(directory, chart_content: "chart")
+      ref = "a" * 40
+      fake = FakeBootstrap.new(repository:, chart_content: "chart", env: { "OPSD_MODULES_KUBERNETES_REF" => ref })
+
+      fake.run(context: "demo-cluster")
+
+      git_commands = fake.commands.select { |command| command.first == "git" }
+      assert_equal [
+        ["git", "clone", "--no-checkout", "--depth", "1", OPSd::KubernetesBootstrap::MODULES_KUBERNETES_REPOSITORY, git_commands.first.last],
+        ["git", "-C", git_commands.first.last, "fetch", "--depth", "1", "origin", ref],
+        ["git", "-C", git_commands.first.last, "checkout", "--detach", "FETCH_HEAD"]
+      ], git_commands
+    end
   end
 
   def test_interactive_confirmation_requires_the_exact_context

@@ -59,6 +59,26 @@ class CommandsTest < Minitest::Test
     assert_includes output, "Usage: opsd <command>"
   end
 
+  def test_verification_failures_without_input_paths_use_clear_headings_and_exit_one
+    cases = [
+      [OPSd::ConfigVerifier::VerificationError.new([], manifest_path: nil), "Config verification failed"],
+      [OPSd::PlanVerifier::VerificationError.new([], plan_path: nil), "Plan verification failed"],
+      [OPSd::LifecycleVerifier::VerificationError.new([], lifecycle_path: nil), "Lifecycle verification failed"]
+    ]
+
+    cases.each do |error, heading|
+      cli = OPSd::CLI.new([])
+      cli.define_singleton_method(:dispatch_command) { |_command| raise error }
+      _output, stderr = capture_io do
+        status = assert_raises(SystemExit) { cli.run }
+        assert_equal 1, status.status
+      end
+
+      assert_includes stderr, heading
+      refute_includes stderr, "nil"
+    end
+  end
+
   def test_review_help_matches_the_reference_and_explains_local_exit_codes
     reference = File.read(File.expand_path("../docs/reference/commands.md", __dir__))
     {
