@@ -3,9 +3,7 @@
 complexity:
   lib/opsd/blueprint_manifest.rb#manifest_dns_zone: 13
   lib/opsd/blueprint_wizard.rb#prompt_integer_field: 12
-  lib/opsd/cli.rb#run: 26
   lib/opsd/cli.rb#run_diff: 11
-  lib/opsd/cli.rb#run_help: 25
   lib/opsd/cli.rb#run_validate: 12
   lib/opsd/cli/blueprints.rb#print_blueprint_details: 19
   lib/opsd/cli/blueprints.rb#summarize_variant_optional_addons: 14
@@ -17,7 +15,6 @@ complexity:
   lib/opsd/config_verifier.rb#control_plane_firewall_warnings: 11
   lib/opsd/config_verifier.rb#public_exposure?: 12
   lib/opsd/config_verifier.rb#validate_contract_manifest: 12
-  lib/opsd/contract_store.rb#validate_contract: 24
   lib/opsd/destroy_protection.rb#verify!: 18
   lib/opsd/doks_capabilities.rb#validate!: 16
   lib/opsd/exit_pack_exporter.rb#pinned_module_source: 11

@@ -130,55 +130,51 @@ module OPSd
     end
 
     def validate_contract(data)
-      errors = []
-
       unless data.is_a?(Hash)
         return ["contract root must be a YAML mapping"]
       end
 
+      errors = validate_contract_root(data)
+      errors.concat(validate_manifest_contract(data["manifest"])) if data["manifest"].is_a?(Hash)
+      errors.concat(validate_lifecycle_mapping(data))
+      provider_models = data["manifest"]["provider_models"] if data["manifest"].is_a?(Hash)
+      errors.concat(validate_mapping_entries(provider_models, "manifest.provider_models"))
+      errors.concat(validate_mapping_entries(data["rule_packs"], "rule_packs"))
+      errors.concat(validate_mapping_entries(data["lifecycle"], "lifecycle"))
+      errors
+    end
+
+    def validate_contract_root(data)
+      errors = []
       errors << "contract_version is required" if blank?(data["contract_version"])
       errors << "name is required" if blank?(data["name"])
       errors << "api_version is required" if blank?(data["api_version"])
       errors << "kind is required" if blank?(data["kind"])
       errors << "manifest is required" unless data["manifest"].is_a?(Hash)
       errors << "rule_packs must be a mapping" unless data["rule_packs"].is_a?(Hash)
-
-      if data["manifest"].is_a?(Hash)
-        manifest = data["manifest"]
-        errors << "manifest.required_top_level_keys must be an array" unless manifest["required_top_level_keys"].is_a?(Array)
-        errors << "manifest.metadata must be a mapping" unless manifest["metadata"].is_a?(Hash)
-        errors << "manifest.provider_models must be a mapping" unless manifest["provider_models"].is_a?(Hash)
-      end
-
-      if data.key?("lifecycle")
-        errors << "lifecycle must be a mapping" unless data["lifecycle"].is_a?(Hash)
-      end
-
-      if data["manifest"].is_a?(Hash) && data["manifest"]["provider_models"].is_a?(Hash)
-        data["manifest"]["provider_models"].each do |provider, model|
-          next if model.is_a?(Hash)
-
-          errors << "manifest.provider_models.#{provider} must be a mapping"
-        end
-      end
-
-      if data["rule_packs"].is_a?(Hash)
-        data["rule_packs"].each do |name, pack|
-          next if pack.is_a?(Hash)
-
-          errors << "rule_packs.#{name} must be a mapping"
-        end
-      end
-
-      if data["lifecycle"].is_a?(Hash)
-        data["lifecycle"].each do |section_name, section|
-          next if section.is_a?(Hash)
-
-          errors << "lifecycle.#{section_name} must be a mapping"
-        end
-      end
-
       errors
+    end
+
+    def validate_manifest_contract(manifest)
+      [
+        ("manifest.required_top_level_keys must be an array" unless manifest["required_top_level_keys"].is_a?(Array)),
+        ("manifest.metadata must be a mapping" unless manifest["metadata"].is_a?(Hash)),
+        ("manifest.provider_models must be a mapping" unless manifest["provider_models"].is_a?(Hash))
+      ].compact
+    end
+
+    def validate_lifecycle_mapping(data)
+      return [] unless data.key?("lifecycle") && !data["lifecycle"].is_a?(Hash)
+
+      ["lifecycle must be a mapping"]
+    end
+
+    def validate_mapping_entries(mapping, path)
+      return [] unless mapping.is_a?(Hash)
+
+      mapping.filter_map do |name, entry|
+        "#{path}.#{name} must be a mapping" unless entry.is_a?(Hash)
+      end
     end
 
     def blank?(value)
