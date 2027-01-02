@@ -14,6 +14,14 @@
 
 - None yet.
 
+## [0.6.1](https://github.com/opsd-io/opsd-cli/compare/v0.6.0...v0.6.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **ci:** pin current public release workflows ([#417](https://github.com/opsd-io/opsd-cli/issues/417)) ([ad49448](https://github.com/opsd-io/opsd-cli/commit/ad4944891cf5e2d670d9f8249a8683ac28024611))
+* **ci:** sync website documentation after manual bundle recovery ([#407](https://github.com/opsd-io/opsd-cli/issues/407)) ([c35d400](https://github.com/opsd-io/opsd-cli/commit/c35d4002f0ec1c155ae49217aaedd7823d766475))
+
 ## [0.6.0](https://github.com/opsd-io/opsd-cli/compare/v0.5.1...v0.6.0) (2027-01-01)
 
 
