@@ -20,8 +20,8 @@ permissions:
 
 jobs:
   bundle:
-    name: Release bundle (public-workflows 9662fb630fe0)
-    uses: opsd-io/public-workflows/.github/workflows/cli-release-bundle.yml@9662fb630fe0aee55d4a0d82f2266ca78eda58e6
+    name: Release bundle (public-workflows ba65a9a10b97)
+    uses: opsd-io/public-workflows/.github/workflows/cli-release-bundle.yml@ba65a9a10b97071fd2b4f9e56b89ba828242ba41
     with:
       qualify-candidate: true
       checkout-ref: ${{ inputs.checkout-ref || github.ref }}
